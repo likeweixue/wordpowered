@@ -193,12 +193,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ];
 
     $now = date('Y-m-d H:i:s');
+    // 自定义发布时间（发布面板中的「发布时间」字段）
+    $publishedAtInput = trim((string)($_POST['published_at'] ?? ''));
+    $customPublishedAt = '';
+    if ($publishedAtInput !== '') {
+        $ts = strtotime(str_replace('T', ' ', $publishedAtInput));
+        if ($ts !== false) {
+            $customPublishedAt = date('Y-m-d H:i:s', $ts);
+        }
+    }
     if ($post) {
         if ($status === 'published') {
             // 发布：把编辑内容（可能来自草稿字段）合并到线上，清空草稿，记录发布时间
             $data = $baseData;
             $data['status'] = 'published';
-            $data['published_at'] = $now;
+            $data['published_at'] = $customPublishedAt !== '' ? $customPublishedAt : ($post['published_at'] ?: $now);
             $data['draft_title'] = null;
             $data['draft_content'] = null;
             $data['draft_excerpt'] = null;
@@ -206,6 +215,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             Post::update($post['id'], $data);
             Post::syncTags($post['id'], $tagIds);
             flash('success', '文章已发布。');
+            // 发布后直接跳到前台文章页
+            redirect('article/' . rawurlencode((string)$slug));
         } elseif ($post['status'] === 'published') {
             // 已发布文章点「保存草稿」：编辑内容存入草稿字段，线上已发布版本不受影响
             Post::update($post['id'], [
@@ -230,12 +241,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $data = $baseData;
         $data['status'] = $status === 'published' ? 'published' : 'draft';
         if ($data['status'] === 'published') {
-            $data['published_at'] = $now;
+            $data['published_at'] = $customPublishedAt !== '' ? $customPublishedAt : $now;
         }
         $data['author_id'] = Auth::id();
         $newId = Post::create($data);
         Post::syncTags($newId, $tagIds);
         flash('success', $data['status'] === 'published' ? '文章已发布。' : '文章已保存。');
+        if ($data['status'] === 'published') {
+            // 发布后直接跳到前台文章页
+            redirect('article/' . rawurlencode((string)$slug));
+        }
         redirect('admin/index.php?page=post_edit&id=' . $newId . $selfSuffix);
     }
     redirect('admin/index.php?page=post_edit&id=' . ($post['id'] ?? $newId) . $selfSuffix);
@@ -243,6 +258,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 ob_start();
 $isNew = $post === null;
+$publishedAtLocal = date('Y-m-d\TH:i');
+if ($post && !empty($post['published_at'] ?: $post['created_at'])) {
+    $ts = strtotime((string)($post['published_at'] ?: $post['created_at']));
+    if ($ts) {
+        $publishedAtLocal = date('Y-m-d\TH:i', $ts);
+    }
+}
 $editorModeLabels = ['rich' => '富文本', 'markdown' => 'Markdown', 'bbcode' => 'BBCode', 'yitext' => '易文本'];
 $initialContentType = (string)($post['content_type'] ?? 'html');
 $initialEditorMode = $initialContentType === 'html' ? 'rich' : $initialContentType;
@@ -486,25 +508,27 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                 </select>
             </div>
             <div class="form-group">
-                <label>标签（输入后回车创建）</label>
-                <div class="tag-input-box" id="publish-tags">
-                    <?php if ($allTags): ?>
-                        <?php foreach ($allTags as $t): ?>
-                            <label class="checkbox tag-pill <?php echo in_array($t['id'], $selectedTags) ? 'selected' : ''; ?>">
-                                <input type="checkbox" value="<?php echo $t['id']; ?>" <?php echo in_array($t['id'], $selectedTags) ? 'checked' : ''; ?>>
-                                <?php echo e($t['name']); ?>
-                            </label>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                    <input type="text" class="tag-create-input" id="tag-create-input" placeholder="输入新标签，回车创建">
+                <label>标签</label>
+                <div class="tag-picker" id="publish-tags">
+                    <input type="text" class="tag-create-input" id="tag-create-input" placeholder="点击选择标签，或输入后回车创建">
+                    <div class="tag-suggest-panel" id="tag-suggest-panel" style="display:none;"></div>
                 </div>
+                <span class="hint">输入关键词可筛选已有标签；没有匹配时按回车直接创建。</span>
             </div>
+            <script>
+            window.WP_ALL_TAGS = <?php echo json_encode(array_values(array_map(
+                fn($t) => ['id' => (int)$t['id'], 'name' => (string)$t['name']],
+                $allTags ?: []
+            )), JSON_UNESCAPED_UNICODE); ?>;
+            window.WP_SELECTED_TAG_IDS = <?php echo json_encode(array_values(array_map('intval', $selectedTags)), JSON_UNESCAPED_UNICODE); ?>;
+            </script>
             <div class="form-group">
                 <label>摘要（可选）</label>
                 <textarea id="publish-excerpt" rows="3" placeholder="文章摘要，留空则自动截取"></textarea>
             </div>
             <div class="form-group">
                 <label>封面图</label>
+                <div class="media-field">
                 <div class="upload-zone" onclick="wp_toggle_upload_panel('cover')">
                     <span class="upload-zone-plus">+</span>
                     <span class="upload-zone-text">选择封面图</span>
@@ -524,6 +548,7 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                         <input type="text" id="cover-url-input" placeholder="粘贴图片链接 (https://...)" style="flex:1;">
                         <button type="button" class="btn btn-sm btn-primary" onclick="wp_apply_cover_url()">确定</button>
                     </div>
+                </div>
                 </div>
                 <span class="hint" id="cover-file-name" style="margin-left:0;"></span>
                 <div class="media-preview-wrap" id="media-wrap-cover" style="margin-top:8px;<?php echo empty($post['cover']) ? 'display:none;' : ''; ?>">
@@ -545,6 +570,12 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                     <option value="open">允许评论</option>
                     <option value="closed">关闭评论</option>
                 </select>
+            </div>
+            <div class="form-group">
+                <label>发布时间</label>
+                <input type="datetime-local" id="publish-published-at"
+                       value="<?php echo e($publishedAtLocal); ?>">
+                <span class="hint">默认首次发布时间，可自行修改。</span>
             </div>
         </div>
         <div class="modal-footer">

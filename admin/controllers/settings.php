@@ -18,6 +18,11 @@ function settings_media_field(string $name, string $value, string $text = '选�
 {
     $previewId = 'media-preview-' . $name;
     $has = $value !== '';
+    // 本地相对路径需要转成绝对地址，否则后台页会解析成 /admin/uploads/...
+    $previewSrc = $value;
+    if ($has && !preg_match('#^(https?:)?//#i', $value) && strpos($value, 'data:') !== 0) {
+        $previewSrc = url($value);
+    }
     ob_start();
     ?>
     <div class="media-field" data-name="<?php echo e($name); ?>">
@@ -34,7 +39,7 @@ function settings_media_field(string $name, string $value, string $text = '选�
                onchange="wp_media_file_change('<?php echo e($name); ?>', '<?php echo e($name); ?>-input', '<?php echo $previewId; ?>')">
         <div class="hint" id="media-name-<?php echo e($name); ?>" style="margin-left:0;"></div>
         <div class="media-preview-wrap" id="media-wrap-<?php echo e($name); ?>" style="<?php echo $has ? '' : 'display:none;'; ?>">
-            <img id="<?php echo $previewId; ?>" src="<?php echo e($value); ?>" style="max-height:56px; border-radius:2px; border:1px solid #e5e5e5; display:block;">
+            <img id="<?php echo $previewId; ?>" src="<?php echo e($previewSrc); ?>" style="max-height:56px; border-radius:2px; border:1px solid #e5e5e5; display:block;">
             <button type="button" class="media-dots-btn" onclick="wp_toggle_media_menu(event, '<?php echo e($name); ?>')" title="更多操作" aria-label="更多操作">
                 <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"></path></svg>
             </button>
@@ -142,7 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             Setting::save([
                 'notice_banner_enabled' => isset($_POST['notice_banner_enabled']) ? '1' : '0',
                 'notice_banner_content' => trim((string)($_POST['notice_banner_content'] ?? '')),
-                'notice_banner_bg' => preg_match('/^#[0-9a-fA-F]{6}$/', $bannerBg) ? $bannerBg : '#1c1c1e',
+                'notice_banner_bg' => normalize_hex_color($bannerBg, '#1c1c1e'),
                 'notice_banner_link' => trim((string)($_POST['notice_banner_link'] ?? '')),
             ]);
         } elseif ($tab === 'personal') {
@@ -157,6 +162,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'site_description' => trim($_POST['site_description'] ?? ''),
                 'site_url' => trim($_POST['site_url'] ?? ''),
                 'site_logo' => settings_media_value('site_logo', (string)setting('site_logo', '')),
+                'site_logo_show_name' => isset($_POST['site_logo_show_name']) ? '1' : '0',
                 'footer_text' => trim($_POST['footer_text'] ?? ''),
             ]);
         }
@@ -491,7 +497,7 @@ ob_start();
         </div>
         <div class="form-group">
             <label>横幅背景色</label>
-            <input type="color" name="notice_banner_bg" value="<?php echo e(setting('notice_banner_bg', '#1c1c1e')); ?>">
+            <input type="color" name="notice_banner_bg" data-color-default="#1c1c1e" value="<?php echo e(setting('notice_banner_bg', '#1c1c1e')); ?>">
         </div>
         <div class="form-group">
             <label>横幅内容</label>
@@ -545,6 +551,14 @@ ob_start();
             <input type="hidden" name="site_logo" id="site_logo-input" value="<?php echo e(setting('site_logo', '')); ?>">
             <?php echo settings_media_field('site_logo', (string)setting('site_logo', ''), '选择站点 Logo'); ?>
             <div class="hint" style="margin-top:4px;">支持从图床、附件库或本地上传；留空使用文字 Logo。</div>
+            <label class="switch-field" style="margin-top:10px;">
+                <span class="switch-field-label">显示站点名称</span>
+                <span class="switch">
+                    <input type="checkbox" name="site_logo_show_name" value="1" <?php echo setting('site_logo_show_name', '1') === '1' ? 'checked' : ''; ?>>
+                    <span class="switch-track"></span>
+                </span>
+            </label>
+            <div class="hint" style="margin-top:4px;">关闭后前台 Logo 旁不再显示站点名称。</div>
         </div>
         <div class="form-group">
             <label>页脚文字</label>

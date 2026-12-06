@@ -1,0 +1,15 @@
+{
+    "name": "清越",
+    "slug": "qingyue",
+    "description": "Wordpowered 官方主题：冷调青绿、模块化首页，内置写作热力图",
+    "author": "likeweixue",
+    "version": "0.0.1",
+    "license": "MIT",
+    "website": "https://wordpowered.likeweixue.com",
+    "repo": "",
+    "color_defaults": {
+        "header": "#ffffff00",
+        "footer": "#ffffff",
+        "bg": "#f1f7f4"
+    }
+}

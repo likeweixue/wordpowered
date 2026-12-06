@@ -33,6 +33,32 @@ if (!function_exists('e')) {
     }
 }
 
+if (!function_exists('normalize_hex_color')) {
+    /** 规范化十六进制颜色，支持透明度和留空默认值 */
+    function normalize_hex_color(mixed $value, string $default = ''): string
+    {
+        $color = trim((string)$value);
+        if ($color === '') {
+            return $default;
+        }
+        if (strcasecmp($color, 'transparent') === 0) {
+            return '#00000000';
+        }
+        if (!preg_match('/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $color, $matches)) {
+            return $default;
+        }
+        $hex = strtolower($matches[1]);
+        if (strlen($hex) === 3 || strlen($hex) === 4) {
+            $expanded = '';
+            foreach (str_split($hex) as $char) {
+                $expanded .= $char . $char;
+            }
+            $hex = $expanded;
+        }
+        return '#' . $hex;
+    }
+}
+
 if (!function_exists('url')) {
     /** 生成站点内绝对 URL */
     function url(string $path = ''): string
@@ -331,6 +357,7 @@ if (!function_exists('wp_home_module_types')) {
         return [
             'topbar'    => '顶栏',
             'cover'     => '封面图 / 轮播图',
+            'heatmap'   => '热力图',
             'latest'    => '最新文章',
             'category'  => '分类文章',
             'waterfall' => '瀑布流',
@@ -346,6 +373,21 @@ if (!function_exists('wp_home_module_label')) {
     function wp_home_module_label(string $type): string
     {
         return wp_home_module_types()[$type] ?? $type;
+    }
+}
+
+if (!function_exists('wp_theme_module_types')) {
+    /** 指定主题实际支持的模块（存在对应 parts/{type}.php 才可用） */
+    function wp_theme_module_types(string $slug): array
+    {
+        $dir = WP_THEMES . '/' . $slug . '/parts';
+        $out = [];
+        foreach (wp_home_module_types() as $type => $label) {
+            if (is_file($dir . '/' . $type . '.php')) {
+                $out[$type] = $label;
+            }
+        }
+        return $out;
     }
 }
 
@@ -416,6 +458,15 @@ if (!function_exists('wp_home_module_defaults')) {
                 'title_size'    => (int)setting($key . 'carousel_title_size', 75),
                 'subtitle_size' => (int)setting($key . 'carousel_subtitle_size', 40),
                 'text_color'    => (string)setting($key . 'carousel_text_color', '#ffffff'),
+            ]];
+        }
+        // 支持热力图的主题（如「清越」）默认在封面下方放置热力图
+        if ($showCarousel && is_file(WP_THEMES . '/' . $slug . '/parts/heatmap.php')) {
+            $modules[] = ['id' => 'heatmap-1', 'type' => 'heatmap', 'settings' => [
+                'title'  => '写作热力图',
+                'days'   => 365,
+                'height' => 110,
+                'color'  => '#0f9d76',
             ]];
         }
         $modules[] = ['id' => 'latest', 'type' => 'latest', 'settings' => [

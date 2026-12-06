@@ -30,6 +30,7 @@ function scan_themes(): array
             'website' => $info['website'] ?? '',
             'license' => $info['license'] ?? '',
             'repo' => $info['repo'] ?? '',
+            'color_defaults' => is_array($info['color_defaults'] ?? null) ? $info['color_defaults'] : [],
         ];
     }
     return $themes;
@@ -65,6 +66,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $type = (string)$m['type'];
                 $settings = isset($m['settings']) && is_array($m['settings']) ? $m['settings'] : [];
+                $colorDefaults = ['bg' => '', 'text_color' => '#ffffff', 'color' => '#0f9d76'];
+                foreach ($colorDefaults as $colorKey => $colorDefault) {
+                    if (array_key_exists($colorKey, $settings)) {
+                        $settings[$colorKey] = normalize_hex_color($settings[$colorKey], $colorDefault);
+                    }
+                }
                 if ($type === 'cover' && isset($settings['images']) && is_array($settings['images'])) {
                     $imgs = [];
                     foreach ($settings['images'] as $img) {
@@ -114,9 +121,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'save_color') {
             $slug = $_POST['theme'] ?? 'default';
             Setting::save([
-                'theme_' . $slug . '_color_header' => $_POST['color_header'] ?? '#ffffff',
-                'theme_' . $slug . '_color_footer' => $_POST['color_footer'] ?? '#ffffff',
-                'theme_' . $slug . '_color_bg' => $_POST['color_bg'] ?? '#f7f8fa',
+                'theme_' . $slug . '_color_header' => normalize_hex_color($_POST['color_header'] ?? '', '#ffffff'),
+                'theme_' . $slug . '_color_footer' => normalize_hex_color($_POST['color_footer'] ?? '', '#ffffff'),
+                'theme_' . $slug . '_color_bg' => normalize_hex_color($_POST['color_bg'] ?? '', '#f7f8fa'),
                 'theme_' . $slug . '_gray_mode' => isset($_POST['gray_mode']) ? '1' : '0',
             ]);
             flash('success', '颜色设置已保存。');
@@ -390,18 +397,26 @@ if ($currentTheme):
         <input type="hidden" name="theme" value="<?php echo e($currentTheme['slug']); ?>">
 
         <div class="form-row">
+            <?php
+            // 主题可通过 theme.json 的 color_defaults 声明真实默认色
+            $themeColorDefaults = array_merge(
+                ['header' => '#ffffff', 'footer' => '#ffffff', 'bg' => '#f7f8fa'],
+                array_intersect_key($currentTheme['color_defaults'] ?? [], ['header' => 1, 'footer' => 1, 'bg' => 1])
+            );
+            $colorFields = [
+                'color_header' => ['顶栏背景色', 'header'],
+                'color_footer' => ['底栏背景色', 'footer'],
+                'color_bg' => ['页面背景色', 'bg'],
+            ];
+            foreach ($colorFields as $fieldName => $fieldMeta):
+                $default = $themeColorDefaults[$fieldMeta[1]];
+                $current = setting('theme_' . $currentTheme['slug'] . '_' . $fieldName, $default);
+                ?>
             <div class="form-group">
-                <label>顶栏背景色</label>
-                <input type="color" name="color_header" value="<?php echo e(setting('theme_' . $currentTheme['slug'] . '_color_header', '#ffffff')); ?>">
+                <label><?php echo e($fieldMeta[0]); ?></label>
+                <input type="color" name="<?php echo e($fieldName); ?>" data-color-default="<?php echo e($default); ?>" value="<?php echo e($current); ?>">
             </div>
-            <div class="form-group">
-                <label>底栏背景色</label>
-                <input type="color" name="color_footer" value="<?php echo e(setting('theme_' . $currentTheme['slug'] . '_color_footer', '#ffffff')); ?>">
-            </div>
-            <div class="form-group">
-                <label>页面背景色</label>
-                <input type="color" name="color_bg" value="<?php echo e(setting('theme_' . $currentTheme['slug'] . '_color_bg', '#f7f8fa')); ?>">
-            </div>
+            <?php endforeach; ?>
         </div>
         <div class="form-group">
             <label>全局灰色（纪念模式）</label>
@@ -424,6 +439,8 @@ if ($currentTheme):
     $menusJson = json_encode(array_map(fn($m) => ['id' => (int)$m['id'], 'name' => $m['name']], $allMenus), JSON_UNESCAPED_UNICODE);
     $catsJson = json_encode(array_map(fn($c) => ['id' => (int)$c['id'], 'name' => $c['name']], $allCategories), JSON_UNESCAPED_UNICODE);
     $modulesJson = json_encode($modules, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    // 仅列出当前主题真正支持（存在对应 partial）的模块
+    $typesJson = json_encode(wp_theme_module_types($currentTheme['slug']), JSON_UNESCAPED_UNICODE);
     ?>
     <!-- 界面设置：首页模块构建器 -->
     <form method="post" action="" class="theme-ui-form" id="module-builder-form">
@@ -471,6 +488,7 @@ if ($currentTheme):
 
     <script>
     var WP_HOME_MODULES = <?php echo $modulesJson; ?>;
+    var WP_MODULE_TYPES = <?php echo $typesJson; ?>;
     var WP_MODULE_MENUS = <?php echo $menusJson; ?>;
     var WP_MODULE_CATEGORIES = <?php echo $catsJson; ?>;
     document.addEventListener('DOMContentLoaded', function () {

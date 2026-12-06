@@ -66,6 +66,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
                 flash('success', '菜单项已添加。');
             }
+        } elseif ($action === 'update_item') {
+            $itemId = (int)($_POST['item_id'] ?? 0);
+            $title = trim($_POST['title'] ?? '');
+            if ($itemId > 0 && $title !== '') {
+                MenuItem::update($itemId, [
+                    'title' => $title,
+                    'url' => trim($_POST['url'] ?? '') ?: '#',
+                    'target' => ($_POST['target'] ?? '_self') === '_blank' ? '_blank' : '_self',
+                ]);
+                flash('success', '菜单项已更新。');
+            }
         } elseif ($action === 'delete_item') {
             MenuItem::delete((int)($_POST['item_id'] ?? 0));
             flash('success', '菜单项已删除。');
@@ -177,18 +188,26 @@ ob_start();
                 <div class="menu-items-sortable" id="menu-items-sortable">
                     <?php if ($items): ?>
                         <?php foreach ($items as $it): ?>
-                            <div class="menu-item-row" data-id="<?php echo $it['id']; ?>" data-parent="<?php echo $it['parent_id']; ?>" draggable="true" style="padding-left:<?php echo 12 + $it['depth'] * 24; ?>px;">
+                            <div class="menu-item-row<?php echo $it['depth'] > 0 ? ' is-child' : ''; ?>" data-id="<?php echo $it['id']; ?>" data-parent="<?php echo $it['parent_id']; ?>" data-title="<?php echo e($it['title']); ?>" data-url="<?php echo e($it['url']); ?>" data-target="<?php echo e($it['target']); ?>" draggable="true" style="margin-left:<?php echo (int)$it['depth'] * 26; ?>px;">
                                 <span class="drag-handle">⠿</span>
                                 <span class="menu-item-title"><?php echo e($it['title']); ?></span>
                                 <code class="menu-item-url"><?php echo e($it['url']); ?></code>
                                 <span class="badge badge-gray"><?php echo e($it['type']); ?></span>
-                                <form method="post" action="" style="display:inline; margin-left:auto;">
-                                    <?php echo csrf_field(); ?>
-                                    <input type="hidden" name="action" value="delete_item">
-                                    <input type="hidden" name="menu_id" value="<?php echo $currentMenuId; ?>">
-                                    <input type="hidden" name="item_id" value="<?php echo $it['id']; ?>">
-                                    <button type="submit" class="btn btn-sm btn-danger" onclick="return wp_confirm('删除该菜单项？')">删除</button>
-                                </form>
+                                <div class="menu-item-actions">
+                                    <button type="button" class="item-dots-btn" onclick="wp_toggle_item_menu(event, <?php echo (int)$it['id']; ?>)" title="更多操作" aria-label="更多操作">
+                                        <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"></path></svg>
+                                    </button>
+                                    <div class="item-menu" id="item-menu-<?php echo (int)$it['id']; ?>" style="display:none;">
+                                        <button type="button" onclick="wp_edit_menu_item(<?php echo (int)$it['id']; ?>)">编辑</button>
+                                        <button type="button" class="danger" onclick="wp_delete_menu_item(<?php echo (int)$it['id']; ?>)">删除</button>
+                                    </div>
+                                    <form method="post" action="" id="item-delete-form-<?php echo (int)$it['id']; ?>" style="display:none;">
+                                        <?php echo csrf_field(); ?>
+                                        <input type="hidden" name="action" value="delete_item">
+                                        <input type="hidden" name="menu_id" value="<?php echo $currentMenuId; ?>">
+                                        <input type="hidden" name="item_id" value="<?php echo $it['id']; ?>">
+                                    </form>
+                                </div>
                             </div>
                         <?php endforeach; ?>
                     <?php else: ?>
@@ -204,6 +223,43 @@ ob_start();
                 </div>
             </div>
         <?php endif; ?>
+
+    <!-- 菜单项编辑面板 -->
+    <?php if ($currentMenuId): ?>
+    <div class="item-edit-overlay" id="item-edit-overlay" style="display:none;" onclick="if (event.target === this) { wp_close_item_editor(); }">
+        <div class="item-edit-panel" role="dialog" aria-modal="true" aria-label="编辑菜单项">
+            <div class="item-edit-head">
+                <strong>编辑菜单项</strong>
+                <button type="button" class="item-edit-close" onclick="wp_close_item_editor()" aria-label="关闭">×</button>
+            </div>
+            <form method="post" action="" id="item-edit-form">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="update_item">
+                <input type="hidden" name="menu_id" value="<?php echo $currentMenuId; ?>">
+                <input type="hidden" name="item_id" id="item-edit-id" value="0">
+                <div class="form-group">
+                    <label>标题</label>
+                    <input type="text" name="title" id="item-edit-title" required>
+                </div>
+                <div class="form-group">
+                    <label>链接地址</label>
+                    <input type="text" name="url" id="item-edit-url" placeholder="https:// 或 /">
+                </div>
+                <div class="form-group">
+                    <label>打开方式</label>
+                    <select name="target" id="item-edit-target">
+                        <option value="_self">当前窗口</option>
+                        <option value="_blank">新窗口</option>
+                    </select>
+                </div>
+                <div class="item-edit-foot">
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="wp_close_item_editor()">取消</button>
+                    <button type="submit" class="btn btn-sm btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <?php endif; ?>
 </div>
 
 <script>
@@ -323,11 +379,11 @@ function wp_menu_init_drag() {
 }
 
 function wp_get_level(row) {
-    var indent = parseInt(row.style.paddingLeft || '12px', 10);
-    return Math.max(0, Math.round((indent - 12) / 24));
+    var indent = parseInt(row.style.marginLeft || '0px', 10);
+    return Math.max(0, Math.round(indent / 26));
 }
 function wp_set_level(row, level) {
-    row.style.paddingLeft = (12 + Math.max(0, level) * 24) + 'px';
+    row.style.marginLeft = (Math.max(0, level) * 26) + 'px';
 }
 
 // 重新排列：把子项移动到父项之后
@@ -377,8 +433,8 @@ function wp_menu_save_order() {
 function wp_find_parent(rows, currentIndex, currentLevel) {
     if (currentLevel <= 0) return 0;
     for (var i = currentIndex - 1; i >= 0; i--) {
-        var indent = parseInt(rows[i].style.paddingLeft || '12px', 10);
-        var level = Math.max(0, Math.round((indent - 12) / 24));
+        var indent = parseInt(rows[i].style.marginLeft || '0px', 10);
+        var level = Math.max(0, Math.round(indent / 26));
         if (level === currentLevel - 1) {
             return parseInt(rows[i].dataset.id, 10);
         }

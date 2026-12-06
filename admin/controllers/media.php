@@ -12,7 +12,36 @@ use App\Core\Upload;
 
 $pageTitle = '附件';
 $picker = ($_GET['picker'] ?? '') === '1'; // 选择器模式：点选附件回传给打开者
-$pickerSuffix = $picker ? '&picker=1' : '';
+$embed = ($_GET['embed'] ?? '') === '1';
+$pickerSuffix = ($picker ? '&picker=1' : '') . ($embed ? '&embed=1' : '');
+
+// AJAX：供当前页面的上传菜单使用
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'upload_ajax') {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!Csrf::verify($_POST['_token'] ?? '')) {
+        echo json_encode(['ok' => false, 'error' => 'CSRF 校验失败'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if (empty($_FILES['file'])) {
+        echo json_encode(['ok' => false, 'error' => '未选择文件'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $up = Upload::file($_FILES['file']);
+    if ($up['success']) {
+        Attachment::create([
+            'filename' => $_FILES['file']['name'],
+            'path' => $up['path'],
+            'mime' => $_FILES['file']['type'] ?? '',
+            'size' => $_FILES['file']['size'] ?? 0,
+            'user_id' => Auth::id(),
+            'folder_id' => (int)($_POST['folder_id'] ?? 0) ?: null,
+        ]);
+        echo json_encode(['ok' => true, 'url' => url($up['path']), 'path' => $up['path']], JSON_UNESCAPED_UNICODE);
+    } else {
+        echo json_encode(['ok' => false, 'error' => $up['error']], JSON_UNESCAPED_UNICODE);
+    }
+    exit;
+}
 
 // 上传
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['file'])) {
@@ -34,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['file'])) {
             flash('error', $up['error']);
         }
     }
-    redirect('admin/index.php?page=media' . (isset($_GET['picker']) ? '&picker=1' : ''));
+    redirect('admin/index.php?page=media' . $pickerSuffix);
 }
 
 // 删除
@@ -51,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             flash('success', '附件已删除。');
         }
     }
-    redirect('admin/index.php?page=media');
+    redirect('admin/index.php?page=media' . $pickerSuffix);
 }
 
 // 创建文件夹
@@ -67,7 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             flash('success', '文件夹已创建。');
         }
     }
-    redirect('admin/index.php?page=media');
+    redirect('admin/index.php?page=media' . $pickerSuffix);
 }
 
 $pageNum = max(1, (int)($_GET['p'] ?? 1));
@@ -101,14 +130,14 @@ ob_start();
     <div class="card-header">
         <span class="card-title">媒体库（<?php echo $total; ?>）</span>
         <div style="display:flex; gap:8px; align-items:center;">
-            <a href="<?php echo url('admin/index.php?page=media&folder=' . $folderId); ?>" class="btn btn-sm <?php echo $folderId === 0 ? 'btn-primary' : 'btn-secondary'; ?>">全部</a>
+            <a href="<?php echo url('admin/index.php?page=media&folder=' . $folderId . $pickerSuffix); ?>" class="btn btn-sm <?php echo $folderId === 0 ? 'btn-primary' : 'btn-secondary'; ?>">全部</a>
             <?php foreach ($folders as $f): ?>
-                <a href="<?php echo url('admin/index.php?page=media&folder=' . $f['id']); ?>" class="btn btn-sm <?php echo $folderId === (int)$f['id'] ? 'btn-primary' : 'btn-secondary'; ?>"><?php echo e($f['name']); ?></a>
+                <a href="<?php echo url('admin/index.php?page=media&folder=' . $f['id'] . $pickerSuffix); ?>" class="btn btn-sm <?php echo $folderId === (int)$f['id'] ? 'btn-primary' : 'btn-secondary'; ?>"><?php echo e($f['name']); ?></a>
             <?php endforeach; ?>
             <button type="button" class="btn btn-sm btn-secondary" onclick="wp_create_folder()">+ 新建文件夹</button>
             <span style="width:1px; height:20px; background:#d9d9d9; display:inline-block;"></span>
-            <a href="<?php echo url('admin/index.php?page=media&folder=' . $folderId . '&view=grid'); ?>" class="btn btn-sm <?php echo $view === 'grid' ? 'btn-primary' : 'btn-secondary'; ?>" title="网格视图">▦</a>
-            <a href="<?php echo url('admin/index.php?page=media&folder=' . $folderId . '&view=list'); ?>" class="btn btn-sm <?php echo $view === 'list' ? 'btn-primary' : 'btn-secondary'; ?>" title="列表视图">☰</a>
+            <a href="<?php echo url('admin/index.php?page=media&folder=' . $folderId . '&view=grid' . $pickerSuffix); ?>" class="btn btn-sm <?php echo $view === 'grid' ? 'btn-primary' : 'btn-secondary'; ?>" title="网格视图">▦</a>
+            <a href="<?php echo url('admin/index.php?page=media&folder=' . $folderId . '&view=list' . $pickerSuffix); ?>" class="btn btn-sm <?php echo $view === 'list' ? 'btn-primary' : 'btn-secondary'; ?>" title="列表视图">☰</a>
         </div>
     </div>
     <?php if ($attachments): ?>
@@ -167,7 +196,7 @@ ob_start();
             <?php if ($i === $pageNum): ?>
                 <span class="current"><?php echo $i; ?></span>
             <?php else: ?>
-                <a href="<?php echo url('admin/index.php?page=media&folder=' . $folderId . '&p=' . $i); ?>"><?php echo $i; ?></a>
+                <a href="<?php echo url('admin/index.php?page=media&folder=' . $folderId . '&p=' . $i . $pickerSuffix); ?>"><?php echo $i; ?></a>
             <?php endif; ?>
         <?php endfor; ?>
     </div>

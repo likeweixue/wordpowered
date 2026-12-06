@@ -268,26 +268,6 @@ try {
 
 ob_start();
 ?>
-<?php if (!$isStoreView): ?>
-<div class="card">
-    <div class="profile-head">
-        <?php if (!empty($user['avatar'])): ?>
-            <img src="<?php echo e(url((string)$user['avatar'])); ?>" class="profile-avatar" alt="<?php echo e($user['nickname']); ?>">
-        <?php else: ?>
-            <span class="profile-avatar profile-avatar-text"><?php echo e(mb_substr($user['nickname'] ?? 'U', 0, 1)); ?></span>
-        <?php endif; ?>
-        <div class="profile-info">
-            <div class="profile-name"><?php echo e($user['nickname'] ?: $user['username']); ?></div>
-            <div class="profile-username">@<?php echo e($user['username']); ?></div>
-            <?php if (!empty($user['bio'])): ?>
-                <div class="profile-bio"><?php echo e($user['bio']); ?></div>
-            <?php endif; ?>
-        </div>
-        <button type="button" class="btn btn-sm btn-primary" onclick="wp_open_edit_profile()">编辑资料</button>
-    </div>
-</div>
-<?php endif; ?>
-
 <div class="card">
     <div class="theme-tabs profile-tabs">
         <?php if ($isStoreView): ?>
@@ -312,6 +292,21 @@ ob_start();
 
     <!-- 个人信息 -->
     <div class="profile-panel" id="panel-info">
+        <div class="profile-head profile-head-inline">
+            <?php if (!empty($user['avatar'])): ?>
+                <img src="<?php echo e(url((string)$user['avatar'])); ?>" class="profile-avatar" alt="<?php echo e($user['nickname']); ?>">
+            <?php else: ?>
+                <span class="profile-avatar profile-avatar-text"><?php echo e(mb_substr($user['nickname'] ?? 'U', 0, 1)); ?></span>
+            <?php endif; ?>
+            <div class="profile-info">
+                <div class="profile-name"><?php echo e($user['nickname'] ?: $user['username']); ?></div>
+                <div class="profile-username">@<?php echo e($user['username']); ?></div>
+                <?php if (!empty($user['bio'])): ?>
+                    <div class="profile-bio"><?php echo e($user['bio']); ?></div>
+                <?php endif; ?>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" onclick="wp_open_edit_profile()">编辑资料</button>
+        </div>
         <table class="data-table">
             <tbody>
                 <tr><td style="width:120px; font-weight:600;">显示名称</td><td><?php echo e($user['nickname'] ?: '—'); ?></td></tr>

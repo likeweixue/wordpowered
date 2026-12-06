@@ -94,14 +94,18 @@ ob_start();
     <div class="say-list">
         <?php foreach ($says as $s): ?>
             <div class="say-item">
-                <div class="say-content"><?php echo nl2br(e($s['content'])); ?></div>
-                <div class="say-meta">
-                    <span><?php echo e($s['author_name'] ?? '匿名'); ?><?php if (!empty($s['author_username'])): ?> <span class="hint">@<?php echo e($s['author_username']); ?></span><?php endif; ?></span>
-                    <span><?php echo e($s['created_at']); ?></span>
+                <div class="say-main">
+                    <div class="say-content"><?php echo nl2br(e($s['content'])); ?></div>
+                    <div class="say-meta">
+                        <span><?php echo e($s['author_name'] ?? '匿名'); ?><?php if (!empty($s['author_username'])): ?> <span class="hint">@<?php echo e($s['author_username']); ?></span><?php endif; ?></span>
+                        <span><?php echo e($s['created_at']); ?></span>
+                    </div>
+                </div>
+                <div class="say-actions">
                     <?php if (!empty($s['author_username'])): ?>
                         <a href="<?php echo url('says/' . rawurlencode($s['author_username'])); ?>" target="_blank" class="btn btn-sm btn-secondary">前台查看</a>
                     <?php endif; ?>
-                    <form method="post" action="" style="display:inline;" onsubmit="return wp_confirm('确定删除这条说说吗？')">
+                    <form method="post" action="" style="margin:0;" onsubmit="return wp_confirm('确定删除这条说说吗？')">
                         <?php echo csrf_field(); ?>
                         <input type="hidden" name="action" value="delete">
                         <input type="hidden" name="id" value="<?php echo $s['id']; ?>">

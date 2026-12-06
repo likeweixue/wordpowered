@@ -39,6 +39,33 @@ function admin_icon(string $name): string
     return $icons[$name] ?? $icons['file'];
 }
 ?>
+<?php if (($_GET['embed'] ?? '') === '1'): ?>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title><?php echo e($pageTitle ?? '附件库'); ?></title>
+<link rel="stylesheet" href="<?php echo url('admin/assets/css/admin.css'); ?>?v=<?php echo (int)(@filemtime(WP_ADMIN . '/assets/css/admin.css') ?: time()); ?>">
+</head>
+<body class="media-picker-embed">
+<main class="content">
+    <div class="media-picker-embed-bar">
+        <strong><?php echo e($pageTitle ?? '附件库'); ?></strong>
+        <div><?php echo $topbarAction ?? ''; ?></div>
+    </div>
+    <?php foreach (flash() as $type => $messages): ?>
+        <?php foreach ($messages as $msg): ?>
+            <div class="alert alert-<?php echo e($type); ?>"><?php echo e($msg); ?></div>
+        <?php endforeach; ?>
+    <?php endforeach; ?>
+    <?php echo $content ?? ''; ?>
+</main>
+<script src="<?php echo url('admin/assets/js/admin.js'); ?>?v=<?php echo (int)(@filemtime(WP_ADMIN . '/assets/js/admin.js') ?: time()); ?>"></script>
+</body>
+</html>
+<?php return; ?>
+<?php endif; ?>
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>

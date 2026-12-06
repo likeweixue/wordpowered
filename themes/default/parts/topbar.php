@@ -15,11 +15,20 @@ $currentSiteName = setting('site_name', 'Wordpowered');
     <div class="container header-inner">
         <a href="<?php echo url(); ?>" class="brand">
             <?php if ((string)setting('site_logo', '') !== ''): ?>
-                <img src="<?php echo e(setting('site_logo')); ?>" alt="<?php echo e($currentSiteName); ?>" class="brand-logo">
+                <?php
+                // 本地路径需转成绝对地址，否则子路径页面会 404
+                $logoSrc = (string)setting('site_logo');
+                if (!preg_match('#^(https?:)?//#i', $logoSrc) && strpos($logoSrc, 'data:') !== 0) {
+                    $logoSrc = url($logoSrc);
+                }
+                ?>
+                <img src="<?php echo e($logoSrc); ?>" alt="<?php echo e($currentSiteName); ?>" class="brand-logo">
             <?php else: ?>
                 <img src="<?php echo url('themes/default/logo.svg'); ?>" alt="<?php echo e($currentSiteName); ?>" class="brand-mark">
             <?php endif; ?>
+            <?php if (setting('site_logo_show_name', '1') === '1'): ?>
             <span class="brand-text"><?php echo e($currentSiteName); ?></span>
+            <?php endif; ?>
         </a>
         <nav class="main-nav" id="main-nav">
             <?php if (setting('store_show_nav', '1') === '1'): ?>
