@@ -20,8 +20,14 @@ $slides = [];
 if (!empty($images)) {
     foreach ($images as $img) {
         if (!empty($img['url'])) {
+            $mediaType = (string)($img['media_type'] ?? '');
+            $mediaPath = (string)(parse_url($img['url'], PHP_URL_PATH) ?: $img['url']);
+            if (!in_array($mediaType, ['image', 'video'], true)) {
+                $mediaType = preg_match('/\.(mp4|webm|ogg|ogv|mov|m4v)$/i', $mediaPath) ? 'video' : 'image';
+            }
             $slides[] = [
                 'cover' => $img['url'],
+                'media_type' => $mediaType,
                 'title' => isset($img['title']) && $img['title'] !== '' ? $img['title'] : $title,
                 'subtitle' => isset($img['subtitle']) && $img['subtitle'] !== '' ? $img['subtitle'] : $subtitle,
             ];
@@ -41,10 +47,14 @@ $coverStyle = $bg !== '' ? 'background:' . e($bg) . ';' : '';
     <?php foreach ($slides as $i => $slide): ?>
         <?php
         $hasCover = !empty($slide['cover']);
+        $isVideo = ($slide['media_type'] ?? 'image') === 'video';
         $coverUrl = $hasCover ? ($isFullUrl($slide['cover']) ? $slide['cover'] : url($slide['cover'])) : '';
-        $slideStyle = $hasCover ? "background-image:url('" . e($coverUrl) . "'); background-size:" . e($fit) . ";" : '';
+        $slideStyle = $hasCover && !$isVideo ? "background-image:url('" . e($coverUrl) . "'); background-size:" . e($fit) . ";" : '';
         ?>
         <div class="slide <?php echo $i === 0 ? 'active' : ''; ?> <?php echo !$hasCover ? 'slide-plain' : ''; ?>" style="<?php echo $slideStyle; ?>">
+            <?php if ($hasCover && $isVideo): ?>
+                <video class="slide-media" src="<?php echo e($coverUrl); ?>" style="object-fit:<?php echo e($fit); ?>;" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video>
+            <?php endif; ?>
             <div class="slide-overlay">
                 <div class="container">
                     <div class="slide-content" style="text-align:<?php echo e($align); ?>;">

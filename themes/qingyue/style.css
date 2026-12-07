@@ -143,7 +143,12 @@ a:hover { color: var(--primary-hover); }
     opacity: 0; transition: opacity .6s ease; display: flex; align-items: flex-end;
 }
 .slide.active { opacity: 1; }
+.slide-media {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; object-fit: cover; object-position: center;
+}
 .slide-overlay {
+    position: relative; z-index: 1;
     width: 100%; padding: 60px 0 40px;
     background: linear-gradient(transparent, rgba(0,0,0,.75));
     color: #fff;
@@ -669,13 +674,46 @@ body { background: var(--bg); }
     will-change: transform;
 }
 .site-header.is-hidden { transform: translateY(-100%); }
-/* 滚动后使用页面底色，防止透明顶栏与正文重叠 */
-.site-header.is-solid {
-    background: var(--surface);
-    box-shadow: 0 1px 10px rgba(0, 0, 0, .06);
+
+/* 首页透明顶栏：覆盖在封面图之上，滚动显示时也保持透明 */
+body.header-overlay .site-header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, .38), rgba(0, 0, 0, 0));
+    border-bottom: none;
+    box-shadow: none;
+    color: #fff;
 }
+body.header-overlay .site-header .brand,
+body.header-overlay .site-header .main-nav > a,
+body.header-overlay .site-header .main-nav > a:visited { color: rgba(255, 255, 255, .94); }
+body.header-overlay .site-header .main-nav > a:hover,
+body.header-overlay .site-header .nav-dropdown:hover > a { background: rgba(255, 255, 255, .2); color: #fff; }
+body.header-overlay .site-header .search-icon-btn,
+body.header-overlay .site-header .theme-toggle,
+body.header-overlay .site-header .nav-toggle { color: rgba(255, 255, 255, .94); }
+body.header-overlay .site-header .search-icon-btn:hover,
+body.header-overlay .site-header .theme-toggle:hover { background: rgba(255, 255, 255, .2); color: #fff; }
 .main-nav > a:hover,
 .nav-dropdown:hover > a { background: rgba(15, 157, 118, .08); color: var(--primary); }
+
+/* 补齐触发链接与整宽面板之间的空隙，移动鼠标时菜单不会突然关闭 */
+.nav-dropdown::after {
+    content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 24px;
+}
+/* 清越二级菜单完全透明，不使用毛玻璃或实色遮罩 */
+.dropdown-menu,
+body.dark-mode .dropdown-menu {
+    background: transparent;
+    border-bottom-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+.dropdown-menu a,
+body.dark-mode .dropdown-menu a { color: rgba(255, 255, 255, .94); }
+.dropdown-menu a:hover,
+body.dark-mode .dropdown-menu a:hover { color: #fff; background: transparent; }
 
 /* 封面图顶部不再铺白色遮罩，保持图片与透明顶栏干净衔接 */
 .carousel::before {
@@ -734,15 +772,40 @@ body { background: var(--bg); }
 /* 波形图：365 根柱子底部对齐，底边保持平整 */
 .heatmap-wave {
     display: flex; align-items: flex-end; gap: 2px;
-    width: 100%; overflow: hidden;
+    width: 100%; overflow-x: auto; overflow-y: hidden; padding-bottom: 4px;
+    scrollbar-width: none; -ms-overflow-style: none;
 }
+.heatmap-wave::-webkit-scrollbar,
+.heatmap-contribution-scroll::-webkit-scrollbar { width: 0; height: 0; display: none; }
 .heatmap-bar {
-    flex: 1 1 0; min-width: 1px;
+    flex: 1 0 var(--hm-bar-width, 2px); min-width: var(--hm-bar-width, 2px);
     border-radius: 3px;
     background: var(--hm-color, var(--primary));
     transition: transform .18s ease, filter .18s ease;
 }
 .heatmap-bar:hover { transform: scaleY(1.08); filter: brightness(1.15); }
+
+/* 贡献图：七行小方格，每列一周，颜色深浅表示写作量 */
+.heatmap-contribution-scroll {
+    width: 100%; overflow-x: auto; padding-bottom: 0;
+    scrollbar-width: none; -ms-overflow-style: none;
+}
+.heatmap-contribution {
+    display: grid; grid-template-rows: repeat(7, var(--hm-cell-size, 12px));
+    grid-auto-flow: column; grid-auto-columns: var(--hm-cell-size, 12px);
+    gap: var(--hm-cell-gap, 3px); width: max-content; margin: 0 auto;
+}
+.heatmap-cell {
+    width: var(--hm-cell-size, 12px); height: var(--hm-cell-size, 12px);
+    border-radius: 2px; background: var(--hm-color, var(--primary)); opacity: .1;
+    transition: transform .15s ease, filter .15s ease;
+}
+.heatmap-cell.level-1 { opacity: .28; }
+.heatmap-cell.level-2 { opacity: .48; }
+.heatmap-cell.level-3 { opacity: .72; }
+.heatmap-cell.level-4 { opacity: 1; }
+.heatmap-cell.is-placeholder { visibility: hidden; }
+.heatmap-cell:hover { transform: scale(1.18); filter: brightness(1.12); }
 
 /* 后续模块与热力图之间留出呼吸感 */
 .module-heatmap + .home-module { padding-top: 48px; }
@@ -752,3 +815,54 @@ body { background: var(--bg); }
     .heatmap-head { flex-direction: column; align-items: flex-start; gap: 10px; }
     .heatmap-wave { gap: 1px; }
 }
+
+/* ===== 留言板 ===== */
+.messages-board { max-width: none; width: 100%; margin: 0 auto; padding: 40px 0 60px; }
+.messages-title { font-size: 28px; margin-bottom: 24px; }
+.messages-hint { color: var(--text-muted); margin-bottom: 12px; }
+.messages-hint a { color: var(--primary); }
+.messages-form { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 32px; }
+.archive-category-scroll .messages-compose-link { margin-left: auto; color: var(--primary); font-weight: 600; }
+.messages-form .form-row { display: flex; gap: 12px; margin-bottom: 12px; }
+.messages-form .form-row input { flex: 1; min-width: 0; }
+@media (max-width: 640px) {
+    .messages-form .form-row { flex-direction: column; }
+}
+.messages-form input,
+.messages-form textarea {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--text); font-size: 14px; font-family: inherit; box-sizing: border-box;
+}
+.messages-form textarea { resize: vertical; min-height: 96px; }
+.messages-form input:focus, .messages-form textarea:focus { outline: none; border-color: var(--primary); }
+.messages-check { display: flex; align-items: center; gap: 8px; margin: 12px 0; color: var(--text-muted); font-size: 14px; cursor: pointer; }
+.messages-submit {
+    background: var(--primary); color: #fff; border: none; border-radius: 6px;
+    padding: 10px 22px; font-size: 14px; cursor: pointer; transition: background .15s;
+}
+.messages-submit:hover { background: var(--primary-hover); }
+.messages-list { border-top: 1px solid var(--border); }
+/* 管理员回复：竖向时间线 */
+.message-replies { position: relative; margin-top: 16px; padding-left: 22px; }
+.message-replies::before {
+    content: ''; position: absolute; left: 5px; top: 7px; bottom: 10px;
+    width: 2px; background: var(--border); border-radius: 2px;
+}
+.message-reply {
+    position: relative; margin-bottom: 12px; padding: 12px 14px;
+    background: transparent; border: 0; border-radius: 0;
+}
+.message-reply:last-child { margin-bottom: 0; }
+.message-reply::before {
+    content: ''; position: absolute; left: -22px; top: 17px; width: 10px; height: 10px;
+    border-radius: 50%; background: var(--primary); border: 2px solid var(--surface);
+    box-shadow: 0 0 0 2px var(--border);
+}
+.message-reply-head { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-bottom: 6px; }
+.message-reply-head strong { color: var(--text); }
+.message-reply-head time { color: var(--text-muted); font-size: 12px; }
+.message-reply-badge {
+    padding: 1px 7px; border-radius: 999px; background: rgba(15, 157, 118, .12);
+    color: var(--primary); font-size: 11px; line-height: 18px;
+}
+.message-reply-content { color: var(--text); line-height: 1.7; word-break: break-word; }

@@ -9,6 +9,9 @@ $colorHeader = trim((string)setting('theme_' . $themeSlug . '_color_header', '#f
 if ($colorHeader === '') {
     $colorHeader = '#ffffff00';
 }
+// 首页且顶栏为半透明/全透明时，让顶栏覆盖在封面图之上，透出图片而非页面底色
+$headerAlpha = function_exists('wp_color_alpha') ? wp_color_alpha($colorHeader) : null;
+$headerOverlay = ($headerAlpha !== null && $headerAlpha < 1) && !empty($GLOBALS['wp_suppress_chrome']);
 $colorFooter = setting('theme_' . $themeSlug . '_color_footer', '#ffffff');
 $colorBg = setting('theme_' . $themeSlug . '_color_bg', '#f1f7f4');
 $grayMode = setting('theme_' . $themeSlug . '_gray_mode', '0') === '1';
@@ -43,7 +46,7 @@ $noticeBannerLink = preg_match('#^(https?://|/)#i', $noticeBannerLink) ? $notice
     <?php endif; ?>
 </style>
 </head>
-<body>
+<body<?php echo !empty($headerOverlay) ? ' class="header-overlay"' : ''; ?>>
 <?php if ($noticeBannerEnabled && $noticeBannerContent !== ''): ?>
 <div class="site-notice-banner" style="background:<?php echo e($noticeBannerBg); ?>;">
     <div class="container">

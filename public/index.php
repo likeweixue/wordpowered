@@ -19,6 +19,7 @@ use App\Models\StoreOrder;
 use App\Models\StoreCoupon;
 use App\Models\StoreAddress;
 use App\Models\Say;
+use App\Models\Message;
 use App\Core\Auth;
 use App\Core\Markdown;
 use App\Core\Csrf;
@@ -432,6 +433,90 @@ if ($path === '/' || $path === '/index.php') {
         render_template('says', compact('says', 'pageNum', 'totalPages', 'sayAuthor'));
         render_template('footer');
     }
+
+} elseif ($path === '/messages') {
+    // 留言板
+    $boardEnabled = setting('messages_enabled', '1') === '1';
+    $loginRequired = setting('messages_login_required', '0') === '1';
+    $allowUserChoose = setting('messages_allow_user_choose', '0') === '1';
+    $defaultVisibility = setting('messages_default_visibility', 'pending'); // public | pending | private
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (!$boardEnabled) {
+            flash('error', '留言板未开启。');
+        } elseif (!Csrf::verify($_POST['_token'] ?? '')) {
+            flash('error', '会话已过期，请重试。');
+        } elseif ($loginRequired && !Auth::check()) {
+            flash('error', '请先登录后再留言。');
+        } else {
+            $content = trim((string)($_POST['content'] ?? ''));
+            $user = Auth::check() ? Auth::user() : null;
+            $nickname = trim((string)($_POST['nickname'] ?? ''));
+            if ($nickname === '' && $user) {
+                $nickname = trim((string)($user['nickname'] ?? '')) ?: (string)($user['username'] ?? '');
+            }
+            $email = trim((string)($_POST['email'] ?? ''));
+            $website = trim((string)($_POST['website'] ?? ''));
+            if ($nickname === '' || $content === '') {
+                flash('error', '请填写昵称和留言内容。');
+            } elseif ($website !== '' && (!filter_var($website, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $website))) {
+                flash('error', '网站地址需以 http:// 或 https:// 开头。');
+            } elseif (mb_strlen($content) > 2000) {
+                flash('error', '留言内容过长（最多 2000 字）。');
+            } else {
+                // 默认可见性决定初始状态
+                $status = 'approved';
+                $visibility = 'public';
+                if ($defaultVisibility === 'pending') {
+                    $status = 'pending';
+                    $visibility = 'public';
+                } elseif ($defaultVisibility === 'private') {
+                    $status = 'approved';
+                    $visibility = 'private';
+                }
+                // 允许用户选择是否公开：不勾选则仅管理员可见
+                if ($allowUserChoose && (string)($_POST['is_public'] ?? '0') !== '1') {
+                    $visibility = 'private';
+                    if ($status === 'pending') {
+                        $status = 'approved'; // 私密留言无需公开审核，仅管理员可见
+                    }
+                }
+                Message::create([
+                    'user_id'    => $user ? (int)$user['id'] : null,
+                    'nickname'   => mb_substr($nickname, 0, 60),
+                    'email'      => mb_substr($email, 0, 120),
+                    'website'    => mb_substr($website, 0, 255),
+                    'content'    => mb_substr($content, 0, 2000),
+                    'status'     => $status,
+                    'visibility' => $visibility,
+                    'ip'         => mb_substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45),
+                ]);
+                if ($status === 'pending') {
+                    flash('success', '留言已提交，待管理员审核后显示。');
+                } elseif ($visibility === 'private') {
+                    flash('success', '留言已提交（仅管理员可见）。');
+                } else {
+                    flash('success', '留言已提交，已显示在留言板。');
+                }
+            }
+        }
+        redirect('messages');
+    }
+
+    $perPage = 20;
+    $pageNum = max(1, (int)($_GET['p'] ?? 1));
+    $messageFilter = (string)($_GET['filter'] ?? 'all');
+    if (!in_array($messageFilter, ['all', 'unreplied', 'replied'], true)) {
+        $messageFilter = 'all';
+    }
+    $composeMode = $boardEnabled && (string)($_GET['compose'] ?? '') === '1';
+    $result = $composeMode ? ['total' => 0, 'items' => []] : Message::publicPaginate($pageNum, $perPage, $messageFilter);
+    $messages = $result['items'];
+    $totalPages = max(1, (int)ceil($result['total'] / $perPage));
+
+    render_template('header', ['pageTitle' => '留言板']);
+    render_template('messages', compact('messages', 'pageNum', 'totalPages', 'boardEnabled', 'loginRequired', 'allowUserChoose', 'messageFilter', 'composeMode'));
+    render_template('footer');
 
 } elseif ($path === '/search') {
     // 搜索

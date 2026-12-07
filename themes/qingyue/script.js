@@ -49,6 +49,21 @@ function toggleDarkMode() {
     var dots = carousel.querySelectorAll('.dot');
     var current = 0;
     var timer = null;
+    var hovered = false;
+
+    function syncVideos(index) {
+        slides.forEach(function (slide, i) {
+            var video = slide.querySelector('video');
+            if (!video) return;
+            video.muted = true;
+            if (i === index) {
+                var playing = video.play();
+                if (playing && typeof playing.catch === 'function') playing.catch(function () {});
+            } else {
+                video.pause();
+            }
+        });
+    }
 
     function show(index) {
         if (index < 0) index = slides.length - 1;
@@ -56,24 +71,32 @@ function toggleDarkMode() {
         current = index;
         slides.forEach(function (s, i) { s.classList.toggle('active', i === index); });
         dots.forEach(function (d, i) { d.classList.toggle('active', i === index); });
+        syncVideos(index);
     }
 
     function next() { show(current + 1); }
     function prev() { show(current - 1); }
 
-    function start() { if (slides.length > 1) timer = setInterval(next, 5000); }
-    function stop() { if (timer) clearInterval(timer); }
+    function stop() {
+        if (timer !== null) clearInterval(timer);
+        timer = null;
+    }
+    function start() {
+        if (slides.length > 1 && !hovered && timer === null) timer = setInterval(next, 5000);
+    }
+    function restart() { stop(); start(); }
 
-    carousel.addEventListener('mouseenter', stop);
-    carousel.addEventListener('mouseleave', start);
+    carousel.addEventListener('mouseenter', function () { hovered = true; stop(); });
+    carousel.addEventListener('mouseleave', function () { hovered = false; start(); });
 
-    window.carouselMove = function (dir) { dir > 0 ? next() : prev(); };
-    window.carouselGo = function (i) { show(i); };
+    window.carouselMove = function (dir) { dir > 0 ? next() : prev(); restart(); };
+    window.carouselGo = function (i) { show(i); restart(); };
 
+    show(0);
     start();
 })();
 
-// 顶栏：向下滚动隐藏、向上滚动显示；滚动后改用实色背景，避免压住正文
+// 顶栏：向下滚动隐藏、向上滚动显示，始终保持主题设置的透明背景
 (function () {
     var header = document.querySelector('.site-header');
     if (!header) return;
@@ -83,9 +106,8 @@ function toggleDarkMode() {
         var y = window.scrollY || 0;
         var diff = y - lastY;
         if (y <= 8) {
-            header.classList.remove('is-hidden', 'is-solid');
+            header.classList.remove('is-hidden');
         } else {
-            header.classList.add('is-solid');
             if (diff > 3) {
                 header.classList.add('is-hidden');
             } else if (diff < -3) {

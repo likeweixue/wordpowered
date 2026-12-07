@@ -119,6 +119,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'comment_auto_approve' => isset($_POST['comment_audit']) ? '0' : '1',
                 'comment_login_required' => isset($_POST['comment_login_required']) ? '1' : '0',
             ]);
+        } elseif ($tab === 'messages') {
+            Setting::save([
+                'messages_enabled' => isset($_POST['messages_enabled']) ? '1' : '0',
+                'messages_default_visibility' => $_POST['messages_default_visibility'] ?? 'pending',
+                'messages_allow_user_choose' => isset($_POST['messages_allow_user_choose']) ? '1' : '0',
+                'messages_login_required' => isset($_POST['messages_login_required']) ? '1' : '0',
+            ]);
         } elseif ($tab === 'code') {
             Setting::save([
                 'code_head_global' => (string)($_POST['code_head_global'] ?? ''),
@@ -179,6 +186,7 @@ $tabs = [
     'users' => '用户设置',
     'uploads' => '附件设置',
     'comments' => '评论设置',
+    'messages' => '留言板',
     'code' => '代码注入',
     'personal' => '个性化',
     'notice' => '通知',
@@ -260,8 +268,9 @@ ob_start();
                     <option value="slug" <?php echo $style === 'slug' ? 'selected' : ''; ?>>标题拼音（默认）</option>
                     <option value="id" <?php echo $style === 'id' ? 'selected' : ''; ?>>顺序数字（1、2、3…）</option>
                     <option value="timestamp" <?php echo $style === 'timestamp' ? 'selected' : ''; ?>>发布时间戳</option>
+                    <option value="datetime" <?php echo $style === 'datetime' ? 'selected' : ''; ?>>日期时间（如 20261208021823）</option>
                 </select>
-                <div class="hint" style="margin-top:4px;">决定文章 URL 的后缀形式，例如 /article/123 或 /article/1700000000</div>
+                <div class="hint" style="margin-top:4px;">决定文章 URL 的后缀形式，例如 /article/123、/article/1700000000 或 /article/20261208021823</div>
             </div>
         </div>
         <div class="form-group">
@@ -432,6 +441,54 @@ ob_start();
             </label>
         </div>
         <button type="submit" class="btn btn-primary">保存评论设置</button>
+    </form>
+    <?php elseif ($tab === 'messages'): ?>
+    <!-- 留言板设置 -->
+    <form method="post" action="">
+        <?php echo csrf_field(); ?>
+        <input type="hidden" name="tab" value="messages">
+        <div class="form-group">
+            <label>留言板开关</label>
+            <label class="switch-field" style="margin-top:8px;">
+                <span class="switch-field-label">开启前台留言板（/messages）</span>
+                <span class="switch">
+                    <input type="checkbox" name="messages_enabled" value="1" <?php echo setting('messages_enabled', '1') === '1' ? 'checked' : ''; ?>>
+                    <span class="switch-track"></span>
+                </span>
+            </label>
+        </div>
+        <div class="form-group">
+            <label>默认可见性</label>
+            <?php $mv = setting('messages_default_visibility', 'pending'); ?>
+            <select name="messages_default_visibility">
+                <option value="pending" <?php echo $mv === 'pending' ? 'selected' : ''; ?>>需管理员审核后公开显示（默认）</option>
+                <option value="public" <?php echo $mv === 'public' ? 'selected' : ''; ?>>留言后立即公开显示</option>
+                <option value="private" <?php echo $mv === 'private' ? 'selected' : ''; ?>>默认仅管理员可见，不公开</option>
+            </select>
+            <div class="hint" style="margin-top:4px;">决定访客留言后的默认状态；管理员可在「留言板」中随时调整单条留言的可见性。</div>
+        </div>
+        <div class="form-group">
+            <label>用户自选</label>
+            <label class="switch-field" style="margin-top:8px;">
+                <span class="switch-field-label">允许用户留言时选择是否公开</span>
+                <span class="switch">
+                    <input type="checkbox" name="messages_allow_user_choose" value="1" <?php echo setting('messages_allow_user_choose', '0') === '1' ? 'checked' : ''; ?>>
+                    <span class="switch-track"></span>
+                </span>
+            </label>
+            <div class="hint" style="margin-top:4px;">开启后，留言表单会出现「公开显示」勾选；不勾选则该留言仅管理员可见。</div>
+        </div>
+        <div class="form-group">
+            <label>留言权限</label>
+            <label class="switch-field" style="margin-top:8px;">
+                <span class="switch-field-label">仅登录用户可留言</span>
+                <span class="switch">
+                    <input type="checkbox" name="messages_login_required" value="1" <?php echo setting('messages_login_required', '0') === '1' ? 'checked' : ''; ?>>
+                    <span class="switch-track"></span>
+                </span>
+            </label>
+        </div>
+        <button type="submit" class="btn btn-primary">保存留言板设置</button>
     </form>
     <?php elseif ($tab === 'code'): ?>
     <!-- 代码注入 -->

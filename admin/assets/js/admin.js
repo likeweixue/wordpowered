@@ -1902,6 +1902,13 @@ function wp_init_autosave() {
 }
 
 // ===== 标题面板 =====
+function wp_close_text_spacing_panels() {
+    ['line-height-panel', 'letter-spacing-panel'].forEach(function (id) {
+        var panel = document.getElementById(id);
+        if (panel) panel.style.display = 'none';
+    });
+}
+
 function wp_toggle_heading_panel() {
     var panel = document.getElementById('heading-panel');
     if (!panel) return;
@@ -1911,6 +1918,116 @@ function wp_toggle_heading_panel() {
     if (ip) ip.style.display = 'none';
     var ep = document.getElementById('emoji-panel');
     if (ep) ep.style.display = 'none';
+    wp_close_text_spacing_panels();
+}
+
+function wp_toggle_text_spacing_panel(type) {
+    var panel = document.getElementById(type + '-panel');
+    if (!panel) return;
+    var show = panel.style.display === 'none';
+    wp_close_text_spacing_panels();
+    ['heading-panel', 'insert-panel', 'emoji-panel', 'color-panel', 'size-panel'].forEach(function (id) {
+        var other = document.getElementById(id);
+        if (other) other.style.display = 'none';
+    });
+    if (show) panel.style.display = 'flex';
+}
+
+function wp_editor_blocks_in_range(range, rich) {
+    var selector = 'p,div,h1,h2,h3,h4,h5,h6,li,blockquote,pre';
+    var blocks = [];
+    function addBlock(node) {
+        var element = node && node.nodeType === Node.ELEMENT_NODE ? node : node && node.parentElement;
+        var block = element ? element.closest(selector) : null;
+        if (block && block !== rich && rich.contains(block) && blocks.indexOf(block) === -1) blocks.push(block);
+    }
+    if (range.collapsed) {
+        addBlock(range.startContainer);
+        return blocks;
+    }
+    var walker = document.createTreeWalker(rich, NodeFilter.SHOW_TEXT);
+    var node;
+    while ((node = walker.nextNode())) {
+        if (range.intersectsNode(node)) addBlock(node);
+    }
+    if (!blocks.length) addBlock(range.startContainer);
+    return blocks;
+}
+
+function wp_apply_source_style(property, value) {
+    var source = document.getElementById('source-editor');
+    if (!source) return;
+    var start = source.selectionStart;
+    var end = source.selectionEnd;
+    var prefix = '<span style="' + property + ':' + value + ';">';
+    var suffix = '</span>';
+    var selected = source.value.substring(start, end);
+    source.value = source.value.substring(0, start) + prefix + selected + suffix + source.value.substring(end);
+    source.focus();
+    source.setSelectionRange(start + prefix.length, start + prefix.length + selected.length);
+    source.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function wp_set_line_height(value) {
+    if (wp_current_mode !== 'rich') {
+        wp_apply_source_style('line-height', value);
+    } else {
+        var rich = document.getElementById('rich-editor');
+        if (!rich) return;
+        var range = wp_restore_editor_selection();
+        var blocks = wp_editor_blocks_in_range(range, rich);
+        if (!blocks.length) {
+            document.execCommand('formatBlock', false, 'p');
+            var selection = window.getSelection();
+            if (selection.rangeCount) blocks = wp_editor_blocks_in_range(selection.getRangeAt(0), rich);
+        }
+        blocks.forEach(function (block) { block.style.lineHeight = value; });
+        rich.dispatchEvent(new Event('input', { bubbles: true }));
+        wp_remember_editor_selection();
+    }
+    var panel = document.getElementById('line-height-panel');
+    if (panel) panel.style.display = 'none';
+}
+
+function wp_set_letter_spacing(value) {
+    if (wp_current_mode !== 'rich') {
+        wp_apply_source_style('letter-spacing', value + 'px');
+    } else {
+        var rich = document.getElementById('rich-editor');
+        if (!rich) return;
+        var range = wp_restore_editor_selection();
+        if (range.collapsed) {
+            var blocks = wp_editor_blocks_in_range(range, rich);
+            if (!blocks.length) {
+                document.execCommand('formatBlock', false, 'p');
+                var selection = window.getSelection();
+                if (selection.rangeCount) blocks = wp_editor_blocks_in_range(selection.getRangeAt(0), rich);
+            }
+            blocks.forEach(function (block) { block.style.letterSpacing = value + 'px'; });
+        } else {
+            var parts = [];
+            var walker = document.createTreeWalker(rich, NodeFilter.SHOW_TEXT);
+            var node;
+            while ((node = walker.nextNode())) {
+                if (!range.intersectsNode(node)) continue;
+                var start = node === range.startContainer ? range.startOffset : 0;
+                var end = node === range.endContainer ? range.endOffset : node.length;
+                if (end > start) parts.push({ node: node, start: start, end: end });
+            }
+            parts.forEach(function (part) {
+                var selected = document.createRange();
+                selected.setStart(part.node, part.start);
+                selected.setEnd(part.node, part.end);
+                var span = document.createElement('span');
+                span.style.letterSpacing = value + 'px';
+                selected.surroundContents(span);
+            });
+        }
+        rich.dispatchEvent(new Event('input', { bubbles: true }));
+        wp_remember_editor_selection();
+    }
+    var panel = document.getElementById('letter-spacing-panel');
+    if (panel) panel.style.display = 'none';
 }
 
 function wp_set_heading(level) {
@@ -2109,6 +2226,7 @@ function wp_toggle_insert_panel() {
     }
     var emoji = document.getElementById('emoji-panel');
     if (emoji) emoji.style.display = 'none';
+    wp_close_text_spacing_panels();
 }
 
 // 表情子面板：内容过多时支持横向滚动和鼠标拖动
@@ -2119,6 +2237,7 @@ function wp_toggle_emoji_panel() {
     var heading = document.getElementById('heading-panel');
     if (insert) insert.style.display = 'none';
     if (heading) heading.style.display = 'none';
+    wp_close_text_spacing_panels();
     var show = panel.style.display === 'none';
     panel.style.display = show ? 'block' : 'none';
     if (!show || panel.getAttribute('data-ready')) return;
@@ -3049,6 +3168,7 @@ function wp_toggle_size_panel() {
     // 关闭其他工具栏面板
     var cp = document.getElementById('color-panel'); if (cp) cp.style.display = 'none';
     var hp = document.getElementById('heading-panel'); if (hp) hp.style.display = 'none';
+    wp_close_text_spacing_panels();
 }
 
 function wp_update_bubble() {
@@ -3318,7 +3438,7 @@ var wp_dragged_id = null;
 var WP_MODULE_TYPE_LABELS = {
     topbar: '顶栏', cover: '封面图 / 轮播图', heatmap: '热力图', latest: '最新文章',
     category: '分类文章', waterfall: '瀑布流', comments: '显示评论',
-    tags: '标签滚动', timeline: '时间线', footer: '底栏'
+    tags: '标签滚动', timeline: '时间线', html: 'HTML 自定义', footer: '底栏'
 };
 
 function wp_init_module_builder() {
@@ -3342,6 +3462,17 @@ function wp_module_field_sync(e) {
     else { val = t.value; }
     wp_modules[wp_editing_index].settings[key] = val;
     wp_sync_modules_input();
+    if (key === 'style' && wp_modules[wp_editing_index].type === 'heatmap') {
+        wp_heatmap_toggle_settings(val);
+    }
+}
+
+function wp_heatmap_toggle_settings(style) {
+    var body = document.getElementById('module-settings-body');
+    if (!body) { return; }
+    body.querySelectorAll('[data-heatmap-only]').forEach(function (field) {
+        field.style.display = field.getAttribute('data-heatmap-only') === style ? '' : 'none';
+    });
 }
 
 function wp_sync_modules_input() {
@@ -3368,10 +3499,12 @@ function wp_module_summary(mod) {
     switch (mod.type) {
         case 'topbar': return findMenuName(s.menu_id);
         case 'cover': return (s.images ? s.images.length : 0) + ' 张图片';
+        case 'heatmap': return (s.style === 'contribution' ? '贡献图' : '波形图') + ' · ' + (s.days || 365) + ' 天';
         case 'latest': return '显示 ' + (s.count || 5) + ' 篇';
         case 'category': return String(s.category_id) === '0' ? '未选择分类' : findCatName(s.category_id);
         case 'waterfall': return (s.count || 9) + ' 篇';
         case 'comments': return s.show_all ? '全部评论' : (s.count || 8) + ' 条';
+        case 'html': return s.content ? '已填写内容' : '空内容';
         case 'tags': return '全站标签';
         case 'footer': return s.menu_id ? '已选菜单' : '无菜单';
         default: return '';
@@ -3435,11 +3568,12 @@ function wp_module_default_settings(type) {
     switch (type) {
         case 'topbar': return { menu_id: '', bg: '' };
         case 'cover': return { bg: '', images: [], height: 400, fit: 'cover', align: 'left', title: '', subtitle: '', title_size: 75, subtitle_size: 40, text_color: '#ffffff' };
-        case 'heatmap': return { title: '写作热力图', days: 365, height: 110, color: '#0f9d76' };
+        case 'heatmap': return { title: '写作热力图', style: 'wave', days: 365, height: 110, bar_width: 2, color: '#0f9d76', cell_size: 12, cell_gap: 3 };
         case 'latest': return { count: 5, columns: 1 };
         case 'category': return { title: '', category_id: 0, count: 5, columns: 1 };
         case 'waterfall': return { count: 9 };
         case 'comments': return { count: 8, show_all: 0 };
+        case 'html': return { content: '' };
         case 'tags': return {};
         case 'timeline': return { title: '时间线', direction: 'vertical-down', items: [] };
         case 'footer': return { menu_id: '', bg: '', desc: '', copyright: '' };
@@ -3482,6 +3616,7 @@ function wp_open_module_settings(id) {
     document.getElementById('module-settings-modal').style.display = 'flex';
     if (mod.type === 'cover') { wp_render_cover_image_list(); }
     if (mod.type === 'timeline') { wp_render_timeline_rows(); }
+    if (mod.type === 'heatmap') { wp_heatmap_toggle_settings(mod.settings.style || 'wave'); }
 }
 function wp_close_module_settings() {
     var m = document.getElementById('module-settings-modal'); if (m) { m.style.display = 'none'; }
@@ -3509,11 +3644,11 @@ function wp_module_settings_html(mod) {
         });
         return '<div class="form-group"><label>菜单</label><select data-module-field data-key="' + key + '">' + opts + '</select></div>';
     }
-    function colorField(label, key, val, defaultVal) {
-        return '<div class="form-group"><label>' + label + '</label><input type="color" data-module-field data-key="' + key + '" data-color-default="' + esc(defaultVal || '') + '" value="' + esc(val || '') + '"></div>';
+    function colorField(label, key, val, defaultVal, attrs) {
+        return '<div class="form-group"' + (attrs ? ' ' + attrs : '') + '><label>' + label + '</label><input type="color" data-module-field data-key="' + key + '" data-color-default="' + esc(defaultVal || '') + '" value="' + esc(val || '') + '"></div>';
     }
-    function numField(label, key, val, min, max) {
-        return '<div class="form-group"><label>' + label + '</label><input type="number" data-module-field data-key="' + key + '" value="' + esc(String(val)) + '"' +
+    function numField(label, key, val, min, max, attrs) {
+        return '<div class="form-group"' + (attrs ? ' ' + attrs : '') + '><label>' + label + '</label><input type="number" data-module-field data-key="' + key + '" value="' + esc(String(val)) + '"' +
             (min != null ? ' min="' + min + '"' : '') + (max != null ? ' max="' + max + '"' : '') + '></div>';
     }
     function txtField(label, key, val, ph) {
@@ -3554,10 +3689,20 @@ function wp_module_settings_html(mod) {
             h += '<div class="form-row">' + numField('主标题字号', 'title_size', s.title_size, 12, 100) + numField('副标题字号', 'subtitle_size', s.subtitle_size, 12, 80) + colorField('文字颜色', 'text_color', s.text_color, '#ffffff') + '</div>';
             break;
         case 'heatmap':
+            var hmStyle = s.style === 'contribution' ? 'contribution' : 'wave';
             h += txtField('模块标题', 'title', s.title, '例如：写作热力图');
-            h += '<div class="form-row">' + numField('统计天数', 'days', s.days, 30, 730) + numField('波形高度（px）', 'height', s.height, 40, 240) + colorField('主色', 'color', s.color, '#0f9d76') + '</div>';
+            h += '<div class="form-group"><label>样式选择</label><select data-module-field data-key="style">' +
+                '<option value="wave"' + (hmStyle === 'wave' ? ' selected' : '') + '>波形图</option>' +
+                '<option value="contribution"' + (hmStyle === 'contribution' ? ' selected' : '') + '>贡献图（GitHub 式小方格）</option></select></div>';
+            h += '<div class="form-row heatmap-settings-fields">' +
+                numField('统计天数', 'days', s.days, 30, 730) +
+                numField('波形高度（px）', 'height', s.height, 40, 240, 'data-heatmap-only="wave"') +
+                numField('波形柱宽度（px）', 'bar_width', s.bar_width || 2, 1, 20, 'data-heatmap-only="wave"') +
+                numField('格子大小（px）', 'cell_size', s.cell_size || 12, 8, 24, 'data-heatmap-only="contribution"') +
+                numField('格子间距（px）', 'cell_gap', s.cell_gap == null ? 3 : s.cell_gap, 1, 8, 'data-heatmap-only="contribution"') +
+                colorField('主色', 'color', s.color, '#0f9d76') + '</div>';
             h += '<div class="form-group"><label class="switch-field"><span class="switch-field-label">使用演示数据（仅预览效果，不写入数据库）</span><span class="switch"><input type="checkbox" data-module-field data-key="demo"' + (s.demo ? ' checked' : '') + '><span class="switch-track"></span></span></label></div>';
-            h += '<p class="hint">以每根柱子代表一天，柱子越高、颜色越深表示当天写作字数越多；数据取自已发布文章的正文字数。</p>';
+            h += '<p class="hint">波形图以柱高表示写作量；贡献图以小方格颜色深浅表示写作量。数据均取自已发布文章的正文字数。</p>';
             break;
         case 'latest':
             h += numField('显示数量', 'count', s.count, 1, 50);
@@ -3594,6 +3739,10 @@ function wp_module_settings_html(mod) {
                 '<option value="horizontal-right"' + (s.direction === 'horizontal-right' ? ' selected' : '') + '>从右到左</option></select></div>';
             h += '<div class="form-group"><label>时间线条目</label><div id="tl-module-rows"></div>' +
                 '<button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="wp_module_timeline_add()">+ 添加条目</button></div>';
+            break;
+        case 'html':
+            h += areaField('HTML 内容', 'content', s.content, '在此粘贴自定义 HTML，将原样输出到前台');
+            h += '<p class="hint">内容由管理员填写，会原样输出（包含其中的样式与脚本），请确保来源可信。</p>';
             break;
         case 'footer':
             h += menuSelect('menu_id', s.menu_id, '不显示菜单');
@@ -3661,6 +3810,11 @@ function wp_close_cover_menus(except) {
         if (menu !== except) menu.style.display = 'none';
     });
 }
+function wp_cover_media_type(media) {
+    if (media && media.media_type === 'video') return 'video';
+    var url = media && media.url ? media.url : '';
+    return /\.(mp4|webm|ogg|ogv|mov|m4v)(?:[?#].*)?$/i.test(url) ? 'video' : 'image';
+}
 function wp_render_cover_image_list() {
     var list = document.getElementById('cover-img-list');
     if (!list || wp_editing_index < 0) { return; }
@@ -3668,9 +3822,13 @@ function wp_render_cover_image_list() {
     list.innerHTML = '';
     images.forEach(function (img, i) {
         var item = document.createElement('div');
+        var url = wp_esc_html(img.url || '');
+        var preview = wp_cover_media_type(img) === 'video'
+            ? '<video src="' + url + '" autoplay muted loop playsinline preload="metadata"></video>'
+            : '<img src="' + url + '" alt="">';
         item.className = 'carousel-img-item';
-        item.innerHTML = '<img src="' + wp_esc_html(img.url || '') + '" alt="">' +
-            '<button type="button" class="carousel-img-more" onclick="wp_module_cover_toggle(event,' + i + ')" aria-label="图片操作">•••</button>' +
+        item.innerHTML = preview +
+            '<button type="button" class="carousel-img-more" onclick="wp_module_cover_toggle(event,' + i + ')" aria-label="媒体操作">•••</button>' +
             '<div class="cover-action-menu" id="module-cover-menu-' + i + '" style="display:none;">' + wp_cover_action_menu_html(i) + '</div>';
         list.appendChild(item);
     });
@@ -3696,10 +3854,12 @@ function wp_module_cover_set(url, index) {
     if (wp_editing_index < 0 || !url) return;
     var settings = wp_modules[wp_editing_index].settings;
     if (!Array.isArray(settings.images)) settings.images = [];
+    var mediaType = wp_cover_media_type({ url: url });
     if (index >= 0 && settings.images[index]) {
         settings.images[index].url = url;
+        settings.images[index].media_type = mediaType;
     } else {
-        settings.images.push({ url: url, title: '', subtitle: '' });
+        settings.images.push({ url: url, media_type: mediaType, title: '', subtitle: '' });
     }
     wp_close_cover_menus();
     wp_render_cover_image_list();
@@ -3707,7 +3867,7 @@ function wp_module_cover_set(url, index) {
 }
 function wp_module_cover_upload(index) {
     wp_close_cover_menus();
-    wp_upload_media_file(function (url) { wp_module_cover_set(url, index); }, 'image/*');
+    wp_upload_media_file(function (url) { wp_module_cover_set(url, index); }, 'image/*,video/*,.gif');
 }
 function wp_module_cover_pick_library(index) {
     wp_close_cover_menus();
@@ -3737,7 +3897,7 @@ function wp_module_cover_apply_link(e, index) {
     e.stopPropagation();
     var input = document.getElementById('module-cover-link-' + index);
     var url = input ? input.value.trim() : '';
-    if (!url) { wp_alert('请输入图片链接'); return; }
+    if (!url) { wp_alert('请输入图片、GIF 或视频链接'); return; }
     wp_module_cover_set(url, index);
 }
 function wp_module_cover_remove(i) {

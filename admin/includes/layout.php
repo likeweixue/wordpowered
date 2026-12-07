@@ -106,7 +106,7 @@ function admin_icon(string $name): string
             $renderNav = $nav;
             $isStoreView = (($_GET['view'] ?? '') === 'store');
             if (!empty($selfMode)) {
-                $simpleKeys = ['profile', 'dashboard', 'posts', 'says'];
+                $simpleKeys = ['profile', 'dashboard', 'posts', 'comments', 'says'];
                 $filtered = [];
                 foreach ($nav as $group => $items) {
                     $kept = array_filter($items, fn($k) => in_array($k, $simpleKeys, true), ARRAY_FILTER_USE_KEY);
@@ -129,7 +129,7 @@ function admin_icon(string $name): string
                     } else {
                         // 个人中心态下，仪表盘/文章链接加 self=1（只看自己的数据）
                         $link = 'admin/index.php?page=' . $key;
-                        if (!empty($selfMode) && in_array($key, ['dashboard', 'posts', 'says'], true)) {
+                        if (!empty($selfMode) && in_array($key, ['dashboard', 'posts', 'comments', 'says'], true)) {
                             $link .= '&self=1';
                         }
                         $active = ($activePage === $key);

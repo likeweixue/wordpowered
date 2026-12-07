@@ -648,3 +648,54 @@ body.dark-mode .dropdown-menu a:hover { background: #374151; }
     .home-module { padding: 28px 0; }
     .module-heading { font-size: 18px; }
 }
+
+/* ===== 留言板 ===== */
+.messages-board { max-width: none; width: 100%; margin: 0 auto; padding: 40px 0 60px; }
+.messages-title { font-size: 28px; margin-bottom: 24px; }
+.messages-hint { color: var(--text-muted); margin-bottom: 12px; }
+.messages-hint a { color: var(--primary); }
+.messages-form { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 32px; }
+.archive-category-scroll .messages-compose-link { margin-left: auto; color: var(--primary); font-weight: 600; }
+.messages-form .form-row { display: flex; gap: 12px; margin-bottom: 12px; }
+.messages-form .form-row input { flex: 1; min-width: 0; }
+@media (max-width: 640px) {
+    .messages-form .form-row { flex-direction: column; }
+}
+.messages-form input,
+.messages-form textarea {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--text); font-size: 14px; font-family: inherit; box-sizing: border-box;
+}
+.messages-form textarea { resize: vertical; min-height: 96px; }
+.messages-form input:focus, .messages-form textarea:focus { outline: none; border-color: var(--primary); }
+.messages-check { display: flex; align-items: center; gap: 8px; margin: 12px 0; color: var(--text-muted); font-size: 14px; cursor: pointer; }
+.messages-submit {
+    background: var(--primary); color: #fff; border: none; border-radius: 6px;
+    padding: 10px 22px; font-size: 14px; cursor: pointer; transition: background .15s;
+}
+.messages-submit:hover { background: var(--primary-hover); }
+.messages-list { border-top: 1px solid var(--border); }
+/* 管理员回复：竖向时间线 */
+.message-replies { position: relative; margin-top: 16px; padding-left: 22px; }
+.message-replies::before {
+    content: ''; position: absolute; left: 5px; top: 7px; bottom: 10px;
+    width: 2px; background: var(--border); border-radius: 2px;
+}
+.message-reply {
+    position: relative; margin-bottom: 12px; padding: 12px 14px;
+    background: transparent; border: 0; border-radius: 0;
+}
+.message-reply:last-child { margin-bottom: 0; }
+.message-reply::before {
+    content: ''; position: absolute; left: -22px; top: 17px; width: 10px; height: 10px;
+    border-radius: 50%; background: var(--primary); border: 2px solid var(--surface);
+    box-shadow: 0 0 0 2px var(--border);
+}
+.message-reply-head { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-bottom: 6px; }
+.message-reply-head strong { color: var(--text); }
+.message-reply-head time { color: var(--text-muted); font-size: 12px; }
+.message-reply-badge {
+    padding: 1px 7px; border-radius: 999px; background: rgba(15, 157, 118, .12);
+    color: var(--primary); font-size: 11px; line-height: 18px;
+}
+.message-reply-content { color: var(--text); line-height: 1.7; word-break: break-word; }

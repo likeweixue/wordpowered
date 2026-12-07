@@ -11,22 +11,27 @@ use App\Core\Database;
 
 class Comment
 {
-    public static function paginate(int $page = 1, int $perPage = 20, string $status = 'all'): array
+    public static function paginate(int $page = 1, int $perPage = 20, string $status = 'all', ?int $userId = null): array
     {
-        $where = '';
+        $where = [];
         $params = [];
         if ($status !== 'all') {
-            $where = 'WHERE c.status = ?';
+            $where[] = 'c.status = ?';
             $params[] = $status;
         }
-        $total = (int)Database::fetch('SELECT COUNT(*) AS c FROM comments c ' . $where, $params)['c'];
+        if ($userId !== null) {
+            $where[] = 'c.user_id = ?';
+            $params[] = $userId;
+        }
+        $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+        $total = (int)Database::fetch('SELECT COUNT(*) AS c FROM comments c ' . $whereSql, $params)['c'];
         $offset = ($page - 1) * $perPage;
         $items = Database::fetchAll(
             'SELECT c.*, p.title AS post_title, p.slug AS post_slug, u.nickname AS author_name
              FROM comments c
              LEFT JOIN posts p ON c.post_id = p.id
              LEFT JOIN users u ON c.user_id = u.id
-             ' . $where . '
+             ' . $whereSql . '
              ORDER BY c.created_at DESC
              LIMIT ' . $perPage . ' OFFSET ' . $offset,
             $params
@@ -72,6 +77,12 @@ class Comment
     public static function delete(int $id): int
     {
         return Database::execute('DELETE FROM comments WHERE id = ?', [$id]);
+    }
+
+    /** 判断评论是否属于指定用户（个人中心删除用） */
+    public static function isOwnedBy(int $id, int $userId): bool
+    {
+        return (bool)Database::fetch('SELECT id FROM comments WHERE id = ? AND user_id = ?', [$id, $userId]);
     }
 
     public static function count(string $status = 'all'): int

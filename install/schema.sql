@@ -122,6 +122,25 @@ CREATE TABLE IF NOT EXISTS `comments` (
   KEY `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 留言板表
+CREATE TABLE IF NOT EXISTS `messages` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `parent_id` INT UNSIGNED NULL DEFAULT NULL,
+  `user_id` INT UNSIGNED NULL,
+  `nickname` VARCHAR(60) NOT NULL,
+  `email` VARCHAR(120) NOT NULL DEFAULT '',
+  `website` VARCHAR(255) NOT NULL DEFAULT '',
+  `content` TEXT NOT NULL,
+  `status` ENUM('pending','approved','spam') NOT NULL DEFAULT 'pending',
+  `visibility` ENUM('public','private') NOT NULL DEFAULT 'public',
+  `ip` VARCHAR(45) NOT NULL DEFAULT '',
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_parent` (`parent_id`),
+  KEY `idx_status` (`status`),
+  KEY `idx_visibility` (`visibility`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 独立页面表
 CREATE TABLE IF NOT EXISTS `pages` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,

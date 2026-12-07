@@ -348,6 +348,36 @@ if (!function_exists('wp_admin_search')) {
     }
 }
 
+// ===== 颜色工具 =====
+
+if (!function_exists('wp_color_alpha')) {
+    /**
+     * 解析颜色的透明度，返回 0~1（含）；不透明或无法解析返回 null。
+     * 支持 #rgb / #rgba / #rrggbb / #rrggbbaa / rgb() / rgba() / transparent
+     */
+    function wp_color_alpha(string $color): ?float
+    {
+        $c = trim($color);
+        if ($c === '' || stripos($c, 'transparent') !== false) {
+            return 0.0;
+        }
+        if (preg_match('/^#([0-9a-f]{8})$/i', $c, $m)) {
+            return hexdec(substr($m[1], 6, 2)) / 255;
+        }
+        if (preg_match('/^#([0-9a-f]{4})$/i', $c, $m)) {
+            return hexdec(substr($m[1], 3, 1)) / 15;
+        }
+        if (preg_match('/rgba?\s*\(([^)]+)\)/i', $c, $m)) {
+            $parts = array_map('trim', explode(',', $m[1]));
+            if (count($parts) >= 4) {
+                return max(0.0, min(1.0, (float)$parts[3]));
+            }
+            return null; // rgb() 无 alpha 通道 → 不透明
+        }
+        return null; // #rgb / #rrggbb → 不透明
+    }
+}
+
 // ===== 首页模块化（首页模块构建器） =====
 
 if (!function_exists('wp_home_module_types')) {
@@ -364,6 +394,7 @@ if (!function_exists('wp_home_module_types')) {
             'comments'  => '显示评论',
             'tags'      => '标签滚动',
             'timeline'  => '时间线',
+            'html'      => 'HTML 自定义',
             'footer'    => '底栏',
         ];
     }

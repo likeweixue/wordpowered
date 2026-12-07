@@ -7,8 +7,12 @@ declare(strict_types=1);
 
 use App\Models\Comment;
 use App\Core\Csrf;
+use App\Core\Auth;
 
 $pageTitle = '评论';
+
+// 个人中心态：非管理员或 self=1 时只看自己的评论
+$selfMode = (($_GET['self'] ?? '') === '1') || !Auth::isAdmin();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!Csrf::verify($_POST['_token'] ?? '')) {
@@ -16,7 +20,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $action = $_POST['action'] ?? '';
         $id = (int)($_POST['id'] ?? 0);
-        if ($action === 'approve') {
+        if (!Auth::isAdmin()) {
+            // 普通用户只能删除自己的评论
+            if ($action === 'delete' && Comment::isOwnedBy($id, (int)Auth::user()['id'])) {
+                Comment::delete($id);
+                flash('success', '评论已删除。');
+            } else {
+                flash('error', '无权限操作。');
+            }
+        } elseif ($action === 'approve') {
             Comment::updateStatus($id, 'approved');
             flash('success', '评论已通过。');
         } elseif ($action === 'pending') {
@@ -30,25 +42,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', '评论已删除。');
         }
     }
-    redirect('admin/index.php?page=comments&status=' . urlencode($_POST['status'] ?? 'all'));
+    $redirStatus = urlencode($_POST['status'] ?? 'all');
+    $redir = 'admin/index.php?page=comments&status=' . $redirStatus;
+    if (!empty($selfMode)) {
+        $redir .= '&self=1';
+    }
+    redirect($redir);
 }
 
 $status = $_GET['status'] ?? 'all';
 $pageNum = max(1, (int)($_GET['p'] ?? 1));
-$result = Comment::paginate($pageNum, 20, $status);
+$filterUserId = $selfMode ? (int)(Auth::user()['id'] ?? 0) : null;
+$result = Comment::paginate($pageNum, 20, $status, $filterUserId);
 $comments = $result['items'];
 $total = $result['total'];
 $totalPages = max(1, (int)ceil($total / 20));
+$selfQ = !empty($selfMode) ? '&self=1' : '';
 
 ob_start();
 ?>
 <div class="card">
     <div class="card-header">
         <div style="display:flex; gap:8px;">
-            <a href="<?php echo url('admin/index.php?page=comments'); ?>" class="btn btn-sm <?php echo $status === 'all' ? 'btn-primary' : 'btn-secondary'; ?>">全部</a>
-            <a href="<?php echo url('admin/index.php?page=comments&status=pending'); ?>" class="btn btn-sm <?php echo $status === 'pending' ? 'btn-primary' : 'btn-secondary'; ?>">待审核</a>
-            <a href="<?php echo url('admin/index.php?page=comments&status=approved'); ?>" class="btn btn-sm <?php echo $status === 'approved' ? 'btn-primary' : 'btn-secondary'; ?>">已通过</a>
-            <a href="<?php echo url('admin/index.php?page=comments&status=spam'); ?>" class="btn btn-sm <?php echo $status === 'spam' ? 'btn-primary' : 'btn-secondary'; ?>">垃圾</a>
+            <a href="<?php echo url('admin/index.php?page=comments' . $selfQ); ?>" class="btn btn-sm <?php echo $status === 'all' ? 'btn-primary' : 'btn-secondary'; ?>">全部</a>
+            <a href="<?php echo url('admin/index.php?page=comments&status=pending' . $selfQ); ?>" class="btn btn-sm <?php echo $status === 'pending' ? 'btn-primary' : 'btn-secondary'; ?>">待审核</a>
+            <a href="<?php echo url('admin/index.php?page=comments&status=approved' . $selfQ); ?>" class="btn btn-sm <?php echo $status === 'approved' ? 'btn-primary' : 'btn-secondary'; ?>">已通过</a>
+            <a href="<?php echo url('admin/index.php?page=comments&status=spam' . $selfQ); ?>" class="btn btn-sm <?php echo $status === 'spam' ? 'btn-primary' : 'btn-secondary'; ?>">垃圾</a>
         </div>
     </div>
 
@@ -73,22 +92,24 @@ ob_start();
                     </td>
                     <td><?php echo e($cm['created_at']); ?></td>
                     <td class="actions">
-                        <?php if ($cm['status'] !== 'approved'): ?>
-                        <form method="post" action="" style="display:inline;">
-                            <?php echo csrf_field(); ?>
-                            <input type="hidden" name="action" value="approve">
-                            <input type="hidden" name="id" value="<?php echo $cm['id']; ?>">
-                            <input type="hidden" name="status" value="<?php echo e($status); ?>">
-                            <button type="submit" class="btn btn-sm btn-primary">通过</button>
-                        </form>
+                        <?php if (!$selfMode): ?>
+                            <?php if ($cm['status'] !== 'approved'): ?>
+                            <form method="post" action="" style="display:inline;">
+                                <?php echo csrf_field(); ?>
+                                <input type="hidden" name="action" value="approve">
+                                <input type="hidden" name="id" value="<?php echo $cm['id']; ?>">
+                                <input type="hidden" name="status" value="<?php echo e($status); ?>">
+                                <button type="submit" class="btn btn-sm btn-primary">通过</button>
+                            </form>
+                            <?php endif; ?>
+                            <form method="post" action="" style="display:inline;">
+                                <?php echo csrf_field(); ?>
+                                <input type="hidden" name="action" value="spam">
+                                <input type="hidden" name="id" value="<?php echo $cm['id']; ?>">
+                                <input type="hidden" name="status" value="<?php echo e($status); ?>">
+                                <button type="submit" class="btn btn-sm btn-secondary">垃圾</button>
+                            </form>
                         <?php endif; ?>
-                        <form method="post" action="" style="display:inline;">
-                            <?php echo csrf_field(); ?>
-                            <input type="hidden" name="action" value="spam">
-                            <input type="hidden" name="id" value="<?php echo $cm['id']; ?>">
-                            <input type="hidden" name="status" value="<?php echo e($status); ?>">
-                            <button type="submit" class="btn btn-sm btn-secondary">垃圾</button>
-                        </form>
                         <form method="post" action="" style="display:inline;">
                             <?php echo csrf_field(); ?>
                             <input type="hidden" name="action" value="delete">
@@ -109,7 +130,7 @@ ob_start();
             <?php if ($i === $pageNum): ?>
                 <span class="current"><?php echo $i; ?></span>
             <?php else: ?>
-                <a href="<?php echo url('admin/index.php?page=comments&status=' . urlencode($status) . '&p=' . $i); ?>"><?php echo $i; ?></a>
+                <a href="<?php echo url('admin/index.php?page=comments&status=' . urlencode($status) . '&p=' . $i . $selfQ); ?>"><?php echo $i; ?></a>
             <?php endif; ?>
         <?php endfor; ?>
     </div>

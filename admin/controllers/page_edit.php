@@ -55,18 +55,30 @@ ob_start();
                 <button type="button" onclick="wp_exec('italic')" title="斜体"><em>I</em></button>
                 <button type="button" onclick="wp_exec('underline')" title="下划线"><u>U</u></button>
                 <button type="button" onclick="wp_exec('strikeThrough')" title="删除线"><s>S</s></button>
-                <button type="button" onclick="wp_exec('insertUnorderedList')" title="无序列表">• 列表</button>
-                <button type="button" onclick="wp_exec('insertOrderedList')" title="有序列表">1. 列表</button>
+                <button type="button" onclick="wp_exec('insertUnorderedList')" title="无序列表" aria-label="无序列表">
+                    <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M3 4.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm0 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm0 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM9 5h12v2H9V5zm0 6h12v2H9v-2zm0 6h12v2H9v-2z"/></svg>
+                </button>
+                <button type="button" onclick="wp_exec('insertOrderedList')" title="有序列表" aria-label="有序列表">
+                    <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M9 5h12v2H9V5zm0 6h12v2H9v-2zm0 6h12v2H9v-2z"/><text x="1" y="7.5" fill="currentColor" font-size="7" font-family="Arial,sans-serif" font-weight="700">1</text><text x="1" y="13.5" fill="currentColor" font-size="7" font-family="Arial,sans-serif" font-weight="700">2</text><text x="1" y="19.5" fill="currentColor" font-size="7" font-family="Arial,sans-serif" font-weight="700">3</text></svg>
+                </button>
                 <button type="button" onclick="wp_open_code_panel()" title="代码块">&lt;/&gt;</button>
                 <button type="button" onclick="wp_insert_collapse()" title="折叠">折叠</button>
                 <button type="button" onclick="wp_exec('formatBlock','<blockquote>')" title="引用">引用</button>
                 <button type="button" class="heading-toggle" onclick="wp_toggle_heading_panel()" title="标题">标题</button>
+                <button type="button" class="heading-toggle" onclick="wp_toggle_text_spacing_panel('line-height')" title="行高">行高</button>
+                <button type="button" class="heading-toggle" onclick="wp_toggle_text_spacing_panel('letter-spacing')" title="字间距">间距</button>
                 <button type="button" onclick="wp_open_link_panel()" title="链接">链接</button>
                 <button type="button" onclick="wp_open_image_panel()" title="图片">图片</button>
                 <button type="button" onclick="wp_exec('insertHorizontalRule')" title="分隔线">—</button>
-                <button type="button" onclick="wp_exec('removeFormat')" title="清除格式">清除格式</button>
-                <button type="button" onclick="wp_exec('undo')" title="撤销">撤销</button>
-                <button type="button" onclick="wp_exec('redo')" title="重做">重做</button>
+                <button type="button" onclick="wp_exec('removeFormat')" title="清除格式" aria-label="清除格式">
+                    <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2zm-3 6h12l-1 12H7L6 9zm4 2v8h1.5v-8H10zm3 0v8h1.5v-8H13z"/></svg>
+                </button>
+                <button type="button" onclick="wp_exec('undo')" title="撤销" aria-label="撤销">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 7V3L2 9l7 6v-4c4.4 0 7.5 1.5 10 5-1-6-4-9-10-9z"/></svg>
+                </button>
+                <button type="button" onclick="wp_exec('redo')" title="重做" aria-label="重做">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35C16.2 4.9 14.21 4 12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-1.76-4.24L13 11h8V3l-3.35 3.35z"/></svg>
+                </button>
 
                 <span class="toolbar-spacer"></span>
 
@@ -83,6 +95,19 @@ ob_start();
                 <?php for ($hi = 1; $hi <= 10; $hi++): ?>
                     <button type="button" class="heading-item h<?php echo $hi; ?>" onclick="wp_set_heading(<?php echo $hi; ?>)">H<?php echo $hi; ?></button>
                 <?php endfor; ?>
+            </div>
+
+            <div class="heading-panel" id="line-height-panel" style="display:none;">
+                <span class="spacing-panel-label">行高</span>
+                <?php foreach (['1', '1.15', '1.5', '1.75', '2', '2.5', '3'] as $lineHeight): ?>
+                    <button type="button" class="heading-item" onclick="wp_set_line_height('<?php echo $lineHeight; ?>')"><?php echo $lineHeight; ?></button>
+                <?php endforeach; ?>
+            </div>
+            <div class="heading-panel" id="letter-spacing-panel" style="display:none;">
+                <span class="spacing-panel-label">字间距</span>
+                <?php foreach (['0', '0.5', '1', '2', '3', '4', '5'] as $letterSpacing): ?>
+                    <button type="button" class="heading-item" onclick="wp_set_letter_spacing('<?php echo $letterSpacing; ?>')"><?php echo $letterSpacing; ?>px</button>
+                <?php endforeach; ?>
             </div>
 
             <div class="editor-title-wrap">

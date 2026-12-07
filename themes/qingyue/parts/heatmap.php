@@ -1,17 +1,20 @@
 <?php
 /**
  * 写作热力图模块（清越主题）
- * 以 365 根对称柱子的「波形图」展示每日写作字数：
- * 柱子越高、颜色越深，表示当天写得越多。
- * 变量 $module：['settings'=>['title','days','height','color']]
+ * 支持「波形图」与 GitHub 式「贡献图」两种每日写作字数视图。
+ * 变量 $module：['settings'=>['title','style','days','height','bar_width','color','cell_size','cell_gap']]
  */
 use App\Core\Database;
 
-$settings = $module['settings'] ?? [];
-$title    = trim((string)($settings['title'] ?? '')) ?: '写作热力图';
-$days     = max(30, min(730, (int)($settings['days'] ?? 365)));
-$waveH    = max(40, min(240, (int)($settings['height'] ?? 110)));
-$color    = (string)($settings['color'] ?? '#0f9d76');
+$settings  = $module['settings'] ?? [];
+$title     = trim((string)($settings['title'] ?? '')) ?: '写作热力图';
+$chartStyle = ($settings['style'] ?? 'wave') === 'contribution' ? 'contribution' : 'wave';
+$days      = max(30, min(730, (int)($settings['days'] ?? 365)));
+$waveH     = max(40, min(240, (int)($settings['height'] ?? 110)));
+$barWidth  = max(1, min(20, (int)($settings['bar_width'] ?? 2)));
+$cellSize  = max(8, min(24, (int)($settings['cell_size'] ?? 12)));
+$cellGap   = max(1, min(8, (int)($settings['cell_gap'] ?? 3)));
+$color     = (string)($settings['color'] ?? '#0f9d76');
 
 $startDate = date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
 
@@ -67,7 +70,7 @@ $overlap = (($modulePrevType ?? '') === 'cover');
 ?>
 <section class="home-module module-heatmap<?php echo $overlap ? ' heatmap-overlap' : ''; ?>">
     <div class="container">
-        <div class="heatmap-card" style="--hm-color:<?php echo e($color); ?>;">
+        <div class="heatmap-card" style="--hm-color:<?php echo e($color); ?>;--hm-bar-width:<?php echo $barWidth; ?>px;--hm-cell-size:<?php echo $cellSize; ?>px;--hm-cell-gap:<?php echo $cellGap; ?>px;">
             <div class="heatmap-head">
                 <div class="heatmap-heading">
                     <h3 class="heatmap-title"><?php echo e($title); ?></h3>
@@ -85,16 +88,34 @@ $overlap = (($modulePrevType ?? '') === 'cover');
                     <span>多</span>
                 </div>
             </div>
-            <div class="heatmap-wave" style="height:<?php echo $waveH; ?>px;">
-                <?php foreach ($series as $point): ?>
-                    <?php
-                    $ratio = $max > 0 ? $point['words'] / $max : 0;
-                    $h = $point['words'] > 0 ? max(14, (int)round($ratio * $waveH)) : 4;
-                    $opacity = $point['words'] > 0 ? (0.45 + $ratio * 0.55) : 0.14;
-                    ?>
-                    <span class="heatmap-bar" style="height:<?php echo $h; ?>px; opacity:<?php echo round($opacity, 2); ?>;" title="<?php echo e($point['date']); ?> · <?php echo (int)$point['words']; ?> 字"></span>
-                <?php endforeach; ?>
-            </div>
+            <?php if ($chartStyle === 'contribution'): ?>
+                <div class="heatmap-contribution-scroll">
+                    <div class="heatmap-contribution">
+                        <?php $leading = (int)date('N', strtotime($startDate)) - 1; ?>
+                        <?php for ($i = 0; $i < $leading; $i++): ?>
+                            <span class="heatmap-cell is-placeholder" aria-hidden="true"></span>
+                        <?php endfor; ?>
+                        <?php foreach ($series as $point): ?>
+                            <?php
+                            $ratio = $max > 0 ? $point['words'] / $max : 0;
+                            $level = $point['words'] <= 0 ? 0 : ($ratio <= .25 ? 1 : ($ratio <= .5 ? 2 : ($ratio <= .75 ? 3 : 4)));
+                            ?>
+                            <span class="heatmap-cell level-<?php echo $level; ?>" title="<?php echo e($point['date']); ?> · <?php echo (int)$point['words']; ?> 字"></span>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            <?php else: ?>
+                <div class="heatmap-wave" style="height:<?php echo $waveH; ?>px;">
+                    <?php foreach ($series as $point): ?>
+                        <?php
+                        $ratio = $max > 0 ? $point['words'] / $max : 0;
+                        $h = $point['words'] > 0 ? max(14, (int)round($ratio * $waveH)) : 4;
+                        $opacity = $point['words'] > 0 ? (0.45 + $ratio * 0.55) : 0.14;
+                        ?>
+                        <span class="heatmap-bar" style="height:<?php echo $h; ?>px; opacity:<?php echo round($opacity, 2); ?>;" title="<?php echo e($point['date']); ?> · <?php echo (int)$point['words']; ?> 字"></span>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 </section>

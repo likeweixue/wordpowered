@@ -217,6 +217,26 @@ html.dark-mode .btn-secondary { background: #262830; border-color: var(--cf-bord
 html.dark-mode .btn-secondary:hover { background: #2f313a; }
 html.dark-mode .alert-success { background: #17301f; color: #7ee2a8; }
 html.dark-mode .insert-toggle { background: #22c55e; }
+/* 通用浅色组件的暗色适配：标签页、自定义下拉、模块/菜单行、文件框与弹窗页脚 */
+html.dark-mode .theme-tabs { background: #262830; }
+html.dark-mode .theme-tab:hover { background: #2f313a; color: var(--cf-text); }
+html.dark-mode .theme-tab.active { background: var(--cf-surface); color: var(--cf-text); }
+html.dark-mode .wp-select-display,
+html.dark-mode .wp-select-dropdown { background: var(--cf-surface); color: var(--cf-text); }
+html.dark-mode .wp-select-search { border-bottom-color: var(--cf-border); }
+html.dark-mode .wp-select-search input { background: #262830; color: var(--cf-text); }
+html.dark-mode .wp-select-option:hover { background: #2b2d35; }
+html.dark-mode .wp-select-option.selected { background: #343640; color: var(--cf-text); }
+html.dark-mode .module-row,
+html.dark-mode .module-pick-item { background: #262830; color: var(--cf-text); }
+html.dark-mode .module-pick-item:hover { background: #2f313a; }
+html.dark-mode .menu-item-row,
+html.dark-mode .menu-item-row.is-child { background: var(--cf-surface); color: var(--cf-text); }
+html.dark-mode .menu-item-row.is-child { border-left-color: #365f55; }
+html.dark-mode input[type="file"] { background: var(--cf-surface); color: var(--cf-text); }
+html.dark-mode input[type="file"]::file-selector-button,
+html.dark-mode input[type="file"]::-webkit-file-upload-button { background: var(--cf-primary); color: #fff; }
+html.dark-mode .modal-footer { background: var(--cf-surface); }
 
 .content { padding: 20px 16px; max-width: none; width: 100%; }
 
@@ -257,16 +277,15 @@ html.dark-mode .insert-toggle { background: #22c55e; }
 }
 .card .stat-grid { margin-bottom: 0; }
 .stat-card {
-    background: var(--cf-surface);
-    border: 1px solid var(--cf-border);
-    border-radius: var(--cf-radius);
+    background: transparent;
+    border: 0;
+    border-radius: 0;
     padding: 16px;
     display: flex;
     align-items: center;
     gap: 12px;
-    transition: box-shadow .15s, transform .15s;
 }
-.stat-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,.08); transform: translateY(-2px); }
+.stat-card:hover { box-shadow: none; transform: none; }
 .stat-icon {
     width: 40px; height: 40px; border-radius: 4px;
     display: flex; align-items: center; justify-content: center;
@@ -549,6 +568,18 @@ html.dark-mode .wp-color-families button:hover { background: #2b2d35; }
 .module-actions { display: flex; gap: 6px; }
 .module-pick-item { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 6px; background: #fafafa; border: 1px solid var(--cf-border); border-radius: 2px; cursor: pointer; font-size: 14px; }
 .module-pick-item:hover { background: #f0f4ff; border-color: var(--cf-primary); }
+/* 热力图参数字段紧凑排列，避免三个输入框撑满整行 */
+.heatmap-settings-fields { flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.heatmap-settings-fields .form-group { flex: 0 1 88px; min-width: 0; margin-bottom: 0; }
+.heatmap-settings-fields input { width: 100%; min-width: 0; padding-left: 7px; padding-right: 7px; }
+.heatmap-settings-fields .wp-color-trigger { min-width: 0; }
+
+/* 留言回复：后台列表中的简要时间线 */
+.admin-message-replies { margin-top: 12px; padding-left: 14px; border-left: 2px solid var(--cf-border); }
+.admin-message-reply { position: relative; padding: 6px 0 6px 10px; color: var(--cf-text-muted); font-size: 13px; }
+.admin-message-reply::before { content: ''; position: absolute; left: -16px; top: 15px; width: 10px; height: 2px; background: var(--cf-border); }
+.admin-message-reply strong { color: var(--cf-text); }
+.admin-message-reply time { margin-left: 8px; font-size: 11px; color: var(--cf-text-muted); }
 
 /* 提示 */
 .alert { padding: 12px 16px; border-radius: 2px; margin-bottom: 16px; font-size: 14px; }
@@ -633,7 +664,7 @@ html.dark-mode .wp-color-families button:hover { background: #2b2d35; }
     padding: 8px 20px; border-bottom: 1px solid var(--cf-border);
     background: #fff; border-radius: 0; position: sticky; top: 60px; z-index: 5;
     overflow-x: auto; overflow-y: hidden;
-    scrollbar-width: thin;
+    scrollbar-width: none; -ms-overflow-style: none;
 }
 .editor-body-wrap .toolbar button { flex-shrink: 0; white-space: nowrap; }
 .toolbar-spacer { flex: 1; flex-shrink: 1; }
@@ -811,10 +842,10 @@ input.editor-title-input::placeholder { color: #c0c0c0; }
 }
 .insert-item {
     display: flex; align-items: center; gap: 6px;
-    padding: 8px 14px; border: 1px solid var(--cf-border); border-radius: 8px;
-    background: #fff; cursor: pointer; font-size: 13px; color: var(--cf-text);
+    padding: 8px 14px; border: 0; border-radius: 0;
+    background: transparent; cursor: pointer; font-size: 13px; color: var(--cf-text);
 }
-.insert-item:hover { border-color: var(--cf-primary); color: var(--cf-primary); }
+.insert-item:hover { background: transparent; color: var(--cf-primary); }
 .insert-icon { font-size: 16px; }
 
 /* ===== 预览分屏 ===== */
@@ -876,6 +907,7 @@ input.editor-title-input::placeholder { color: #c0c0c0; }
 .heading-item.h6 { font-size: 13px; }
 .heading-item.h7, .heading-item.h8, .heading-item.h9, .heading-item.h10 { font-size: 12px; }
 .heading-toggle { font-size: 14px; }
+.spacing-panel-label { flex-shrink: 0; margin-right: 8px; color: var(--cf-text-muted); font-size: 12px; }
 
 /* ===== 媒体占位符 ===== */
 .media-ph {
@@ -928,7 +960,8 @@ button.theme-tab { border: none; background: none; font-family: inherit; line-he
     border: 1px solid var(--cf-border); border-radius: 8px;
     background: #fafafa;
 }
-.carousel-img-item > img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; display: block; }
+.carousel-img-item > img,
+.carousel-img-item > video { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; display: block; }
 .carousel-img-more {
     position: absolute; top: 7px; right: 7px; width: 30px; height: 26px;
     display: flex; align-items: center; justify-content: center;
@@ -1325,25 +1358,32 @@ html.dark-mode .item-dots-btn:hover { background: #2b2d35; color: #e5e7eb; }
     min-height: 30px; height: 30px; padding: 0 10px; font-size: 13px; border-radius: 2px;
 }
 
-/* 编辑器二级面板吸附在工具栏下方，长文滚动时仍可操作 */
+/* 编辑器工具栏及二级面板隐藏滚动条，保留横向滚动 */
 .editor-body-wrap .insert-panel,
-.editor-body-wrap .heading-panel { position: sticky; top: 109px; z-index: 4; }
+.editor-body-wrap .heading-panel {
+    position: sticky; top: 109px; z-index: 4;
+    scrollbar-width: none; -ms-overflow-style: none;
+}
+.editor-body-wrap .toolbar::-webkit-scrollbar,
+.editor-body-wrap .insert-panel::-webkit-scrollbar,
+.editor-body-wrap .heading-panel::-webkit-scrollbar,
+.emoji-scroller::-webkit-scrollbar { width: 0; height: 0; display: none; }
 .editor-body-wrap .insert-panel { flex-wrap: nowrap; overflow-x: auto; }
-.editor-body-wrap .insert-item { flex-shrink: 0; border-radius: 4px; }
+.editor-body-wrap .insert-item { flex-shrink: 0; border-radius: 0; }
 .emoji-panel {
     position: sticky; top: 109px; z-index: 4; padding: 8px 20px;
     border-bottom: 1px solid var(--cf-border); background: #fafafa;
 }
 .emoji-scroller {
     display: flex; gap: 4px; overflow-x: auto; padding: 2px 0 8px;
-    cursor: grab; user-select: none; scrollbar-width: thin; touch-action: pan-x;
+    cursor: grab; user-select: none; scrollbar-width: none; -ms-overflow-style: none; touch-action: pan-x;
 }
 .emoji-scroller.dragging { cursor: grabbing; }
 .emoji-item {
-    flex: 0 0 34px; height: 34px; padding: 0; border: 1px solid transparent;
-    border-radius: 4px; background: #fff; cursor: pointer; font-size: 21px; line-height: 32px;
+    flex: 0 0 34px; height: 34px; padding: 0; border: 0;
+    border-radius: 0; background: transparent; cursor: pointer; font-size: 21px; line-height: 32px;
 }
-.emoji-item:hover { background: #e9e9eb; }
+.emoji-item:hover { background: transparent; }
 
 /* 光标处直接编辑的代码块 */
 .wp-code-block {
@@ -1529,28 +1569,29 @@ html.dark-mode .item-dots-btn:hover { background: #2b2d35; color: #e5e7eb; }
 .coupon-code { font-size: 13px; font-weight: 600; font-family: ui-monospace, SFMono-Regular, monospace; }
 .coupon-meta { font-size: 12px; color: #999; margin-top: 2px; }
 
-/* ===== 后台搜索：放大镜展开 ===== */
+/* ===== 后台搜索：短输入框，聚焦时展开 ===== */
 .wp-search {
-    display: flex; align-items: center; gap: 2px;
-    margin-left: auto; flex-shrink: 0;
+    display: flex; align-items: center;
+    width: 140px; margin-left: auto; flex-shrink: 0;
+    transition: width .22s ease;
 }
-.wp-search-toggle {
-    width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
-    border: none; background: none; color: var(--cf-text-muted); cursor: pointer; border-radius: 4px;
-}
-.wp-search-toggle:hover { background: #ebebeb; color: var(--cf-text); }
+.wp-search:focus-within { width: 220px; }
+.wp-search-toggle,
+.wp-search-toggle:hover { display: none; }
 .wp-search-input {
-    width: 0; min-width: 0; padding: 0; border: none; background: transparent;
-    font-size: 13px; color: var(--cf-text); outline: none; opacity: 0;
-    border-bottom: 1px solid transparent; height: 24px;
-    transition: width .22s ease, opacity .18s ease;
+    width: 100%; min-width: 0; height: 30px; padding: 0 10px;
+    border: 1px solid var(--cf-border); border-radius: 0;
+    background: var(--cf-surface); color: var(--cf-text);
+    font-size: 13px; outline: none; opacity: 1;
+    transition: border-color .15s ease;
 }
-.wp-search.open .wp-search-input {
-    width: 180px; opacity: 1; padding: 0 4px 2px; border-bottom-color: #d5d5d5;
-}
-.wp-search.open .wp-search-input:focus { border-bottom-color: var(--cf-primary); }
+.wp-search-input:focus { border-color: var(--cf-primary); }
 .theme-tabs .wp-search { padding-right: 6px; }
 .filter-bar .wp-search { margin-left: auto; }
+@media (max-width: 720px) {
+    .wp-search { width: 110px; }
+    .wp-search:focus-within { width: 180px; }
+}
 
 /* ===== 促销：折扣与优惠券同面板左右分栏 ===== */
 .promo-grid { display: grid; grid-template-columns: minmax(260px, 320px) 1fr; gap: 24px; align-items: start; }
