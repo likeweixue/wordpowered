@@ -14,7 +14,7 @@ class Post
     public static function find(int $id): ?array
     {
         return Database::fetch(
-            'SELECT p.*, c.name AS category_name, c.slug AS category_slug, u.nickname AS author_name
+            'SELECT p.*, c.name AS category_name, c.slug AS category_slug, u.nickname AS author_name, u.avatar AS author_avatar
              FROM posts p
              LEFT JOIN categories c ON p.category_id = c.id
              LEFT JOIN users u ON p.author_id = u.id
@@ -26,13 +26,42 @@ class Post
     public static function findBySlug(string $slug): ?array
     {
         return Database::fetch(
-            'SELECT p.*, c.name AS category_name, c.slug AS category_slug, u.nickname AS author_name
+            'SELECT p.*, c.name AS category_name, c.slug AS category_slug, u.nickname AS author_name, u.avatar AS author_avatar
              FROM posts p
              LEFT JOIN categories c ON p.category_id = c.id
              LEFT JOIN users u ON p.author_id = u.id
              WHERE p.slug = ? AND p.status = ? LIMIT 1',
             [$slug, 'published']
         );
+    }
+
+    /** 按指定 ID 顺序读取已发布文章（用于置顶模块） */
+    public static function byIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if (!$ids) {
+            return [];
+        }
+        $place = implode(',', array_fill(0, count($ids), '?'));
+        $rows = Database::fetchAll(
+            "SELECT p.*, c.name AS category_name, c.slug AS category_slug, u.nickname AS author_name, u.avatar AS author_avatar
+             FROM posts p
+             LEFT JOIN categories c ON p.category_id = c.id
+             LEFT JOIN users u ON p.author_id = u.id
+             WHERE p.id IN ($place) AND p.status = 'published'",
+            $ids
+        );
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int)$row['id']] = $row;
+        }
+        $out = [];
+        foreach ($ids as $id) {
+            if (isset($map[$id])) {
+                $out[] = $map[$id];
+            }
+        }
+        return $out;
     }
 
     public static function paginate(int $page = 1, int $perPage = 10, string $status = 'published', ?int $categoryId = null, ?string $search = null, array $filters = []): array
@@ -76,7 +105,7 @@ class Post
 
         $offset = ($page - 1) * $perPage;
         $rows = Database::fetchAll(
-            'SELECT p.*, c.name AS category_name, c.slug AS category_slug, u.nickname AS author_name
+            'SELECT p.*, c.name AS category_name, c.slug AS category_slug, u.nickname AS author_name, u.avatar AS author_avatar
              FROM posts p
              LEFT JOIN categories c ON p.category_id = c.id
              LEFT JOIN users u ON p.author_id = u.id

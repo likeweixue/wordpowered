@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `email` VARCHAR(120) NOT NULL DEFAULT '',
   `role` ENUM('admin','editor','author','subscriber') NOT NULL DEFAULT 'subscriber',
   `avatar` VARCHAR(255) NOT NULL DEFAULT '',
+  `medals` TEXT NULL,
   `bio` TEXT NULL,
   `notify_settings` TEXT NULL,
   `security_settings` TEXT NULL,
@@ -49,6 +50,34 @@ CREATE TABLE IF NOT EXISTS `user_notifications` (
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_user_read` (`user_id`, `is_read`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 友情链接分类表
+CREATE TABLE IF NOT EXISTS `link_categories` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(120) NOT NULL,
+  `slug` VARCHAR(120) NOT NULL,
+  `type` VARCHAR(20) NOT NULL DEFAULT 'normal',
+  `sort_order` INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_link_cat_slug` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 友情链接表
+CREATE TABLE IF NOT EXISTS `links` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `category_id` INT UNSIGNED NOT NULL DEFAULT 0,
+  `name` VARCHAR(160) NOT NULL,
+  `url` VARCHAR(500) NOT NULL,
+  `description` VARCHAR(500) NOT NULL DEFAULT '',
+  `avatar` VARCHAR(500) NOT NULL DEFAULT '',
+  `rss` VARCHAR(500) NOT NULL DEFAULT '',
+  `status` VARCHAR(20) NOT NULL DEFAULT 'pending',
+  `sort_order` INT NOT NULL DEFAULT 0,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_link_status` (`status`),
+  KEY `idx_link_category` (`category_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 分类表

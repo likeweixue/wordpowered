@@ -42,6 +42,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'email' => trim($_POST['email'] ?? ''),
                 'role' => $_POST['role'] ?? 'subscriber',
             ];
+            // 勋章：仅保留存在的勋章 ID
+            $allMedalIds = array_map(fn($m) => $m['id'], wp_all_medals());
+            $pickedMedals = array_map('strval', (array)($_POST['medals'] ?? []));
+            $data['medals'] = json_encode(array_values(array_intersect($pickedMedals, $allMedalIds)), JSON_UNESCAPED_UNICODE);
             if (!empty($_POST['password'])) {
                 if (strlen($_POST['password']) < 6) {
                     flash('error', '密码至少 6 位。');
@@ -118,6 +122,28 @@ ob_start();
             <label><?php echo $editing ? '重置密码（留空则不修改）' : '密码'; ?></label>
             <input type="password" name="password" <?php echo $editing ? '' : 'required'; ?> placeholder="<?php echo $editing ? '留空保持原密码' : '至少 6 位'; ?>">
         </div>
+        <?php
+        $editingMedals = [];
+        if ($editing && !empty($editing['medals'])) {
+            $decodedMedals = json_decode((string)$editing['medals'], true);
+            if (is_array($decodedMedals)) {
+                $editingMedals = array_map('strval', $decodedMedals);
+            }
+        }
+        ?>
+        <div class="form-group">
+            <label>勋章</label>
+            <div class="medal-choices">
+                <?php foreach (wp_all_medals() as $medalOption): ?>
+                    <label class="medal-choice">
+                        <input type="checkbox" name="medals[]" value="<?php echo e($medalOption['id']); ?>" <?php echo in_array($medalOption['id'], $editingMedals, true) ? 'checked' : ''; ?>>
+                        <img src="<?php echo e(wp_medal_icon_url($medalOption)); ?>" alt="" loading="lazy">
+                        <span><?php echo e($medalOption['name']); ?></span>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+            <p class="hint">勋章会显示在前台文章作者信息旁，可同时授予多个。</p>
+        </div>
         <button type="submit" class="btn btn-primary"><?php echo $editing ? '保存修改' : '创建用户'; ?></button>
     </form>
 </div>
@@ -126,7 +152,7 @@ ob_start();
     <div class="card-header"><span class="card-title">所有用户（<?php echo count($users); ?>）</span></div>
     <div class="table-wrap">
         <table class="data-table">
-            <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>注册时间</th><th>操作</th></tr></thead>
+            <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>勋章</th><th>注册时间</th><th>操作</th></tr></thead>
             <tbody>
             <?php foreach ($users as $u): ?>
                 <tr>
@@ -135,6 +161,16 @@ ob_start();
                     <td><?php echo e($u['nickname']); ?></td>
                     <td><?php echo e($u['email']); ?></td>
                     <td><span class="badge <?php echo $u['role'] === 'admin' ? 'badge-orange' : 'badge-gray'; ?>"><?php echo e($roleNames[$u['role']] ?? $u['role']); ?></span></td>
+                    <td class="medal-cell">
+                        <?php $rowMedals = wp_user_medals((int)$u['id']); ?>
+                        <?php if ($rowMedals): ?>
+                            <?php foreach ($rowMedals as $rowMedal): ?>
+                                <?php echo wp_medal_html($rowMedal, 16); ?>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <span style="color:#bbb;">—</span>
+                        <?php endif; ?>
+                    </td>
                     <td><?php echo e($u['created_at']); ?></td>
                     <td class="actions">
                         <a href="<?php echo url('admin/index.php?page=users&edit=' . $u['id']); ?>" class="btn btn-sm btn-secondary">编辑</a>

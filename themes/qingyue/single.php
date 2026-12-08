@@ -115,9 +115,38 @@ $heroHeight = (int)setting('theme_' . setting('theme', 'default') . '_carousel_h
         </div>
 
         <?php if ($toc): ?>
+        <?php
+        $authorName = trim((string)($post['author_name'] ?? '')) ?: '匿名';
+        $authorAvatar = (string)($post['author_avatar'] ?? '');
+        $authorAvatarUrl = $authorAvatar !== '' ? (preg_match('#^https?://#i', $authorAvatar) ? $authorAvatar : url($authorAvatar)) : '';
+        $authorMedals = wp_user_medals((int)($post['author_id'] ?? 0));
+        ?>
         <aside class="sidebar toc-sidebar">
+            <div class="toc-author">
+                <span class="toc-author-avatar">
+                    <?php if ($authorAvatarUrl !== ''): ?>
+                        <img src="<?php echo e($authorAvatarUrl); ?>" alt="<?php echo e($authorName); ?>" loading="lazy">
+                    <?php else: ?>
+                        <?php echo e(mb_substr($authorName, 0, 1)); ?>
+                    <?php endif; ?>
+                </span>
+                <span class="toc-author-text">
+                    <span class="toc-author-name">
+                        <?php echo e($authorName); ?>
+                        <?php foreach ($authorMedals as $medal): ?>
+                            <?php echo wp_medal_html($medal, 16); ?>
+                        <?php endforeach; ?>
+                    </span>
+                    <span class="toc-author-role">本文作者</span>
+                </span>
+            </div>
             <div class="widget">
-                <h3 class="widget-title">文章目录</h3>
+                <div class="toc-head">
+                    <h3 class="widget-title">文章目录</h3>
+                    <button type="button" class="toc-side-toggle" onclick="wp_toggle_toc_side()" title="切换目录左右位置" aria-label="切换目录左右位置">
+                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 7h9l-2.5-2.5L16 3l5 5-5 5-1.5-1.5L17 9H8V7zm8 10H7l2.5 2.5L8 21l-5-5 5-5 1.5 1.5L7 15h9v2z"/></svg>
+                    </button>
+                </div>
                 <ul class="widget-list toc-list">
                     <?php foreach ($toc as $item): ?>
                         <li class="toc-lv<?php echo $item['level']; ?>">

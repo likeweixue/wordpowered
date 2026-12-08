@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="勋章">
+  <defs>
+    <linearGradient id="medal-custom" x1="12" y1="10" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8fd9c0"/>
+      <stop offset="1" stop-color="#0f9d76"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#medal-custom)">
+    <circle cx="32" cy="14" r="7"/><circle cx="32" cy="50" r="7"/>
+    <circle cx="14" cy="32" r="7"/><circle cx="50" cy="32" r="7"/>
+    <circle cx="19.3" cy="19.3" r="7"/><circle cx="44.7" cy="19.3" r="7"/>
+    <circle cx="19.3" cy="44.7" r="7"/><circle cx="44.7" cy="44.7" r="7"/>
+    <circle cx="32" cy="32" r="18"/>
+  </g>
+  <circle cx="32" cy="32" r="9" fill="#fff" fill-opacity="0.92"/>
+</svg>

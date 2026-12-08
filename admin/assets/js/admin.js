@@ -3437,7 +3437,8 @@ var wp_dragged_id = null;
 
 var WP_MODULE_TYPE_LABELS = {
     topbar: '顶栏', cover: '封面图 / 轮播图', heatmap: '热力图', latest: '最新文章',
-    category: '分类文章', waterfall: '瀑布流', comments: '显示评论',
+    category: '分类文章', 'featured-category': '精选分类', 'featured-tag': '精选标签', pinned: '置顶精选',
+    waterfall: '瀑布流', comments: '显示评论',
     tags: '标签滚动', timeline: '时间线', html: 'HTML 自定义', footer: '底栏'
 };
 
@@ -3458,6 +3459,7 @@ function wp_module_field_sync(e) {
     var t = e.target;
     var val;
     if (t.type === 'checkbox') { val = t.checked ? 1 : 0; }
+    else if (t.multiple) { val = Array.prototype.map.call(t.selectedOptions, function (o) { return o.value; }); }
     else if (t.type === 'number') { val = parseInt(t.value, 10) || 0; }
     else { val = t.value; }
     wp_modules[wp_editing_index].settings[key] = val;
@@ -3496,12 +3498,22 @@ function wp_module_summary(mod) {
         }
         return '未选择分类';
     }
+    function findTagName(id) {
+        id = String(id);
+        for (var i = 0; i < (WP_MODULE_TAGS || []).length; i++) {
+            if (String(WP_MODULE_TAGS[i].id) === id) { return WP_MODULE_TAGS[i].name; }
+        }
+        return '未选择标签';
+    }
     switch (mod.type) {
         case 'topbar': return findMenuName(s.menu_id);
         case 'cover': return (s.images ? s.images.length : 0) + ' 张图片';
         case 'heatmap': return (s.style === 'contribution' ? '贡献图' : '波形图') + ' · ' + (s.days || 365) + ' 天';
         case 'latest': return '显示 ' + (s.count || 5) + ' 篇';
         case 'category': return String(s.category_id) === '0' ? '未选择分类' : findCatName(s.category_id);
+        case 'featured-category': return (String(s.category_id) === '0' ? '未选择分类' : findCatName(s.category_id)) + ' · 每行 ' + (s.columns || 3) + ' 个';
+        case 'featured-tag': return (String(s.tag_id) === '0' || !s.tag_id ? '未选择标签' : findTagName(s.tag_id)) + ' · 每行 ' + (s.columns || 3) + ' 个';
+        case 'pinned': return '已选 ' + ((s.post_ids || []).length) + ' 篇 · 每行 ' + (s.columns || 3) + ' 个';
         case 'waterfall': return (s.count || 9) + ' 篇';
         case 'comments': return s.show_all ? '全部评论' : (s.count || 8) + ' 条';
         case 'html': return s.content ? '已填写内容' : '空内容';
@@ -3567,10 +3579,13 @@ function wp_remove_module(id) {
 function wp_module_default_settings(type) {
     switch (type) {
         case 'topbar': return { menu_id: '', bg: '' };
-        case 'cover': return { bg: '', images: [], height: 400, fit: 'cover', align: 'left', title: '', subtitle: '', title_size: 75, subtitle_size: 40, text_color: '#ffffff' };
+        case 'cover': return { bg: '', images: [], height: 400, fit: 'cover', align: 'left', title: '', subtitle: '', title_size: 75, subtitle_size: 40, text_color: '#ffffff', veil: 26 };
         case 'heatmap': return { title: '写作热力图', style: 'wave', days: 365, height: 110, bar_width: 2, color: '#0f9d76', cell_size: 12, cell_gap: 3 };
         case 'latest': return { count: 5, columns: 1 };
         case 'category': return { title: '', category_id: 0, count: 5, columns: 1 };
+        case 'featured-category': return { title: '', category_id: 0, count: 6, columns: 3, show_avatar: 1, show_excerpt: 1 };
+        case 'featured-tag': return { title: '', tag_id: 0, count: 6, columns: 3, show_avatar: 1, show_excerpt: 1 };
+        case 'pinned': return { title: '', post_ids: [], columns: 3, show_avatar: 1, show_excerpt: 1 };
         case 'waterfall': return { count: 9 };
         case 'comments': return { count: 8, show_all: 0 };
         case 'html': return { content: '' };
@@ -3687,6 +3702,8 @@ function wp_module_settings_html(mod) {
                 '<option value="right"' + (s.align === 'right' ? ' selected' : '') + '>居右</option></select></div></div>';
             h += '<div class="form-row">' + txtField('主标题（大字）', 'title', s.title, '例如：社会你麻哥') + txtField('副标题（小字）', 'subtitle', s.subtitle, '例如：未来无所不能') + '</div>';
             h += '<div class="form-row">' + numField('主标题字号', 'title_size', s.title_size, 12, 100) + numField('副标题字号', 'subtitle_size', s.subtitle_size, 12, 80) + colorField('文字颜色', 'text_color', s.text_color, '#ffffff') + '</div>';
+            h += numField('蒙版透明度（%）', 'veil', s.veil == null ? 26 : s.veil, 0, 100);
+            h += '<p class="hint">蒙版为页面背景色覆盖在封面上的比例，数值越大封面越淡；0 为完全不覆盖。</p>';
             break;
         case 'heatmap':
             var hmStyle = s.style === 'contribution' ? 'contribution' : 'wave';
@@ -3716,6 +3733,50 @@ function wp_module_settings_html(mod) {
             });
             h += '</select></div>';
             h += '<div class="form-row">' + numField('显示数量', 'count', s.count, 1, 50) + colSelect('columns', s.columns) + '</div>';
+            break;
+        case 'featured-category':
+            h += txtField('模块标题（留空用分类名）', 'title', s.title, '例如：我的好朋友们');
+            h += '<div class="form-group"><label>选择分类</label><select data-module-field data-key="category_id"><option value="0">请选择分类</option>';
+            (WP_MODULE_CATEGORIES || []).forEach(function (c) {
+                h += '<option value="' + c.id + '"' + (String(s.category_id) === String(c.id) ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+            });
+            h += '</select></div>';
+            h += '<div class="form-row">' + numField('显示数量', 'count', s.count, 1, 30) + colSelect('columns', s.columns) + '</div>';
+            h += '<div class="form-group"><label class="switch-field"><span class="switch-field-label">显示文章作者头像</span>' +
+                '<span class="switch"><input type="checkbox" data-module-field data-key="show_avatar" value="1"' + (s.show_avatar ? ' checked' : '') + '><span class="switch-track"></span></span></label></div>';
+            h += '<div class="form-group"><label class="switch-field"><span class="switch-field-label">显示简短摘要</span>' +
+                '<span class="switch"><input type="checkbox" data-module-field data-key="show_excerpt" value="1"' + (s.show_excerpt ? ' checked' : '') + '><span class="switch-track"></span></span></label></div>';
+            h += '<p class="hint">每个条目包含作者头像、文章标题和一小段内容；默认每行 3 个。</p>';
+            break;
+        case 'featured-tag':
+            h += txtField('模块标题（留空用标签名）', 'title', s.title, '例如：热门标签');
+            h += '<div class="form-group"><label>选择标签</label><select data-module-field data-key="tag_id"><option value="0">请选择标签</option>';
+            (WP_MODULE_TAGS || []).forEach(function (t) {
+                h += '<option value="' + t.id + '"' + (String(s.tag_id) === String(t.id) ? ' selected' : '') + '>' + esc(t.name) + '</option>';
+            });
+            h += '</select></div>';
+            h += '<div class="form-row">' + numField('显示数量', 'count', s.count, 1, 30) + colSelect('columns', s.columns) + '</div>';
+            h += '<div class="form-group"><label class="switch-field"><span class="switch-field-label">显示文章作者头像</span>' +
+                '<span class="switch"><input type="checkbox" data-module-field data-key="show_avatar" value="1"' + (s.show_avatar ? ' checked' : '') + '><span class="switch-track"></span></span></label></div>';
+            h += '<div class="form-group"><label class="switch-field"><span class="switch-field-label">显示简短摘要</span>' +
+                '<span class="switch"><input type="checkbox" data-module-field data-key="show_excerpt" value="1"' + (s.show_excerpt ? ' checked' : '') + '><span class="switch-track"></span></span></label></div>';
+            h += '<p class="hint">展示形式与精选分类一致，数据来源为所选标签下的文章。</p>';
+            break;
+        case 'pinned':
+            h += txtField('模块标题', 'title', s.title, '例如：置顶精选');
+            h += '<div class="form-group"><label>选择文章（可多选）</label>' +
+                '<select multiple size="8" data-module-field data-key="post_ids" style="min-height:160px;">';
+            (WP_MODULE_POSTS || []).forEach(function (p) {
+                var picked = (s.post_ids || []).map(String).indexOf(String(p.id)) >= 0;
+                h += '<option value="' + p.id + '"' + (picked ? ' selected' : '') + '>' + esc(p.title) + '</option>';
+            });
+            h += '</select><span class="hint" style="display:block;margin-top:6px;">按住 Ctrl / Command 可多选；展示顺序按列表顺序。</span></div>';
+            h += colSelect('columns', s.columns);
+            h += '<div class="form-group"><label class="switch-field"><span class="switch-field-label">显示文章作者头像</span>' +
+                '<span class="switch"><input type="checkbox" data-module-field data-key="show_avatar" value="1"' + (s.show_avatar ? ' checked' : '') + '><span class="switch-track"></span></span></label></div>';
+            h += '<div class="form-group"><label class="switch-field"><span class="switch-field-label">显示简短摘要</span>' +
+                '<span class="switch"><input type="checkbox" data-module-field data-key="show_excerpt" value="1"' + (s.show_excerpt ? ' checked' : '') + '><span class="switch-track"></span></span></label></div>';
+            h += '<p class="hint">手动挑选需要置顶的文章，展示样式与精选分类一致。</p>';
             break;
         case 'waterfall':
             h += numField('显示数量', 'count', s.count, 1, 60);
@@ -3910,3 +3971,74 @@ function wp_module_cover_remove(i) {
 document.addEventListener('click', function (e) {
     if (!e.target.closest('.carousel-img-item, .module-cover-add')) wp_close_cover_menus();
 });
+
+// ===== 勋章管理 =====
+var wp_medals = [];
+
+function wp_medal_init() {
+    if (typeof WP_MEDALS === 'undefined') { return; }
+    wp_medals = JSON.parse(JSON.stringify(WP_MEDALS || []));
+    wp_medal_render();
+}
+function wp_sync_medals_input() {
+    var input = document.getElementById('medals-json');
+    if (input) { input.value = JSON.stringify(wp_medals); }
+}
+function wp_medal_render() {
+    var list = document.getElementById('medal-rows');
+    if (!list) { return; }
+    list.innerHTML = '';
+    if (!wp_medals.length) {
+        list.innerHTML = '<p class="hint" style="padding:0 20px 12px;">还没有自定义勋章，点击「添加勋章」创建。</p>';
+        wp_sync_medals_input();
+        return;
+    }
+    wp_medals.forEach(function (medal, i) {
+        var row = document.createElement('div');
+        row.className = 'medal-row';
+        var preview = medal.icon
+            ? '<img src="' + wp_esc_html(medal.icon) + '" alt="">'
+            : '<span class="medal-empty">?</span>';
+        row.innerHTML = '<span class="medal-preview">' + preview + '</span>' +
+            '<span class="medal-fields">' +
+                '<input type="text" class="medal-name" maxlength="30" placeholder="勋章名称，如：元老" value="' + wp_esc_html(medal.name || '') + '">' +
+                '<input type="text" class="medal-icon" placeholder="图标地址，可粘贴图床链接" value="' + wp_esc_html(medal.icon || '') + '">' +
+            '</span>' +
+            '<span class="medal-actions">' +
+                '<button type="button" class="btn btn-sm btn-secondary" data-act="upload">上传</button>' +
+                '<button type="button" class="btn btn-sm btn-secondary" data-act="library">附件库</button>' +
+                '<button type="button" class="btn btn-sm btn-danger" data-act="remove">删除</button>' +
+            '</span>';
+        row.querySelector('.medal-name').addEventListener('input', function () {
+            wp_medals[i].name = this.value;
+            wp_sync_medals_input();
+        });
+        row.querySelector('.medal-icon').addEventListener('input', function () {
+            wp_medals[i].icon = this.value.trim();
+            wp_sync_medals_input();
+        });
+        row.querySelector('[data-act="upload"]').addEventListener('click', function () {
+            wp_upload_media_file(function (url) {
+                wp_medals[i].icon = url;
+                wp_medal_render();
+            }, 'image/*');
+        });
+        row.querySelector('[data-act="library"]').addEventListener('click', function () {
+            wp_open_media_picker(function (url) {
+                wp_medals[i].icon = url;
+                wp_medal_render();
+            });
+        });
+        row.querySelector('[data-act="remove"]').addEventListener('click', function () {
+            if (!wp_confirm('删除这个勋章？已授予用户的该勋章将不再显示。')) { return; }
+            wp_medals.splice(i, 1);
+            wp_medal_render();
+        });
+        list.appendChild(row);
+    });
+    wp_sync_medals_input();
+}
+function wp_medal_add() {
+    wp_medals.push({ id: 'medal-' + Math.random().toString(36).slice(2, 8), name: '', icon: '', color: '#0f9d76' });
+    wp_medal_render();
+}

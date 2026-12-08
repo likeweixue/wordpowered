@@ -160,3 +160,18 @@ function toggleDarkMode() {
         pre.appendChild(button);
     });
 })();
+
+// 文章目录：左右位置切换（默认右侧，记忆到本地）
+(function () {
+    var toc = document.querySelector('.toc-sidebar');
+    var grid = toc ? toc.closest('.post-grid') : null;
+    if (!grid) return;
+    var saved = '';
+    try { saved = localStorage.getItem('wp_toc_side') || ''; } catch (e) {}
+    if (saved === 'left') { grid.classList.add('toc-left'); }
+
+    window.wp_toggle_toc_side = function () {
+        var left = grid.classList.toggle('toc-left');
+        try { localStorage.setItem('wp_toc_side', left ? 'left' : 'right'); } catch (e) {}
+    };
+})();

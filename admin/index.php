@@ -7,6 +7,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/app/bootstrap.php';
+require_once __DIR__ . '/includes/icons.php';
 
 use App\Core\Auth;
 
@@ -45,6 +46,8 @@ $adminNav = [
         'tags'       => ['标签', 'tag'],
         'pages'      => ['页面', 'file'],
         'media'      => ['附件', 'image'],
+        'medals'     => ['勋章', 'medal'],
+        'links'      => ['友情链接', 'link'],
     ],
     '商店' => [
         'store'        => ['全局', 'store'],
@@ -90,7 +93,7 @@ if ($role === 'author') {
 
 // editor / admin：内容、外观、系统全部权限
 if ($isAdmin) {
-    foreach (['says', 'messages', 'categories', 'tags', 'pages', 'page_edit', 'comments', 'media', 'theme', 'menus', 'settings', 'overview', 'store', 'products', 'store_orders', 'store_users', 'promotions', 'aftersales'] as $p) {
+    foreach (['says', 'messages', 'categories', 'tags', 'pages', 'page_edit', 'comments', 'media', 'medals', 'links', 'theme', 'menus', 'settings', 'overview', 'store', 'products', 'store_orders', 'store_users', 'promotions', 'aftersales'] as $p) {
         $allowedPages[$p] = true;
     }
 }
@@ -105,8 +108,8 @@ if (Auth::isSuperAdmin()) {
 $roleNavMap = [
     'subscriber' => ['profile', 'dashboard', 'posts', 'comments', 'says'],
     'author'     => ['profile', 'dashboard', 'posts', 'comments', 'says', 'media'],
-    'editor'     => ['profile', 'dashboard', 'posts', 'comments', 'says', 'messages', 'categories', 'tags', 'pages', 'media', 'theme', 'menus', 'settings', 'overview', 'store', 'products', 'store_orders', 'store_users', 'promotions', 'aftersales'],
-    'admin'      => ['profile', 'dashboard', 'posts', 'comments', 'says', 'messages', 'categories', 'tags', 'pages', 'media', 'theme', 'menus', 'settings', 'plugins', 'users', 'backup', 'overview', 'store', 'products', 'store_orders', 'store_users', 'promotions', 'aftersales'],
+    'editor'     => ['profile', 'dashboard', 'posts', 'comments', 'says', 'messages', 'categories', 'tags', 'pages', 'media', 'medals', 'links', 'theme', 'menus', 'settings', 'overview', 'store', 'products', 'store_orders', 'store_users', 'promotions', 'aftersales'],
+    'admin'      => ['profile', 'dashboard', 'posts', 'comments', 'says', 'messages', 'categories', 'tags', 'pages', 'media', 'medals', 'links', 'theme', 'menus', 'settings', 'plugins', 'users', 'backup', 'overview', 'store', 'products', 'store_orders', 'store_users', 'promotions', 'aftersales'],
 ];
 $visiblePages = $roleNavMap[$role] ?? ['profile', 'dashboard', 'posts'];
 

@@ -14,6 +14,7 @@ $subtitle = (string)($settings['subtitle'] ?? '');
 $titleSize = (int)($settings['title_size'] ?? 75);
 $subtitleSize = (int)($settings['subtitle_size'] ?? 40);
 $textColor = (string)($settings['text_color'] ?? '#ffffff');
+$veil = max(0, min(100, (int)($settings['veil'] ?? 26)));
 $bg = !empty($settings['bg']) ? (string)$settings['bg'] : '';
 
 $slides = [];
@@ -43,7 +44,7 @@ if (empty($slides)) {
 }
 $coverStyle = $bg !== '' ? 'background:' . e($bg) . ';' : '';
 ?>
-<div class="carousel" id="carousel" style="height:<?php echo $height; ?>px;<?php echo $coverStyle; ?>">
+<div class="carousel" id="carousel" style="height:<?php echo $height; ?>px;--cover-veil:<?php echo $veil; ?>%;<?php echo $coverStyle; ?>">
     <?php foreach ($slides as $i => $slide): ?>
         <?php
         $hasCover = !empty($slide['cover']);
@@ -55,6 +56,8 @@ $coverStyle = $bg !== '' ? 'background:' . e($bg) . ';' : '';
             <?php if ($hasCover && $isVideo): ?>
                 <video class="slide-media" src="<?php echo e($coverUrl); ?>" style="object-fit:<?php echo e($fit); ?>;" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video>
             <?php endif; ?>
+            <span class="slide-veil" aria-hidden="true"></span>
+            <span class="slide-fade" aria-hidden="true"></span>
             <div class="slide-overlay">
                 <div class="container">
                     <div class="slide-content" style="text-align:<?php echo e($align); ?>;">

@@ -314,6 +314,12 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6V4z"/></svg>
                 </button>
                 <span class="toolbar-divider"></span>
+                <button type="button" onclick="wp_exec('undo')" title="撤销" aria-label="撤销">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 7V3L2 9l7 6v-4c4.4 0 7.5 1.5 10 5-1-6-4-9-10-9z"/></svg>
+                </button>
+                <button type="button" onclick="wp_exec('redo')" title="重做" aria-label="重做">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35C16.2 4.9 14.21 4 12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-1.76-4.24L13 11h8V3l-3.35 3.35z"/></svg>
+                </button>
                 <button type="button" onclick="wp_exec('bold')" title="加粗"><strong>B</strong></button>
                 <button type="button" onclick="wp_exec('italic')" title="斜体"><em>I</em></button>
                 <button type="button" onclick="wp_exec('underline')" title="下划线"><u>U</u></button>
@@ -336,14 +342,6 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                 <button type="button" onclick="wp_exec('justifyRight')" title="居右">
                     <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 5h18v2H3V5zm6 4h12v2H9V9zm-6 4h18v2H3v-2zm6 4h12v2H9v-2z"/></svg>
                 </button>
-                <button type="button" onclick="wp_open_code_panel()" title="代码块">代码块</button>
-                <button type="button" onclick="wp_insert_collapse()" title="折叠">折叠</button>
-                <button type="button" onclick="wp_exec('formatBlock','<blockquote>')" title="引用">引用</button>
-                <button type="button" class="heading-toggle" onclick="wp_toggle_heading_panel()" title="标题">标题</button>
-                <button type="button" class="heading-toggle" onclick="wp_toggle_text_spacing_panel('line-height')" title="行高">行高</button>
-                <button type="button" class="heading-toggle" onclick="wp_toggle_text_spacing_panel('letter-spacing')" title="字间距">间距</button>
-                <button type="button" onclick="wp_open_link_panel()" title="链接">链接</button>
-                <button type="button" onclick="wp_open_image_panel()" title="图片">图片</button>
                 <button type="button" onclick="wp_toggle_emoji_panel()" title="表情">
                     <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zM8.5 9a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM7 14h10a5 5 0 0 1-10 0z"/></svg>
                 </button>
@@ -357,16 +355,18 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                 <button type="button" onclick="wp_exec('removeFormat')" title="清除格式" aria-label="清除格式">
                     <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2zm-3 6h12l-1 12H7L6 9zm4 2v8h1.5v-8H10zm3 0v8h1.5v-8H13z"/></svg>
                 </button>
-                <button type="button" onclick="wp_exec('undo')" title="撤销" aria-label="撤销">
-                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 7V3L2 9l7 6v-4c4.4 0 7.5 1.5 10 5-1-6-4-9-10-9z"/></svg>
-                </button>
-                <button type="button" onclick="wp_exec('redo')" title="重做" aria-label="重做">
-                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35C16.2 4.9 14.21 4 12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-1.76-4.24L13 11h8V3l-3.35 3.35z"/></svg>
-                </button>
+                <button type="button" onclick="wp_open_code_panel()" title="代码块" aria-label="代码块"><?php echo wp_icon_svg('code', 17); ?></button>
+                <button type="button" onclick="wp_insert_collapse()" title="折叠" aria-label="折叠"><?php echo wp_icon_svg('chevrons-down', 17); ?></button>
+                <button type="button" onclick="wp_exec('formatBlock','<blockquote>')" title="引用" aria-label="引用"><?php echo wp_icon_svg('quote', 17); ?></button>
+                <button type="button" class="heading-toggle" onclick="wp_toggle_heading_panel()" title="标题" aria-label="标题"><?php echo wp_icon_svg('heading', 17); ?></button>
+                <button type="button" class="heading-toggle" onclick="wp_toggle_text_spacing_panel('line-height')" title="行高" aria-label="行高"><?php echo wp_icon_svg('line-height', 17); ?></button>
+                <button type="button" class="heading-toggle" onclick="wp_toggle_text_spacing_panel('letter-spacing')" title="字间距" aria-label="字间距"><?php echo wp_icon_svg('arrows-horizontal', 17); ?></button>
+                <button type="button" onclick="wp_open_link_panel()" title="链接" aria-label="链接"><?php echo wp_icon_svg('link', 17); ?></button>
+                <button type="button" onclick="wp_open_image_panel()" title="图片" aria-label="图片"><?php echo wp_icon_svg('photo', 17); ?></button>
 
                 <span class="toolbar-spacer"></span>
 
-                <button type="button" class="preview-toggle" id="preview-toggle" onclick="wp_toggle_preview()" title="实时预览">预览</button>
+                <button type="button" class="preview-toggle" id="preview-toggle" onclick="wp_toggle_preview()" title="实时预览" aria-label="实时预览"><?php echo wp_icon_svg('eye', 17); ?></button>
                 <button type="button" class="outline-toggle" onclick="wp_toggle_outline()" title="侧边栏大纲">
                     <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 5h13v2H3V5zm0 6h13v2H3v-2zm0 6h8v2H3v-2zm15 0h3v2h-3v-2zm0-6h3v2h-3v-2zm0-6h3v2h-3V5z"/></svg>
                 </button>

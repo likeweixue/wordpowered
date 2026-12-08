@@ -34,6 +34,9 @@ $currentSiteName = setting('site_name', 'Wordpowered');
             <?php if (setting('store_show_nav', '1') === '1'): ?>
                 <a href="<?php echo url('store'); ?>">商店</a>
             <?php endif; ?>
+            <?php if (setting('links_show_nav', '1') === '1'): ?>
+                <a href="<?php echo url('links'); ?>">友情链接</a>
+            <?php endif; ?>
             <?php foreach ($navItems as $item): ?>
                 <?php if (empty($item['children'])): ?>
                     <a href="<?php echo e($item['url']); ?>" target="<?php echo e($item['target']); ?>"><?php echo e($item['title']); ?></a>

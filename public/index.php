@@ -20,6 +20,7 @@ use App\Models\StoreCoupon;
 use App\Models\StoreAddress;
 use App\Models\Say;
 use App\Models\Message;
+use App\Models\Link;
 use App\Core\Auth;
 use App\Core\Markdown;
 use App\Core\Csrf;
@@ -516,6 +517,66 @@ if ($path === '/' || $path === '/index.php') {
 
     render_template('header', ['pageTitle' => '留言板']);
     render_template('messages', compact('messages', 'pageNum', 'totalPages', 'boardEnabled', 'loginRequired', 'allowUserChoose', 'messageFilter', 'composeMode'));
+    render_template('footer');
+
+} elseif ($path === '/links') {
+    // 友情链接：分类浏览 / 动态 RSS / 申请
+    $linkCategories = Link::categories();
+    $linkCatSlug = trim((string)($_GET['cat'] ?? ''));
+    $activeLinkCategory = $linkCatSlug !== '' ? Link::findCategoryBySlug($linkCatSlug) : null;
+    $isRssView = $activeLinkCategory !== null && ($activeLinkCategory['type'] ?? 'normal') === 'rss';
+    $linksApplyOpen = setting('links_apply_open', '1') === '1';
+    $linksIntro = trim((string)setting('links_intro', ''));
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (!$linksApplyOpen) {
+            flash('error', '友链申请暂未开放。');
+        } elseif (!Csrf::verify($_POST['_token'] ?? '')) {
+            flash('error', '会话已过期，请重试。');
+        } else {
+            $linkName = trim((string)($_POST['name'] ?? ''));
+            $linkUrl = wp_link_url_safe((string)($_POST['url'] ?? ''));
+            $linkDesc = mb_substr(trim((string)($_POST['description'] ?? '')), 0, 200);
+            $linkRss = wp_link_url_safe((string)($_POST['rss'] ?? ''));
+            $linkAvatar = wp_link_url_safe((string)($_POST['avatar'] ?? ''));
+            $duplicate = $linkUrl !== '' ? \App\Core\Database::fetch('SELECT id FROM links WHERE url = ? LIMIT 1', [$linkUrl]) : null;
+            if ($linkName === '' || $linkUrl === '') {
+                flash('error', '请填写网站名称和有效的网站地址。');
+            } elseif ($duplicate) {
+                flash('error', '该网站已经提交过申请，请等待审核。');
+            } else {
+                $defaultCat = null;
+                foreach ($linkCategories as $linkCategoryRow) {
+                    if (($linkCategoryRow['type'] ?? 'normal') !== 'rss') {
+                        $defaultCat = (int)$linkCategoryRow['id'];
+                        break;
+                    }
+                }
+                Link::create([
+                    'category_id' => $defaultCat ?? 0,
+                    'name'        => mb_substr($linkName, 0, 60),
+                    'url'         => $linkUrl,
+                    'description' => $linkDesc,
+                    'avatar'      => $linkAvatar,
+                    'rss'         => $linkRss,
+                    'status'      => 'pending',
+                ]);
+                flash('success', '友链申请已提交，审核通过后会显示在列表中。');
+            }
+        }
+        redirect('links' . ($linkCatSlug !== '' ? '?cat=' . rawurlencode($linkCatSlug) : ''));
+    }
+
+    if ($isRssView) {
+        $links = [];
+        $rssItems = wp_links_rss_items(Link::approved(), 30);
+    } else {
+        $links = Link::approved($activeLinkCategory ? (int)$activeLinkCategory['id'] : null);
+        $rssItems = [];
+    }
+
+    render_template('header', ['pageTitle' => '友情链接']);
+    render_template('links', compact('linkCategories', 'activeLinkCategory', 'isRssView', 'links', 'rssItems', 'linksApplyOpen', 'linksIntro'));
     render_template('footer');
 
 } elseif ($path === '/search') {

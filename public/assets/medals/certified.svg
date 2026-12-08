@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="认证用户">
+  <defs>
+    <linearGradient id="medal-blue" x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#63b3ff"/>
+      <stop offset="1" stop-color="#1c6eeb"/>
+    </linearGradient>
+  </defs>
+  <g fill="#9cc9ff">
+    <circle cx="32" cy="10" r="8"/><circle cx="32" cy="54" r="8"/>
+    <circle cx="10" cy="32" r="8"/><circle cx="54" cy="32" r="8"/>
+    <circle cx="16.6" cy="16.6" r="8"/><circle cx="47.4" cy="16.6" r="8"/>
+    <circle cx="16.6" cy="47.4" r="8"/><circle cx="47.4" cy="47.4" r="8"/>
+    <circle cx="32" cy="32" r="21"/>
+  </g>
+  <g fill="url(#medal-blue)">
+    <circle cx="32" cy="13" r="6"/><circle cx="32" cy="51" r="6"/>
+    <circle cx="13" cy="32" r="6"/><circle cx="51" cy="32" r="6"/>
+    <circle cx="18.6" cy="18.6" r="6"/><circle cx="45.4" cy="18.6" r="6"/>
+    <circle cx="18.6" cy="45.4" r="6"/><circle cx="45.4" cy="45.4" r="6"/>
+    <circle cx="32" cy="32" r="19"/>
+  </g>
+  <path fill="#fff" d="M28.2 43.6 18.9 34.3l3.6-3.6 5.7 5.7 13.3-13.3 3.6 3.6z"/>
+</svg>

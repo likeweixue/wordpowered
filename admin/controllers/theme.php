@@ -8,6 +8,7 @@ declare(strict_types=1);
 use App\Models\Setting;
 use App\Models\Menu;
 use App\Models\Category;
+use App\Models\Tag;
 use App\Core\Csrf;
 
 $pageTitle = '主题';
@@ -436,8 +437,14 @@ if ($currentTheme):
     $modules = wp_home_modules($currentTheme['slug']);
     $allMenus = Menu::all();
     $allCategories = Category::all();
+    $allTags = Tag::all();
     $menusJson = json_encode(array_map(fn($m) => ['id' => (int)$m['id'], 'name' => $m['name']], $allMenus), JSON_UNESCAPED_UNICODE);
     $catsJson = json_encode(array_map(fn($c) => ['id' => (int)$c['id'], 'name' => $c['name']], $allCategories), JSON_UNESCAPED_UNICODE);
+    $tagsJson = json_encode(array_map(fn($t) => ['id' => (int)$t['id'], 'name' => $t['name']], $allTags), JSON_UNESCAPED_UNICODE);
+    $postsJson = json_encode(array_map(
+        fn($p) => ['id' => (int)$p['id'], 'title' => $p['title']],
+        \App\Core\Database::fetchAll("SELECT id, title FROM posts WHERE status = 'published' ORDER BY created_at DESC LIMIT 300")
+    ), JSON_UNESCAPED_UNICODE);
     $modulesJson = json_encode($modules, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     // 仅列出当前主题真正支持（存在对应 partial）的模块
     $typesJson = json_encode(wp_theme_module_types($currentTheme['slug']), JSON_UNESCAPED_UNICODE);
@@ -491,6 +498,8 @@ if ($currentTheme):
     var WP_MODULE_TYPES = <?php echo $typesJson; ?>;
     var WP_MODULE_MENUS = <?php echo $menusJson; ?>;
     var WP_MODULE_CATEGORIES = <?php echo $catsJson; ?>;
+    var WP_MODULE_TAGS = <?php echo $tagsJson; ?>;
+    var WP_MODULE_POSTS = <?php echo $postsJson; ?>;
     document.addEventListener('DOMContentLoaded', function () {
         if (window.wp_init_module_builder) { wp_init_module_builder(); }
     });

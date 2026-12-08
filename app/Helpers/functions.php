@@ -390,6 +390,9 @@ if (!function_exists('wp_home_module_types')) {
             'heatmap'   => '热力图',
             'latest'    => '最新文章',
             'category'  => '分类文章',
+            'featured-category' => '精选分类',
+            'featured-tag'      => '精选标签',
+            'pinned'    => '置顶精选',
             'waterfall' => '瀑布流',
             'comments'  => '显示评论',
             'tags'      => '标签滚动',
@@ -556,5 +559,250 @@ if (!function_exists('wp_home_modules')) {
             }
         }
         return wp_home_module_defaults($slug);
+    }
+}
+
+// ===== 勋章 =====
+
+if (!function_exists('wp_builtin_medals')) {
+    /** 内置勋章：认证用户（蓝）与管理员（绿） */
+    function wp_builtin_medals(): array
+    {
+        return [
+            [
+                'id'      => 'certified',
+                'name'    => '认证用户',
+                'icon'    => url('public/assets/medals/certified.svg'),
+                'color'   => '#2f80ed',
+                'builtin' => true,
+            ],
+            [
+                'id'      => 'admin',
+                'name'    => '管理员',
+                'icon'    => url('public/assets/medals/admin.svg'),
+                'color'   => '#10a37f',
+                'builtin' => true,
+            ],
+        ];
+    }
+}
+
+if (!function_exists('wp_custom_medals')) {
+    /** 后台自定义勋章（设置项 medals，JSON 数组） */
+    function wp_custom_medals(): array
+    {
+        $raw = json_decode((string)setting('medals', '[]'), true);
+        if (!is_array($raw)) {
+            return [];
+        }
+        $out = [];
+        foreach ($raw as $m) {
+            if (!is_array($m)) {
+                continue;
+            }
+            $name = trim((string)($m['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $out[] = [
+                'id'      => (string)($m['id'] ?? ('medal-' . substr(md5($name), 0, 6))),
+                'name'    => $name,
+                'icon'    => (string)($m['icon'] ?? ''),
+                'color'   => (string)($m['color'] ?? '#0f9d76'),
+                'builtin' => false,
+            ];
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('wp_all_medals')) {
+    /** 内置 + 自定义勋章 */
+    function wp_all_medals(): array
+    {
+        return array_merge(wp_builtin_medals(), wp_custom_medals());
+    }
+}
+
+if (!function_exists('wp_user_medals')) {
+    /** 读取用户拥有的勋章（users.medals 存勋章 ID 列表） */
+    function wp_user_medals(?int $userId): array
+    {
+        if (!$userId) {
+            return [];
+        }
+        $row = \App\Core\Database::fetch('SELECT medals FROM users WHERE id = ? LIMIT 1', [$userId]);
+        $ids = json_decode((string)($row['medals'] ?? ''), true);
+        if (!is_array($ids)) {
+            return [];
+        }
+        $ids = array_map('strval', $ids);
+        $out = [];
+        foreach (wp_all_medals() as $medal) {
+            if (in_array($medal['id'], $ids, true)) {
+                $out[] = $medal;
+            }
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('wp_medal_icon_url')) {
+    /** 勋章图标地址：空则使用默认勋章图 */
+    function wp_medal_icon_url(array $medal): string
+    {
+        $icon = (string)($medal['icon'] ?? '');
+        if ($icon === '') {
+            return url('public/assets/medals/custom.svg');
+        }
+        return preg_match('#^https?://#i', $icon) ? $icon : url($icon);
+    }
+}
+
+if (!function_exists('wp_medal_html')) {
+    /** 输出勋章图标（img），可指定尺寸 */
+    function wp_medal_html(array $medal, int $size = 16): string
+    {
+        return '<img class="wp-medal" src="' . e(wp_medal_icon_url($medal)) . '" alt="' . e($medal['name']) . '"'
+            . ' title="' . e($medal['name']) . '" style="width:' . $size . 'px;height:' . $size . 'px;" loading="lazy">';
+    }
+}
+
+// ===== 友情链接 =====
+
+if (!function_exists('wp_link_url_safe')) {
+    /** 校验外链地址：仅允许 http/https，并拒绝内网地址 */
+    function wp_link_url_safe(string $url): string
+    {
+        $url = trim($url);
+        if (!preg_match('#^https?://#i', $url)) {
+            return '';
+        }
+        $host = strtolower((string)parse_url($url, PHP_URL_HOST));
+        if ($host === '' || $host === 'localhost' || str_ends_with($host, '.local')) {
+            return '';
+        }
+        $ip = filter_var($host, FILTER_VALIDATE_IP) ? $host : gethostbyname($host);
+        if (filter_var($ip, FILTER_VALIDATE_IP)) {
+            $public = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+            if ($public === false) {
+                return '';
+            }
+        }
+        return $url;
+    }
+}
+
+if (!function_exists('wp_links_fetch_rss')) {
+    /** 抓取并解析单个 RSS / Atom 源 */
+    function wp_links_fetch_rss(string $url, int $limit = 8): array
+    {
+        $url = wp_link_url_safe($url);
+        if ($url === '' || !function_exists('curl_init')) {
+            return [];
+        }
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS      => 3,
+            CURLOPT_TIMEOUT        => 6,
+            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_USERAGENT      => 'Wordpowered-Links/1.0',
+            CURLOPT_SSL_VERIFYPEER => true,
+        ]);
+        $body = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if (!is_string($body) || $body === '' || $code >= 400) {
+            return [];
+        }
+        $body = substr($body, 0, 800000);
+        libxml_use_internal_errors(true);
+        $xml = simplexml_load_string($body, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA);
+        if ($xml === false) {
+            return [];
+        }
+        $items = [];
+        if (isset($xml->channel->item)) {
+            foreach ($xml->channel->item as $item) {
+                $title = trim((string)$item->title);
+                $link = trim((string)$item->link);
+                if ($title === '' || $link === '') {
+                    continue;
+                }
+                $items[] = ['title' => $title, 'link' => $link, 'date' => strtotime((string)$item->pubDate) ?: time()];
+                if (count($items) >= $limit) {
+                    break;
+                }
+            }
+        } elseif (isset($xml->entry)) {
+            foreach ($xml->entry as $entry) {
+                $link = '';
+                foreach ($entry->link as $l) {
+                    $href = trim((string)$l['href']);
+                    if ($href !== '') {
+                        $link = $href;
+                        break;
+                    }
+                }
+                $title = trim((string)$entry->title);
+                if ($title === '' || $link === '') {
+                    continue;
+                }
+                $items[] = ['title' => $title, 'link' => $link, 'date' => strtotime((string)$entry->updated) ?: time()];
+                if (count($items) >= $limit) {
+                    break;
+                }
+            }
+        }
+        return $items;
+    }
+}
+
+if (!function_exists('wp_links_rss_items')) {
+    /** 聚合所有已审核链接的 RSS，带 30 分钟缓存 */
+    function wp_links_rss_items(array $links, int $limit = 30, int $ttl = 1800): array
+    {
+        $cache = json_decode((string)setting('links_rss_cache', ''), true);
+        if (is_array($cache) && isset($cache['t'], $cache['items']) && (time() - (int)$cache['t']) < $ttl) {
+            return array_slice((array)$cache['items'], 0, $limit);
+        }
+        $items = [];
+        foreach ($links as $link) {
+            $rss = trim((string)($link['rss'] ?? ''));
+            if ($rss === '') {
+                continue;
+            }
+            foreach (wp_links_fetch_rss($rss, 8) as $item) {
+                $item['site'] = (string)$link['name'];
+                $item['site_url'] = (string)$link['url'];
+                $items[] = $item;
+            }
+        }
+        usort($items, fn($a, $b) => ($b['date'] ?? 0) <=> ($a['date'] ?? 0));
+        $items = array_slice($items, 0, 30);
+        \App\Models\Setting::save([
+            'links_rss_cache' => json_encode(['t' => time(), 'items' => $items], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+        return array_slice($items, 0, $limit);
+    }
+}
+
+if (!function_exists('wp_link_avatar_url')) {
+    /** 友链头像：优先使用自定义头像，否则自动取网站 favicon */
+    function wp_link_avatar_url(array $link): string
+    {
+        $avatar = trim((string)($link['avatar'] ?? ''));
+        if ($avatar !== '') {
+            return preg_match('#^https?://#i', $avatar) ? $avatar : url($avatar);
+        }
+        $siteUrl = (string)($link['url'] ?? '');
+        $host = (string)parse_url($siteUrl, PHP_URL_HOST);
+        if ($host === '') {
+            return '';
+        }
+        $scheme = (string)parse_url($siteUrl, PHP_URL_SCHEME) ?: 'https';
+        return $scheme . '://' . $host . '/favicon.ico';
     }
 }
