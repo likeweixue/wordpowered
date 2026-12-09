@@ -25,6 +25,7 @@ if ($signature === '') {
 $height = max(160, min(800, (int)($settings['height'] ?? 320)));
 $perPage = max(1, min(50, (int)($settings['per_page'] ?? 10)));
 $showCover = setting('theme_moments_show_cover', '1') === '1';
+$showAuthor = setting('theme_moments_show_author', '1') === '1';
 $showHero = (int)($settings['show_hero'] ?? 1) === 1;
 $pageNum = max(1, (int)($_GET['p'] ?? 1));
 $result = Post::paginate($pageNum, $perPage, 'published');
@@ -67,15 +68,19 @@ $initial = mb_substr($nickname, 0, 1, 'UTF-8');
                 $authorAvatarUrl = $authorAvatar === '' ? '' : (preg_match('#^https?://#i', $authorAvatar) ? $authorAvatar : url($authorAvatar));
                 ?>
                 <article class="moments-item">
-                    <a class="moments-item-avatar" href="<?php echo url('article/' . $post['slug']); ?>" aria-hidden="true">
-                        <?php if ($authorAvatarUrl !== ''): ?>
-                            <img src="<?php echo e($authorAvatarUrl); ?>" alt="">
-                        <?php else: ?>
-                            <span><?php echo e(mb_substr($authorName, 0, 1, 'UTF-8')); ?></span>
-                        <?php endif; ?>
-                    </a>
+                    <?php if ($showAuthor): ?>
+                        <a class="moments-item-avatar" href="<?php echo url('article/' . $post['slug']); ?>" aria-hidden="true">
+                            <?php if ($authorAvatarUrl !== ''): ?>
+                                <img src="<?php echo e($authorAvatarUrl); ?>" alt="">
+                            <?php else: ?>
+                                <span><?php echo e(mb_substr($authorName, 0, 1, 'UTF-8')); ?></span>
+                            <?php endif; ?>
+                        </a>
+                    <?php endif; ?>
                     <div class="moments-item-body">
-                        <a class="moments-item-author" href="<?php echo url('article/' . $post['slug']); ?>"><?php echo e($authorName); ?></a>
+                        <?php if ($showAuthor): ?>
+                            <a class="moments-item-author" href="<?php echo url('article/' . $post['slug']); ?>"><?php echo e($authorName); ?></a>
+                        <?php endif; ?>
                         <a class="moments-item-title" href="<?php echo url('article/' . $post['slug']); ?>"><?php echo e($post['title']); ?></a>
                         <p class="moments-item-text"><?php echo e(excerpt($post['content'], 120)); ?></p>
                         <?php if ($hasCover && $showCover): ?>

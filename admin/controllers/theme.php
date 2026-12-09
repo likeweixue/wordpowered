@@ -156,6 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             Setting::save([
                 'theme_' . $slug . '_show_cover'   => isset($_POST['show_cover']) ? '1' : '0',
+                'theme_' . $slug . '_show_author'  => isset($_POST['show_author']) ? '1' : '0',
                 'theme_' . $slug . '_divider'      => isset($_POST['divider']) ? '1' : '0',
                 'theme_' . $slug . '_panel_width'  => (string)$width,
                 'theme_' . $slug . '_shadow'       => $shadow,
@@ -498,6 +499,16 @@ if ($currentTheme):
                 <span class="switch-field-label">在首页文章流和文章页显示封面图</span>
                 <span class="switch">
                     <input type="checkbox" name="show_cover" value="1" <?php echo setting($ms . 'show_cover', '1') === '1' ? 'checked' : ''; ?>>
+                    <span class="switch-track"></span>
+                </span>
+            </label>
+        </div>
+        <div class="form-group">
+            <label>作者信息</label>
+            <label class="switch-field" style="margin-top:8px;">
+                <span class="switch-field-label">前台显示头像用户名</span>
+                <span class="switch">
+                    <input type="checkbox" name="show_author" value="1" <?php echo setting($ms . 'show_author', '1') === '1' ? 'checked' : ''; ?>>
                     <span class="switch-track"></span>
                 </span>
             </label>
