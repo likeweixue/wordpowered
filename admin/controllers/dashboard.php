@@ -63,21 +63,17 @@ ob_start();
     <div class="card-header"><span class="card-title">统计</span></div>
     <div class="stat-grid">
         <div class="stat-card">
-            <div class="stat-icon orange"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M2 3.993A1 1 0 0 1 2.992 3h18.016c.548 0 .992.445.992.993v16.014a1 1 0 0 1-.992.993H2.992A.993.993 0 0 1 2 20.007zM11 5H4v14h7zm2 0v14h7V5zm1 2h5v2h-5zm0 3h5v2h-5z"/></svg></div>
             <div class="stat-info"><div class="stat-value"><?php echo $postCount; ?></div><div class="stat-label">文章总数</div></div>
         </div>
         <?php if ($isAdmin && !$selfMode): ?>
         <div class="stat-card">
-            <div class="stat-icon blue"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3 0-6 1.5-6 4.5V19h12v-1.5C15 14.5 12 13 9 13z"/></svg></div>
             <div class="stat-info"><div class="stat-value"><?php echo $userCount; ?></div><div class="stat-label">用户数</div></div>
         </div>
         <?php endif; ?>
         <div class="stat-card">
-            <div class="stat-icon green"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M3 4h18v12H7l-4 4V4z"/></svg></div>
             <div class="stat-info"><div class="stat-value"><?php echo $commentCount; ?></div><div class="stat-label">评论数</div></div>
         </div>
         <div class="stat-card">
-            <div class="stat-icon purple"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 4a8 8 0 0 0-8 8c0 4.4 3.6 8 8 8s8-3.6 8-8-3.6-8-8-8zm-1 4h2v5l4 2.4-.8 1.3L11 14.3V8z"/></svg></div>
             <div class="stat-info"><div class="stat-value"><?php echo number_format((int)$totalViews); ?></div><div class="stat-label">总浏览量</div></div>
         </div>
     </div>

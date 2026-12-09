@@ -156,13 +156,19 @@ if ($path === '/' || $path === '/index.php') {
     $modules = wp_home_modules($theme);
     $GLOBALS['wp_suppress_chrome'] = true;
     render_template('header', ['pageTitle' => $siteName]);
-    $modulePrevType = '';
-    foreach ($modules as $module) {
-        $type = $module['type'] ?? '';
-        $file = $themeDir . '/parts/' . $type . '.php';
-        if (is_file($file)) {
-            include $file;
-            $modulePrevType = $type;
+    $themeMetaFile = $themeDir . '/theme.json';
+    $themeMeta = is_file($themeMetaFile) ? json_decode((string)file_get_contents($themeMetaFile), true) : [];
+    if (!empty($themeMeta['home_template'])) {
+        render_template('home', compact('modules'));
+    } else {
+        $modulePrevType = '';
+        foreach ($modules as $module) {
+            $type = $module['type'] ?? '';
+            $file = $themeDir . '/parts/' . $type . '.php';
+            if (is_file($file)) {
+                include $file;
+                $modulePrevType = $type;
+            }
         }
     }
     render_template('footer');

@@ -398,6 +398,11 @@ if (!function_exists('wp_home_module_types')) {
             'tags'      => '标签滚动',
             'timeline'  => '时间线',
             'html'      => 'HTML 自定义',
+            'background' => '背景',
+            'posts'      => '文章列表（双栏）',
+            'author-card' => '管理员卡片',
+            'categories' => '分类列表',
+            'tags-cloud' => '标签云',
             'footer'    => '底栏',
         ];
     }
@@ -454,6 +459,29 @@ if (!function_exists('wp_home_module_defaults')) {
      */
     function wp_home_module_defaults(string $slug): array
     {
+        // 主题可在 theme.json 中声明首页默认模块（如朋友圈主题只有「背景」模块）
+        $themeJson = WP_THEMES . '/' . $slug . '/theme.json';
+        if (is_file($themeJson)) {
+            $meta = json_decode((string)@file_get_contents($themeJson), true);
+            if (is_array($meta) && !empty($meta['home_modules']) && is_array($meta['home_modules'])) {
+                $declared = [];
+                foreach ($meta['home_modules'] as $i => $m) {
+                    $type = (string)($m['type'] ?? '');
+                    if ($type === '') {
+                        continue;
+                    }
+                    $declared[] = [
+                        'id'       => $type . '-' . ($i + 1),
+                        'type'     => $type,
+                        'settings' => is_array($m['settings'] ?? null) ? $m['settings'] : [],
+                    ];
+                }
+                if ($declared) {
+                    return $declared;
+                }
+            }
+        }
+
         $key = 'theme_' . $slug . '_';
         $images = json_decode((string)setting($key . 'carousel_images', '[]'), true) ?: [];
         $coverImages = [];
@@ -545,7 +573,7 @@ if (!function_exists('wp_home_modules')) {
         $raw = (string)setting('theme_' . $slug . '_home_modules', '');
         if ($raw !== '') {
             $data = json_decode($raw, true);
-            if (is_array($data) && !empty($data)) {
+            if (is_array($data)) {
                 foreach ($data as &$m) {
                     if (!isset($m['settings']) || !is_array($m['settings'])) {
                         $m['settings'] = [];

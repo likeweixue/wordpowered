@@ -1228,6 +1228,10 @@ function wp_get_clean_rich_html() {
         img.classList.remove('wp-img-selected');
         if (!img.getAttribute('class')) img.removeAttribute('class');
     });
+    clone.querySelectorAll('audio.wp-audio-selected').forEach(function (audio) {
+        audio.classList.remove('wp-audio-selected');
+        if (!audio.getAttribute('class')) audio.removeAttribute('class');
+    });
     return clone.innerHTML;
 }
 
@@ -2415,8 +2419,8 @@ function wp_open_insert(type) {
     var panel = document.getElementById('insert-panel');
     if (panel) panel.style.display = 'none';
 
-    // 富文本模式下，媒体类型直接嵌入占位符（不弹窗）
-    var mediaTypes = ['image', 'video', 'audio', 'attachment'];
+    // 富文本模式下，图片、视频和附件直接嵌入占位符；音频需要额外的播放设置弹窗
+    var mediaTypes = ['image', 'video', 'attachment'];
     if (wp_current_mode === 'rich' && mediaTypes.indexOf(type) !== -1) {
         wp_insert_placeholder(type);
         return;
@@ -2436,6 +2440,17 @@ function wp_open_insert(type) {
         wp_init_custom_selects(body);
     } else if (type === 'html') {
         body.innerHTML = '<div class="form-group"><label>HTML 代码</label><textarea id="insert-html-code" rows="6" placeholder="粘贴 HTML 代码..."></textarea></div>';
+    } else if (type === 'audio' && wp_current_mode === 'rich') {
+        body.innerHTML =
+            '<div class="form-group"><label>音频地址</label><input type="text" id="insert-url" placeholder="https://..."></div>' +
+            '<div class="form-group"><label>音频名称（可选）</label><input type="text" id="insert-desc" placeholder="例如：背景音乐"></div>' +
+            '<div class="form-group"><label>上传音频</label><input type="file" id="insert-file" accept="audio/*"></div>' +
+            '<div class="form-group"><button type="button" class="btn btn-sm btn-secondary" onclick="wp_choose_insert_audio()">从附件库选择</button></div>' +
+            '<div class="form-group"><label>播放器对齐</label><select id="insert-audio-align"><option value="left">居左</option><option value="center" selected>居中</option><option value="right">居右</option></select></div>' +
+            '<div class="form-group"><label class="switch-field"><span class="switch-field-label">自动播放</span><span class="switch"><input type="checkbox" id="insert-audio-autoplay"><span class="switch-track"></span></span></label></div>' +
+            '<div class="form-group"><label class="switch-field"><span class="switch-field-label">循环播放</span><span class="switch"><input type="checkbox" id="insert-audio-loop"><span class="switch-track"></span></span></label></div>' +
+            '<div class="form-group"><label class="switch-field"><span class="switch-field-label">隐藏前台播放器</span><span class="switch"><input type="checkbox" id="insert-audio-hidden"><span class="switch-track"></span></span></label></div>' +
+            '<p class="hint">自动播放可能受浏览器限制，若未生效请先与页面交互。隐藏播放器后，音频仍可配合自动播放和循环播放作为背景音乐。</p>';
     } else {
         body.innerHTML =
             '<div class="form-group"><label>图床链接 / 文件地址</label><input type="text" id="insert-url" placeholder="https://..."></div>' +
@@ -2552,6 +2567,30 @@ function wp_replace_ph(ph, url) {
     ph.parentNode.replaceChild(span, ph);
 }
 
+function wp_choose_insert_audio() {
+    wp_open_media_picker(function (url) {
+        var input = document.getElementById('insert-url');
+        if (input) {
+            input.value = url;
+            input.focus();
+        }
+    });
+}
+
+function wp_get_audio_insert_options() {
+    var align = document.getElementById('insert-audio-align');
+    var autoplay = document.getElementById('insert-audio-autoplay');
+    var loop = document.getElementById('insert-audio-loop');
+    var hidden = document.getElementById('insert-audio-hidden');
+    var value = align ? align.value : 'center';
+    return {
+        align: ['left', 'center', 'right'].indexOf(value) !== -1 ? value : 'center',
+        autoplay: !!(autoplay && autoplay.checked),
+        loop: !!(loop && loop.checked),
+        hidden: !!(hidden && hidden.checked)
+    };
+}
+
 function wp_close_insert() {
     var modal = document.getElementById('insert-modal');
     if (modal) modal.style.display = 'none';
@@ -2561,6 +2600,7 @@ function wp_close_insert() {
 function wp_confirm_insert() {
     var type = wp_insert_type;
     var mode = wp_current_mode;
+    var audioOptions = type === 'audio' && mode === 'rich' ? wp_get_audio_insert_options() : null;
 
     if (type === 'html') {
         var code = document.getElementById('insert-html-code');
@@ -2577,22 +2617,22 @@ function wp_confirm_insert() {
         var u = url ? url.value.trim() : '';
         var d = desc ? desc.value.trim() : '';
 
-        // 如果有上传文件，先上传
+        // 如果有上传文件，先上传；音频播放设置需一并传给异步回调
         if (file && file.files && file.files.length > 0) {
-            wp_upload_and_insert(file.files[0], type, d);
+            wp_upload_and_insert(file.files[0], type, d, audioOptions);
             wp_close_insert();
             return;
         }
         if (!u) { wp_alert('请填写链接地址或选择文件'); return; }
 
-        var markup = wp_build_insert_markup(type, u, d, mode);
+        var markup = wp_build_insert_markup(type, u, d, mode, audioOptions);
         wp_insert_text(markup);
     }
     wp_close_insert();
 }
 
 // 上传文件并插入
-function wp_upload_and_insert(file, type, desc) {
+function wp_upload_and_insert(file, type, desc, audioOptions) {
     var token = document.querySelector('input[name="_token"]');
     var fd = new FormData();
     fd.append('file', file);
@@ -2603,7 +2643,7 @@ function wp_upload_and_insert(file, type, desc) {
         .then(function (r) { return r.json(); })
         .then(function (res) {
             if (res.ok && res.url) {
-                var markup = wp_build_insert_markup(type, res.url, desc || file.name, wp_current_mode);
+                var markup = wp_build_insert_markup(type, res.url, desc || file.name, wp_current_mode, audioOptions);
                 wp_insert_text(markup);
             } else {
                 wp_alert(res.error || '上传失败');
@@ -2613,7 +2653,7 @@ function wp_upload_and_insert(file, type, desc) {
 }
 
 // 根据类型和语法模式生成插入标记
-function wp_build_insert_markup(type, url, desc, mode) {
+function wp_build_insert_markup(type, url, desc, mode, audioOptions) {
     if (mode === 'bbcode') {
         switch (type) {
             case 'image': return '[img]' + url + '[/img]';
@@ -2640,7 +2680,15 @@ function wp_build_insert_markup(type, url, desc, mode) {
         switch (type) {
             case 'image': return '<img src="' + url + '" alt="' + (desc || '') + '">';
             case 'video': return '<video src="' + url + '" controls></video>';
-            case 'audio': return '<audio src="' + url + '" controls></audio>';
+            case 'audio':
+                var audioAlign = audioOptions && ['left', 'center', 'right'].indexOf(audioOptions.align) !== -1 ? audioOptions.align : 'center';
+                var audioAttrs = ' controls';
+                if (audioOptions && audioOptions.autoplay) audioAttrs += ' autoplay';
+                if (audioOptions && audioOptions.loop) audioAttrs += ' loop';
+                if (audioOptions && audioOptions.hidden) audioAttrs += ' hidden';
+                var audioTitle = desc ? ' title="' + wp_esc_html(desc) + '"' : '';
+                return '<div class="wp-audio-block" data-align="' + audioAlign + '" style="text-align:' + audioAlign + ';" contenteditable="false">' +
+                    '<audio src="' + wp_esc_html(url) + '"' + audioTitle + audioAttrs + '></audio></div><p><br></p>';
             case 'attachment': return '<a href="' + url + '">' + (desc || '附件') + '</a>';
         }
     }
@@ -3429,6 +3477,259 @@ document.addEventListener('DOMContentLoaded', function () {
     rich.addEventListener('input', function () { if (wp_active_img) wp_position_img_overlay(); });
 });
 
+// ===== 编辑器音频：播放设置悬浮工具栏 =====
+var wp_active_audio = null;
+var wp_audio_toolbar = null;
+var wp_audio_align_menu = null;
+var WP_AUDIO_PLAY_ICON = '<svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>';
+var WP_AUDIO_PAUSE_ICON = '<svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+
+function wp_audio_get_block(audio) {
+    if (!audio) return null;
+    var block = audio.closest('.wp-audio-block');
+    var rich = document.getElementById('rich-editor');
+    return block && rich && rich.contains(block) ? block : null;
+}
+
+function wp_audio_get_alignment(audio) {
+    var block = wp_audio_get_block(audio);
+    var value = block ? (block.getAttribute('data-align') || block.style.textAlign) : '';
+    return ['left', 'center', 'right'].indexOf(value) !== -1 ? value : 'left';
+}
+
+// 旧文章中的 audio 没有外层容器，在调整对齐时自动补齐
+function wp_audio_ensure_block(audio) {
+    var existing = wp_audio_get_block(audio);
+    if (existing) {
+        existing.setAttribute('contenteditable', 'false');
+        return existing;
+    }
+    var rich = document.getElementById('rich-editor');
+    if (!rich || !audio || !rich.contains(audio) || !audio.parentNode) return null;
+    var parent = audio.parentNode;
+    var inParagraph = !!audio.closest('p');
+    var block = document.createElement(inParagraph ? 'span' : 'div');
+    block.className = 'wp-audio-block';
+    block.setAttribute('data-align', 'left');
+    block.setAttribute('contenteditable', 'false');
+    block.style.display = 'block';
+    block.style.textAlign = 'left';
+    // 旧的占位符替换逻辑会留下只包含 audio 的 span，一并替换掉
+    if (!inParagraph && parent.nodeType === 1 && parent.tagName === 'SPAN' && parent.childNodes.length === 1 && parent.parentNode) {
+        parent.parentNode.insertBefore(block, parent);
+        block.appendChild(audio);
+        parent.remove();
+    } else {
+        parent.insertBefore(block, audio);
+        block.appendChild(audio);
+    }
+    return block;
+}
+
+function wp_ensure_audio_toolbar() {
+    if (wp_audio_toolbar) return;
+    wp_audio_toolbar = document.createElement('div');
+    wp_audio_toolbar.id = 'wp-audio-toolbar';
+    wp_audio_toolbar.setAttribute('role', 'toolbar');
+    wp_audio_toolbar.style.display = 'none';
+    wp_audio_toolbar.innerHTML =
+        '<button type="button" data-audio-act="play" title="播放 / 暂停" aria-label="播放或暂停">' + WP_AUDIO_PLAY_ICON + '</button>' +
+        '<button type="button" data-audio-act="autoplay" title="自动播放" aria-label="自动播放" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M12 4a8 8 0 1 0 7.7 10h-2.1A6 6 0 1 1 12 6c1.7 0 3.2.7 4.3 1.8L13 11h7V4l-2.4 2.4A8 8 0 0 0 12 4z"/></svg></button>' +
+        '<button type="button" data-audio-act="loop" title="循环播放" aria-label="循环播放" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M17 2l4 4-4 4V7H7a3 3 0 0 0-3 3v2H2v-2a5 5 0 0 1 5-5h10V2zm-10 20-4-4 4-4v3h10a3 3 0 0 0 3-3v-2h2v2a5 5 0 0 1-5 5H7v3z"/></svg></button>' +
+        '<span class="audio-toolbar-divider"></span>' +
+        '<button type="button" data-audio-act="align" title="对齐方式" aria-label="对齐方式" aria-expanded="false"><svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M4 5h16v2H4zm0 6h10v2H4zm0 6h16v2H4z"/></svg><span class="audio-align-caret">▾</span></button>' +
+        '<button type="button" data-audio-act="hidden" title="隐藏前台播放器" aria-label="隐藏前台播放器" aria-pressed="false"><svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M3.3 2.3 2.3 3.3l3 3A12.6 12.6 0 0 0 1 12s3.6 7 11 7c2 0 3.7-.5 5.2-1.2l3.5 3.5 1-1L3.3 2.3zM12 17c-5.2 0-8-3.9-8.9-5 .5-.7 1.7-2.2 3.5-3.4l2.2 2.2A3 3 0 0 0 12 15c.4 0 .8-.1 1.2-.2l1.5 1.5c-.8.4-1.7.7-2.7.7zm0-10c5.2 0 8 3.9 8.9 5-.4.6-1.2 1.6-2.4 2.6l-1.5-1.5c.5-.5.8-1 1.1-1.4-.9-1.1-3.1-3.7-7.1-3.7-.6 0-1.2.1-1.7.2L7.6 5.5C8.9 5.2 10.4 5 12 5z"/></svg></button>' +
+        '<button type="button" data-audio-act="delete" class="danger" title="删除音频" aria-label="删除音频"><svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2zm-3 6h12l-1 12H7L6 9zm4 2v8h1.5v-8H10zm3 0v8h1.5v-8H13z"/></svg></button>';
+    document.body.appendChild(wp_audio_toolbar);
+    wp_audio_toolbar.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    wp_audio_toolbar.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('button[data-audio-act]') : null;
+        if (!btn || !wp_active_audio) return;
+        var act = btn.getAttribute('data-audio-act');
+        if (act === 'align') {
+            wp_toggle_audio_align_menu();
+        } else {
+            wp_audio_toolbar_action(act);
+        }
+    });
+
+    wp_audio_align_menu = document.createElement('div');
+    wp_audio_align_menu.id = 'wp-audio-align-menu';
+    wp_audio_align_menu.style.display = 'none';
+    wp_audio_align_menu.innerHTML =
+        '<button type="button" data-align="left"><span>居左</span><span class="audio-align-check">✓</span></button>' +
+        '<button type="button" data-align="center"><span>居中</span><span class="audio-align-check">✓</span></button>' +
+        '<button type="button" data-align="right"><span>居右</span><span class="audio-align-check">✓</span></button>';
+    document.body.appendChild(wp_audio_align_menu);
+    wp_audio_align_menu.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    wp_audio_align_menu.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('button[data-align]') : null;
+        if (!btn || !wp_active_audio) return;
+        wp_set_audio_alignment(btn.getAttribute('data-align'));
+    });
+}
+
+function wp_audio_sync_toolbar() {
+    if (!wp_active_audio || !wp_audio_toolbar) return;
+    var audio = wp_active_audio;
+    ['autoplay', 'loop', 'hidden'].forEach(function (key) {
+        var btn = wp_audio_toolbar.querySelector('[data-audio-act="' + key + '"]');
+        if (!btn) return;
+        var active = key === 'hidden' ? audio.hidden : audio[key];
+        btn.classList.toggle('active', !!active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    var play = wp_audio_toolbar.querySelector('[data-audio-act="play"]');
+    if (play) {
+        play.innerHTML = audio.paused ? WP_AUDIO_PLAY_ICON : WP_AUDIO_PAUSE_ICON;
+        play.title = audio.paused ? '播放' : '暂停';
+    }
+    var align = wp_audio_get_alignment(audio);
+    var alignButton = wp_audio_toolbar.querySelector('[data-audio-act="align"]');
+    if (alignButton) alignButton.setAttribute('aria-expanded', wp_audio_align_menu && wp_audio_align_menu.style.display !== 'none' ? 'true' : 'false');
+    if (wp_audio_align_menu) {
+        wp_audio_align_menu.querySelectorAll('button[data-align]').forEach(function (btn) {
+            var selected = btn.getAttribute('data-align') === align;
+            btn.classList.toggle('active', selected);
+            btn.setAttribute('aria-current', selected ? 'true' : 'false');
+        });
+    }
+}
+
+function wp_position_audio_toolbar() {
+    if (!wp_active_audio || !wp_audio_toolbar) return;
+    var rich = document.getElementById('rich-editor');
+    if (!rich || !rich.contains(wp_active_audio) || wp_current_mode !== 'rich') {
+        wp_deselect_editor_audio();
+        return;
+    }
+    var rect = wp_active_audio.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+        var block = wp_audio_get_block(wp_active_audio);
+        if (block) rect = block.getBoundingClientRect();
+    }
+    var bar = wp_audio_toolbar;
+    bar.style.display = 'flex';
+    var bw = bar.offsetWidth;
+    var bh = bar.offsetHeight;
+    var left = rect.left + rect.width / 2 - bw / 2;
+    left = Math.max(8, Math.min(left, window.innerWidth - bw - 8));
+    var top = rect.top - bh - 8;
+    if (top < 8) top = rect.bottom + 8;
+    top = Math.max(8, Math.min(top, window.innerHeight - bh - 8));
+    bar.style.left = left + 'px';
+    bar.style.top = top + 'px';
+    if (wp_audio_align_menu && wp_audio_align_menu.style.display !== 'none') {
+        var alignButton = bar.querySelector('[data-audio-act="align"]');
+        var buttonRect = alignButton.getBoundingClientRect();
+        var menuWidth = wp_audio_align_menu.offsetWidth;
+        var menuHeight = wp_audio_align_menu.offsetHeight;
+        wp_audio_align_menu.style.left = Math.max(8, Math.min(buttonRect.left, window.innerWidth - menuWidth - 8)) + 'px';
+        var menuTop = buttonRect.bottom + 6;
+        if (menuTop + menuHeight > window.innerHeight - 8) menuTop = Math.max(8, buttonRect.top - menuHeight - 6);
+        wp_audio_align_menu.style.top = menuTop + 'px';
+    }
+}
+
+function wp_select_editor_audio(audio) {
+    if (!audio) return;
+    wp_ensure_audio_toolbar();
+    if (wp_active_audio && wp_active_audio !== audio) wp_active_audio.classList.remove('wp-audio-selected');
+    wp_active_audio = audio;
+    audio.classList.add('wp-audio-selected');
+    if (!audio._wpAudioToolbarBound) {
+        ['play', 'pause', 'ended'].forEach(function (eventName) {
+            audio.addEventListener(eventName, function () {
+                if (wp_active_audio === audio) wp_audio_sync_toolbar();
+            });
+        });
+        audio._wpAudioToolbarBound = true;
+    }
+    wp_audio_toolbar.style.display = 'flex';
+    wp_audio_align_menu.style.display = 'none';
+    wp_audio_sync_toolbar();
+    wp_position_audio_toolbar();
+    wp_hide_bubble();
+    if (typeof wp_deselect_editor_image === 'function') wp_deselect_editor_image();
+}
+
+function wp_deselect_editor_audio() {
+    if (wp_active_audio) wp_active_audio.classList.remove('wp-audio-selected');
+    wp_active_audio = null;
+    if (wp_audio_toolbar) wp_audio_toolbar.style.display = 'none';
+    if (wp_audio_align_menu) wp_audio_align_menu.style.display = 'none';
+}
+
+function wp_toggle_audio_align_menu() {
+    if (!wp_audio_align_menu) return;
+    wp_audio_align_menu.style.display = wp_audio_align_menu.style.display === 'none' ? 'block' : 'none';
+    wp_audio_sync_toolbar();
+    wp_position_audio_toolbar();
+}
+
+function wp_set_audio_alignment(align) {
+    if (!wp_active_audio || ['left', 'center', 'right'].indexOf(align) === -1) return;
+    var block = wp_audio_ensure_block(wp_active_audio);
+    if (!block) return;
+    block.setAttribute('data-align', align);
+    block.style.textAlign = align;
+    wp_audio_align_menu.style.display = 'none';
+    wp_audio_sync_toolbar();
+    wp_position_audio_toolbar();
+    wp_remember_editor_selection();
+}
+
+function wp_audio_toolbar_action(act) {
+    var audio = wp_active_audio;
+    if (!audio) return;
+    if (act === 'play') {
+        if (audio.paused) {
+            var playing = audio.play();
+            if (playing && playing.catch) playing.catch(function () { /* 浏览器拒绝播放时保留当前状态 */ });
+        } else {
+            audio.pause();
+        }
+    } else if (act === 'autoplay') {
+        audio.autoplay = !audio.autoplay;
+    } else if (act === 'loop') {
+        audio.loop = !audio.loop;
+    } else if (act === 'hidden') {
+        audio.hidden = !audio.hidden;
+    } else if (act === 'delete') {
+        var block = wp_audio_get_block(audio);
+        if (block) block.remove(); else audio.remove();
+        wp_deselect_editor_audio();
+        wp_remember_editor_selection();
+        return;
+    }
+    wp_audio_sync_toolbar();
+    wp_position_audio_toolbar();
+    wp_remember_editor_selection();
+}
+
+// 绑定编辑器音频点击、工具栏定位与取消选中
+document.addEventListener('DOMContentLoaded', function () {
+    var rich = document.getElementById('rich-editor');
+    if (!rich) return;
+    rich.addEventListener('click', function (e) {
+        var audio = e.target.closest ? e.target.closest('audio') : null;
+        if (audio && rich.contains(audio)) wp_select_editor_audio(audio);
+    });
+    document.addEventListener('click', function (e) {
+        if (!wp_active_audio) return;
+        if (e.target.closest && e.target.closest('#wp-audio-toolbar, #wp-audio-align-menu')) return;
+        var audio = e.target.closest ? e.target.closest('audio') : null;
+        if (audio && rich.contains(audio)) return;
+        wp_deselect_editor_audio();
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') wp_deselect_editor_audio();
+    });
+    window.addEventListener('scroll', function () { if (wp_active_audio) wp_position_audio_toolbar(); }, true);
+    window.addEventListener('resize', function () { if (wp_active_audio) wp_position_audio_toolbar(); });
+    rich.addEventListener('input', function () { if (wp_active_audio) wp_position_audio_toolbar(); });
+});
+
 // ===== 首页模块构建器 =====
 var wp_modules = [];
 var wp_editing_index = -1;
@@ -3439,7 +3740,8 @@ var WP_MODULE_TYPE_LABELS = {
     topbar: '顶栏', cover: '封面图 / 轮播图', heatmap: '热力图', latest: '最新文章',
     category: '分类文章', 'featured-category': '精选分类', 'featured-tag': '精选标签', pinned: '置顶精选',
     waterfall: '瀑布流', comments: '显示评论',
-    tags: '标签滚动', timeline: '时间线', html: 'HTML 自定义', footer: '底栏'
+    tags: '标签滚动', timeline: '时间线', html: 'HTML 自定义', background: '背景',
+    posts: '文章列表（双栏）', 'author-card': '管理员卡片', categories: '分类列表', 'tags-cloud': '标签云', footer: '底栏'
 };
 
 function wp_init_module_builder() {
@@ -3517,6 +3819,11 @@ function wp_module_summary(mod) {
         case 'waterfall': return (s.count || 9) + ' 篇';
         case 'comments': return s.show_all ? '全部评论' : (s.count || 8) + ' 条';
         case 'html': return s.content ? '已填写内容' : '空内容';
+        case 'background': return (s.bg ? '已设置背景' : '默认背景') + ' · 每页 ' + (s.per_page || 10) + ' 篇';
+        case 'posts': return '每页 ' + (s.per_page || 10) + ' 篇';
+        case 'author-card': return s.nickname || '读取管理员资料';
+        case 'categories': return s.title || '栏目分类';
+        case 'tags-cloud': return s.title || '标签云';
         case 'tags': return '全站标签';
         case 'footer': return s.menu_id ? '已选菜单' : '无菜单';
         default: return '';
@@ -3589,6 +3896,11 @@ function wp_module_default_settings(type) {
         case 'waterfall': return { count: 9 };
         case 'comments': return { count: 8, show_all: 0 };
         case 'html': return { content: '' };
+        case 'background': return { bg: '', avatar: '', nickname: '', signature: '', height: 320, per_page: 10 };
+        case 'posts': return { per_page: 10, show_cover: 1 };
+        case 'author-card': return { avatar: '', nickname: '', signature: '' };
+        case 'categories': return { title: '栏目分类' };
+        case 'tags-cloud': return { title: '标签云' };
         case 'tags': return {};
         case 'timeline': return { title: '时间线', direction: 'vertical-down', items: [] };
         case 'footer': return { menu_id: '', bg: '', desc: '', copyright: '' };
@@ -3649,6 +3961,107 @@ function wp_apply_module_settings() {
     wp_close_module_settings();
 }
 
+/* 背景模块：长方形 + 号图片选择器（点击弹出 上传 / 附件库 / 链接 面板） */
+function wp_module_bg_field_html(key, label, val, hint) {
+    return '<div class="form-group"><label>' + wp_esc_html(label) + '</label>' +
+        '<div class="img-pick-wrap" id="img-pick-wrap-' + key + '">' +
+          wp_module_bg_box_html(key, val) +
+          '<div class="cover-action-menu img-pick-menu" id="img-pick-menu-' + key + '" style="display:none;"></div>' +
+        '</div>' +
+        (hint ? '<span class="hint" style="display:block;margin-top:6px;">' + wp_esc_html(hint) + '</span>' : '') +
+        '</div>';
+}
+function wp_module_bg_box_html(key, val) {
+    var inner = val
+        ? '<img src="' + wp_esc_html(val) + '" alt="" class="img-pick-preview">'
+        : '<span class="img-pick-plus">+</span>';
+    return '<div class="img-pick-box" onclick="wp_module_bg_toggle(event,\'' + key + '\')" title="点击设置图片">' + inner + '</div>';
+}
+function wp_module_bg_toggle(e, key) {
+    if (e) { e.stopPropagation(); }
+    var menu = document.getElementById('img-pick-menu-' + key);
+    if (!menu) { return; }
+    if (!menu.innerHTML) { menu.innerHTML = wp_bg_menu_html(key); }
+    var showing = menu.style.display !== 'none';
+    wp_close_bg_menus(menu);
+    menu.style.display = showing ? 'none' : 'flex';
+}
+function wp_close_bg_menus(except) {
+    document.querySelectorAll('.img-pick-menu').forEach(function (m) {
+        if (m !== except) { m.style.display = 'none'; m.classList.remove('is-link'); }
+    });
+}
+function wp_bg_menu_html(key) {
+    var has = !!(wp_modules[wp_editing_index] && wp_modules[wp_editing_index].settings[key]);
+    return '<button type="button" onclick="wp_module_bg_upload(\'' + key + '\')">上传</button>' +
+        '<button type="button" onclick="wp_module_bg_library(\'' + key + '\')">附件库</button>' +
+        '<button type="button" onclick="wp_module_bg_link(event,\'' + key + '\')">链接</button>' +
+        (has ? '<button type="button" class="cover-action-danger" onclick="wp_module_bg_remove(\'' + key + '\')">删除</button>' : '');
+}
+function wp_module_bg_set(key, url) {
+    if (wp_editing_index < 0) { return; }
+    wp_modules[wp_editing_index].settings[key] = url || '';
+    wp_close_bg_menus();
+    wp_module_bg_refresh_box(key);
+    wp_sync_modules_input();
+}
+function wp_module_bg_refresh_box(key) {
+    var wrap = document.getElementById('img-pick-wrap-' + key);
+    if (!wrap || wp_editing_index < 0) { return; }
+    var val = wp_modules[wp_editing_index].settings[key] || '';
+    var box = wrap.querySelector('.img-pick-box');
+    if (box) { box.outerHTML = wp_module_bg_box_html(key, val); }
+    var menu = document.getElementById('img-pick-menu-' + key);
+    if (menu) { menu.innerHTML = ''; }
+}
+function wp_module_bg_upload(key) {
+    wp_close_bg_menus();
+    if (typeof wp_upload_media_file !== 'function') { return; }
+    wp_upload_media_file(function (url) { wp_module_bg_set(key, url); }, 'image/*');
+}
+function wp_module_bg_library(key) {
+    wp_close_bg_menus();
+    if (typeof wp_open_media_picker !== 'function') { return; }
+    wp_open_media_picker(function (url) { wp_module_bg_set(key, url); });
+}
+function wp_module_bg_link(e, key) {
+    e.stopPropagation();
+    var menu = e.target.closest('.img-pick-menu');
+    if (!menu) { return; }
+    var current = (wp_modules[wp_editing_index] && wp_modules[wp_editing_index].settings[key]) || '';
+    menu.classList.add('is-link');
+    menu.innerHTML = '<input type="url" id="img-pick-link-' + key + '" placeholder="https://..." value="' + wp_esc_html(current) + '">' +
+        '<div class="cover-link-actions"><button type="button" onclick="wp_module_bg_link_back(event,\'' + key + '\')">取消</button>' +
+        '<button type="button" class="is-primary" onclick="wp_module_bg_apply_link(event,\'' + key + '\')">确定</button></div>';
+    var input = menu.querySelector('input');
+    if (input) {
+        input.focus();
+        input.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') { ev.preventDefault(); wp_module_bg_apply_link(ev, key); }
+        });
+    }
+}
+function wp_module_bg_link_back(e, key) {
+    e.stopPropagation();
+    var menu = e.target.closest('.img-pick-menu');
+    if (!menu) { return; }
+    menu.classList.remove('is-link');
+    menu.innerHTML = wp_bg_menu_html(key);
+}
+function wp_module_bg_apply_link(e, key) {
+    e.stopPropagation();
+    var input = document.getElementById('img-pick-link-' + key);
+    var url = input ? input.value.trim() : '';
+    if (!url) { wp_alert('请输入图片链接'); return; }
+    wp_module_bg_set(key, url);
+}
+function wp_module_bg_remove(key) {
+    wp_module_bg_set(key, '');
+}
+document.addEventListener('click', function (e) {
+    if (!e.target.closest('.img-pick-wrap')) { wp_close_bg_menus(); }
+});
+
 function wp_module_settings_html(mod) {
     var s = mod.settings || {};
     var esc = wp_esc_html;
@@ -3681,6 +4094,14 @@ function wp_module_settings_html(mod) {
     }
     var h = '';
     switch (mod.type) {
+        case 'background':
+            h += wp_module_bg_field_html('bg', '背景图', s.bg, '留空则不显示背景图，只保留头像区域。');
+            h += wp_module_bg_field_html('avatar', '头像', s.avatar, '留空则显示昵称首字。');
+            h += txtField('昵称', 'nickname', s.nickname, '留空使用站点名称');
+            h += txtField('签名', 'signature', s.signature, '留空使用站点描述');
+            h += '<div class="form-row">' + numField('背景高度（px）', 'height', s.height == null ? 320 : s.height, 160, 800) +
+                numField('每页文章数', 'per_page', s.per_page == null ? 10 : s.per_page, 1, 50) + '</div>';
+            break;
         case 'topbar':
             h += menuSelect('menu_id', s.menu_id, '默认主导航');
             h += colorField('背景色（留空跟随颜色设置）', 'bg', s.bg, '');
@@ -3787,6 +4208,24 @@ function wp_module_settings_html(mod) {
             h += '<div class="form-group"><label class="switch-field"><span class="switch-field-label">显示全部评论</span>' +
                 '<span class="switch"><input type="checkbox" data-module-field data-key="show_all" value="1"' + (s.show_all ? ' checked' : '') + '><span class="switch-track"></span></span></label></div>';
             h += '<p class="hint">评论将在模块内纵向滚动展示。</p>';
+            break;
+        case 'posts':
+            h += numField('每页文章数', 'per_page', s.per_page == null ? 10 : s.per_page, 1, 50);
+            h += '<div class="form-group"><label class="switch-field"><span class="switch-field-label">显示文章封面</span>' +
+                '<span class="switch"><input type="checkbox" data-module-field data-key="show_cover" value="1"' + (s.show_cover == null || s.show_cover ? ' checked' : '') + '><span class="switch-track"></span></span></label></div>';
+            break;
+        case 'author-card':
+            h += wp_module_bg_field_html('avatar', '管理员头像', s.avatar, '留空则读取管理员资料中的头像。');
+            h += txtField('昵称', 'nickname', s.nickname, '留空读取管理员昵称');
+            h += txtField('签名', 'signature', s.signature, '留空读取管理员简介，再无简介则使用站点描述');
+            break;
+        case 'categories':
+            h += txtField('模块标题', 'title', s.title, '栏目分类');
+            h += '<p class="hint">自动显示全部分类及对应文章数。</p>';
+            break;
+        case 'tags-cloud':
+            h += txtField('模块标题', 'title', s.title, '标签云');
+            h += '<p class="hint">自动显示全站标签，点击可进入对应标签的文章列表。</p>';
             break;
         case 'tags':
             h += '<p class="hint">自动展示全站标签，左右滚动；点击标签跳转到该标签下的文章列表。</p>';

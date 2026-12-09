@@ -22,6 +22,7 @@ function scan_themes(): array
         $name = basename($dir);
         $infoFile = $dir . '/theme.json';
         $info = is_file($infoFile) ? json_decode(file_get_contents($infoFile), true) : [];
+        $screenshotFile = $dir . '/screenshot.png';
         $themes[] = [
             'slug' => $name,
             'name' => $info['name'] ?? $name,
@@ -31,6 +32,7 @@ function scan_themes(): array
             'website' => $info['website'] ?? '',
             'license' => $info['license'] ?? '',
             'repo' => $info['repo'] ?? '',
+            'screenshot' => is_file($screenshotFile) ? url('themes/' . $name . '/screenshot.png') . '?v=' . filemtime($screenshotFile) : '',
             'color_defaults' => is_array($info['color_defaults'] ?? null) ? $info['color_defaults'] : [],
         ];
     }
@@ -67,10 +69,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $type = (string)$m['type'];
                 $settings = isset($m['settings']) && is_array($m['settings']) ? $m['settings'] : [];
-                $colorDefaults = ['bg' => '', 'text_color' => '#ffffff', 'color' => '#0f9d76'];
-                foreach ($colorDefaults as $colorKey => $colorDefault) {
-                    if (array_key_exists($colorKey, $settings)) {
-                        $settings[$colorKey] = normalize_hex_color($settings[$colorKey], $colorDefault);
+                // background 模块的 bg 字段是图片地址，不能按颜色规范化，否则会被清空
+                if ($type !== 'background') {
+                    $colorDefaults = ['bg' => '', 'text_color' => '#ffffff', 'color' => '#0f9d76'];
+                    foreach ($colorDefaults as $colorKey => $colorDefault) {
+                        if (array_key_exists($colorKey, $settings)) {
+                            $settings[$colorKey] = normalize_hex_color($settings[$colorKey], $colorDefault);
+                        }
                     }
                 }
                 if ($type === 'cover' && isset($settings['images']) && is_array($settings['images'])) {
@@ -129,6 +134,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             flash('success', '颜色设置已保存。');
             redirect('admin/index.php?page=theme&theme=' . urlencode($slug) . '&tab=color');
+        }
+
+        // 双栏主题专属设置
+        if ($action === 'save_twocol_settings') {
+            $position = ($_POST['sidebar_position'] ?? 'right') === 'left' ? 'left' : 'right';
+            Setting::save(['theme_twocol_sidebar_position' => $position]);
+            flash('success', '双栏设置已保存。');
+            redirect('admin/index.php?page=theme&theme=twocol&tab=settings');
+        }
+
+        // 朋友圈主题专属设置
+        if ($action === 'save_moments_settings') {
+            $slug = $_POST['theme'] ?? 'moments';
+            $width = (int)($_POST['panel_width'] ?? 680);
+            if ($width < 480) { $width = 480; }
+            if ($width > 1400) { $width = 1400; }
+            $shadow = $_POST['shadow'] ?? 'medium';
+            if (!in_array($shadow, ['none', 'light', 'medium', 'strong'], true)) {
+                $shadow = 'medium';
+            }
+            Setting::save([
+                'theme_' . $slug . '_show_cover'   => isset($_POST['show_cover']) ? '1' : '0',
+                'theme_' . $slug . '_divider'      => isset($_POST['divider']) ? '1' : '0',
+                'theme_' . $slug . '_panel_width'  => (string)$width,
+                'theme_' . $slug . '_shadow'       => $shadow,
+            ]);
+            flash('success', '朋友圈设置已保存。');
+            redirect('admin/index.php?page=theme&theme=' . urlencode($slug) . '&tab=settings');
         }
 
         if ($action === 'install' && !empty($_FILES['theme_zip'])) {
@@ -353,6 +386,9 @@ if ($currentTheme):
         <a href="<?php echo url('admin/index.php?page=theme&theme=' . $currentTheme['slug'] . '&tab=about'); ?>" class="theme-tab <?php echo $tab === 'about' ? 'active' : ''; ?>">关于</a>
         <a href="<?php echo url('admin/index.php?page=theme&theme=' . $currentTheme['slug'] . '&tab=ui'); ?>" class="theme-tab <?php echo $tab === 'ui' ? 'active' : ''; ?>">界面</a>
         <a href="<?php echo url('admin/index.php?page=theme&theme=' . $currentTheme['slug'] . '&tab=color'); ?>" class="theme-tab <?php echo $tab === 'color' ? 'active' : ''; ?>">颜色</a>
+        <?php if (in_array($currentTheme['slug'], ['moments', 'twocol'], true)): ?>
+        <a href="<?php echo url('admin/index.php?page=theme&theme=' . $currentTheme['slug'] . '&tab=settings'); ?>" class="theme-tab <?php echo $tab === 'settings' ? 'active' : ''; ?>">设置</a>
+        <?php endif; ?>
     </div>
 
     <?php if ($tab === 'about'): ?>
@@ -431,6 +467,67 @@ if ($currentTheme):
         </div>
         <p class="hint">默认顶栏/底栏为白色，页面背景为浅灰。设置后前台自动生效。</p>
         <button type="submit" class="btn btn-primary">保存颜色</button>
+    </form>
+    <?php elseif ($tab === 'settings' && $currentTheme['slug'] === 'twocol'): ?>
+    <!-- 双栏主题设置 -->
+    <form method="post" action="" class="theme-ui-form">
+        <?php echo csrf_field(); ?>
+        <input type="hidden" name="action" value="save_twocol_settings">
+        <?php $sidebarPosition = setting('theme_twocol_sidebar_position', 'right'); ?>
+        <div class="form-group">
+            <label for="twocol-sidebar-position">侧边栏位置</label>
+            <select id="twocol-sidebar-position" name="sidebar_position">
+                <option value="right" <?php echo $sidebarPosition === 'right' ? 'selected' : ''; ?>>右侧（默认）</option>
+                <option value="left" <?php echo $sidebarPosition === 'left' ? 'selected' : ''; ?>>左侧</option>
+            </select>
+            <p class="hint">设置双栏首页的侧边栏位置；移动端始终显示在文章列表下方。</p>
+        </div>
+        <button type="submit" class="btn btn-primary">保存设置</button>
+    </form>
+    <?php elseif ($tab === 'settings'): ?>
+    <!-- 朋友圈主题设置 -->
+    <?php $ms = 'theme_' . $currentTheme['slug'] . '_'; ?>
+    <form method="post" action="" class="theme-ui-form">
+        <?php echo csrf_field(); ?>
+        <input type="hidden" name="action" value="save_moments_settings">
+        <input type="hidden" name="theme" value="<?php echo e($currentTheme['slug']); ?>">
+
+        <div class="form-group">
+            <label>文章封面</label>
+            <label class="switch-field" style="margin-top:8px;">
+                <span class="switch-field-label">在首页文章流和文章页显示封面图</span>
+                <span class="switch">
+                    <input type="checkbox" name="show_cover" value="1" <?php echo setting($ms . 'show_cover', '1') === '1' ? 'checked' : ''; ?>>
+                    <span class="switch-track"></span>
+                </span>
+            </label>
+        </div>
+        <div class="form-group">
+            <label>文章分割线</label>
+            <label class="switch-field" style="margin-top:8px;">
+                <span class="switch-field-label">在首页文章之间显示分割线</span>
+                <span class="switch">
+                    <input type="checkbox" name="divider" value="1" <?php echo setting($ms . 'divider', '1') === '1' ? 'checked' : ''; ?>>
+                    <span class="switch-track"></span>
+                </span>
+            </label>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>单栏面板宽度（px）</label>
+                <input type="number" name="panel_width" min="480" max="1400" step="10" value="<?php echo e(setting($ms . 'panel_width', '680')); ?>">
+            </div>
+            <div class="form-group">
+                <label>面板阴影强度</label>
+                <select name="shadow">
+                    <?php foreach (['none' => '无', 'light' => '轻微', 'medium' => '适中', 'strong' => '明显'] as $sk => $sv): ?>
+                    <option value="<?php echo $sk; ?>" <?php echo setting($ms . 'shadow', 'medium') === $sk ? 'selected' : ''; ?>><?php echo $sv; ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+        </div>
+        <p class="hint">仅作用于朋友圈主题，保存后前台自动生效。</p>
+        <button type="submit" class="btn btn-primary">保存设置</button>
     </form>
     <?php else: ?>
     <?php
@@ -515,7 +612,18 @@ else:
     <div class="theme-list">
         <?php foreach ($themes as $t): ?>
             <div class="theme-row" onclick="location.href='<?php echo url('admin/index.php?page=theme&theme=' . $t['slug']); ?>'">
-                <div class="theme-thumb"><?php echo e($t['name']); ?></div>
+                <div class="theme-thumb<?php echo $t['screenshot'] !== '' ? ' has-image' : ''; ?>">
+                    <?php if ($t['screenshot'] !== ''): ?>
+                        <img src="<?php echo e($t['screenshot']); ?>" alt="<?php echo e($t['name']); ?>主题首页封面" loading="lazy">
+                    <?php else: ?>
+                        <?php echo e($t['name']); ?>
+                    <?php endif; ?>
+                </div>
+                <?php if ($t['screenshot'] !== ''): ?>
+                    <div class="theme-cover-preview" aria-hidden="true">
+                        <img src="<?php echo e($t['screenshot']); ?>" alt="" loading="lazy">
+                    </div>
+                <?php endif; ?>
                 <div class="theme-row-info">
                     <div class="theme-row-name"><?php echo e($t['name']); ?></div>
                     <div class="theme-row-desc"><?php echo e($t['description'] ?: '暂无描述'); ?></div>

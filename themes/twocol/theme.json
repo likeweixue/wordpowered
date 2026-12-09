@@ -1,0 +1,61 @@
+{
+    "name": "双栏",
+    "slug": "twocol",
+    "description": "经典双栏博客主题：顶部菜单，左侧文章列表，右侧管理员、分类与标签模块",
+    "author": "likeweixue",
+    "version": "0.0.1",
+    "license": "MIT",
+    "website": "",
+    "repo": "",
+    "home_template": true,
+    "color_defaults": {
+        "header": "#ffffff",
+        "footer": "#ffffff",
+        "bg": "#f5f6f7"
+    },
+    "home_modules": [
+        {
+            "type": "topbar",
+            "settings": {
+                "menu_id": "",
+                "bg": ""
+            }
+        },
+        {
+            "type": "posts",
+            "settings": {
+                "per_page": 10,
+                "show_cover": 1
+            }
+        },
+        {
+            "type": "author-card",
+            "settings": {
+                "avatar": "",
+                "nickname": "",
+                "signature": ""
+            }
+        },
+        {
+            "type": "categories",
+            "settings": {
+                "title": "栏目分类"
+            }
+        },
+        {
+            "type": "tags-cloud",
+            "settings": {
+                "title": "标签云"
+            }
+        },
+        {
+            "type": "footer",
+            "settings": {
+                "menu_id": "",
+                "bg": "",
+                "desc": "",
+                "copyright": ""
+            }
+        }
+    ]
+}

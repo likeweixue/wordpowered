@@ -286,15 +286,6 @@ html.dark-mode .modal-footer { background: var(--cf-surface); }
     gap: 12px;
 }
 .stat-card:hover { box-shadow: none; transform: none; }
-.stat-icon {
-    width: 40px; height: 40px; border-radius: 4px;
-    display: flex; align-items: center; justify-content: center;
-    background: #f5f5f5; color: var(--cf-text); flex-shrink: 0;
-}
-.stat-icon.orange { color: #f6821f; }
-.stat-icon.blue { color: #3b82f6; }
-.stat-icon.green { color: #22c55e; }
-.stat-icon.purple { color: #a855f7; }
 .stat-info .stat-value { font-size: 24px; font-weight: 700; line-height: 1.2; }
 .stat-info .stat-label { font-size: 13px; color: var(--cf-text-muted); }
 
@@ -935,6 +926,25 @@ input.editor-title-input::placeholder { color: #c0c0c0; }
     background: #1c1c1e;
     display: flex; align-items: center; justify-content: center;
     color: #fff; font-size: 15px; font-weight: 700; padding: 0 10px; text-align: center;
+    overflow: hidden;
+}
+.theme-thumb.has-image { padding: 0; background: #f3f4f6; cursor: zoom-in; }
+.theme-thumb > img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: top center; }
+.theme-cover-preview {
+    position: fixed; left: 50%; top: 50%; z-index: 2000;
+    width: min(960px, calc(100vw - 48px)); max-height: calc(100vh - 48px);
+    overflow: hidden; border: 1px solid var(--cf-border); border-radius: 6px;
+    background: #fff; box-shadow: 0 24px 80px rgba(0,0,0,.22);
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transform: translate(-50%, -48%) scale(.97);
+    transition: opacity .18s ease, transform .18s ease, visibility .18s;
+}
+.theme-cover-preview img {
+    display: block; width: 100%; height: auto; max-height: calc(100vh - 50px);
+    object-fit: contain;
+}
+.theme-thumb.has-image:hover + .theme-cover-preview {
+    opacity: 1; visibility: visible; transform: translate(-50%, -50%) scale(1);
 }
 .theme-row-info { flex: 1; min-width: 0; }
 .theme-row-name { font-size: 15px; font-weight: 700; }
@@ -1002,6 +1012,27 @@ html.dark-mode .media-picker-frame,
 html.dark-mode .media-picker-embed { background: var(--cf-surface); }
 html.dark-mode .cover-action-menu > button { color: var(--cf-text); }
 html.dark-mode .cover-action-menu > button.cover-action-danger { color: #f87171; }
+
+/* 背景模块：长方形 + 号图片选择器 */
+.img-pick-wrap { position: relative; display: inline-block; }
+.img-pick-box {
+    position: relative; width: 260px; aspect-ratio: 2 / 1;
+    border: 1px dashed var(--cf-border); border-radius: 8px;
+    background: #fafafa; cursor: pointer; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    transition: border-color .15s;
+}
+.img-pick-box:hover { border-color: #888; }
+.img-pick-plus { font-size: 36px; font-weight: 300; color: #bbb; line-height: 1; }
+.img-pick-preview { width: 100%; height: 100%; object-fit: cover; display: block; }
+html.dark-mode .img-pick-box { background: #23272f; border-color: var(--cf-border); }
+html.dark-mode .img-pick-box:hover { border-color: #888; }
+html.dark-mode .img-pick-plus { color: #555; }
+/* 选择器弹出菜单：直角 */
+.img-pick-menu { border-radius: 0; }
+.img-pick-menu > button,
+.img-pick-menu .cover-link-actions button,
+.img-pick-menu.is-link > input { border-radius: 0; }
 
 /* ===== 列表操作列（眼睛 + 三点） ===== */
 .actions { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
@@ -1234,6 +1265,7 @@ html.dark-mode .item-dots-btn:hover { background: #2b2d35; color: #e5e7eb; }
 @media (max-width: 720px) {
     .theme-row { flex-wrap: wrap; }
     .theme-thumb { width: 100%; height: 64px; }
+    .theme-cover-preview { display: none; }
 }
 
 /* ===== v1.8.4 新增样式 ===== */
@@ -1505,6 +1537,51 @@ html.dark-mode .item-dots-btn:hover { background: #2b2d35; color: #e5e7eb; }
 #wp-img-menu button:hover { background: #f5f5f5; }
 #wp-img-menu button.danger { color: #b91c1c; }
 #wp-img-menu button.danger:hover { background: #fdebec; }
+
+/* ===== 编辑器音频：选中状态与播放设置工具栏 ===== */
+#rich-editor .wp-audio-block { margin: 8px 0; clear: both; }
+#rich-editor audio { max-width: 100%; cursor: pointer; }
+#rich-editor audio.wp-audio-selected { outline: 2px solid #1c1c1e; outline-offset: 4px; border-radius: 4px; }
+/* 编辑器内仍显示隐藏的音频，方便再次选中；前台不加载此后台样式 */
+#rich-editor audio[hidden] { display: inline-block !important; opacity: .45; }
+#wp-audio-toolbar {
+    position: fixed; z-index: 1250; display: flex; align-items: center; gap: 2px;
+    padding: 5px 7px; background: #fff; border: 1px solid #e5e5e5; border-radius: 6px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.18);
+}
+#wp-audio-toolbar button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+    min-width: 32px; min-height: 32px; padding: 5px 7px; border: none; border-radius: 4px;
+    background: #fff; color: #1c1c1e; cursor: pointer; line-height: 1;
+}
+#wp-audio-toolbar button:hover { background: #f0f0f0; }
+#wp-audio-toolbar button.active { background: #e9e9eb; color: #1c1c1e; }
+#wp-audio-toolbar button.danger { color: #d93030; }
+#wp-audio-toolbar button.danger:hover { background: #fdebec; }
+#wp-audio-toolbar .audio-toolbar-divider { width: 1px; height: 20px; margin: 0 4px; background: #e5e5e5; }
+#wp-audio-toolbar .audio-align-caret { font-size: 12px; line-height: 1; }
+#wp-audio-align-menu {
+    position: fixed; z-index: 1260; min-width: 150px; padding: 5px;
+    background: #fff; border: 1px solid #e5e5e5; border-radius: 6px;
+    box-shadow: 0 5px 18px rgba(0,0,0,.16);
+}
+#wp-audio-align-menu button {
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    width: 100%; padding: 9px 12px; border: none; border-radius: 3px;
+    background: #fff; color: #1c1c1e; font-size: 13px; text-align: left; cursor: pointer;
+}
+#wp-audio-align-menu button:hover { background: #f5f5f5; }
+#wp-audio-align-menu .audio-align-check { visibility: hidden; color: #1c1c1e; }
+#wp-audio-align-menu button.active .audio-align-check { visibility: visible; }
+html.dark-mode #wp-audio-toolbar,
+html.dark-mode #wp-audio-align-menu { background: var(--cf-surface); border-color: var(--cf-border); }
+html.dark-mode #wp-audio-toolbar button,
+html.dark-mode #wp-audio-align-menu button { background: var(--cf-surface); color: var(--cf-text); }
+html.dark-mode #wp-audio-toolbar button:hover,
+html.dark-mode #wp-audio-align-menu button:hover { background: var(--cf-sidebar-active); }
+html.dark-mode #wp-audio-toolbar button.active { background: #343640; color: var(--cf-text); }
+html.dark-mode #wp-audio-toolbar .audio-toolbar-divider { background: var(--cf-border); }
+html.dark-mode #rich-editor audio.wp-audio-selected { outline-color: #6ea3f9; }
 
 /* 分类/标签名称旁的前台跳转箭头 */
 .go-front { display: inline-flex; align-items: center; color: #aaa; vertical-align: middle; margin-left: 4px; }
