@@ -819,10 +819,11 @@ input.editor-title-input::placeholder { color: #c0c0c0; }
 /* ===== 插入面板（加号二级工具栏） ===== */
 .toolbar .insert-toggle {
     display: flex; align-items: center; justify-content: center;
-    width: 28px; height: 28px; border-radius: 50%;
+    width: 24px; height: 24px; border-radius: 50%;
     border: none; background: #22c55e; cursor: pointer;
-    color: #fff; font-size: 16px;
+    color: #fff; font-size: 14px;
 }
+.toolbar .insert-toggle svg { width: 16px; height: 16px; }
 .toolbar .insert-toggle:hover { background: #16a34a; color: #fff; }
 .toolbar-divider { width: 1px; height: 20px; background: var(--cf-border); margin: 0 6px; }
 
@@ -1538,49 +1539,74 @@ html.dark-mode .item-dots-btn:hover { background: #2b2d35; color: #e5e7eb; }
 #wp-img-menu button.danger { color: #b91c1c; }
 #wp-img-menu button.danger:hover { background: #fdebec; }
 
-/* ===== 编辑器音频：选中状态与播放设置工具栏 ===== */
-#rich-editor .wp-audio-block { margin: 8px 0; clear: both; }
-#rich-editor audio { max-width: 100%; cursor: pointer; }
+/* ===== 编辑器音频：三点按钮 + 菜单 ===== */
+#rich-editor .wp-audio-block {
+    position: relative;
+    width: fit-content;
+    margin: 8px auto;
+    clear: both;
+}
+#rich-editor .wp-audio-block[data-align="left"] { margin-left: 0; margin-right: auto; }
+#rich-editor .wp-audio-block[data-align="center"] { margin-left: auto; margin-right: auto; }
+#rich-editor .wp-audio-block[data-align="right"] { margin-left: auto; margin-right: 0; }
+#rich-editor audio { max-width: 100%; cursor: pointer; display: block; }
 #rich-editor audio.wp-audio-selected { outline: 2px solid #1c1c1e; outline-offset: 4px; border-radius: 4px; }
-/* 编辑器内仍显示隐藏的音频，方便再次选中；前台不加载此后台样式 */
-#rich-editor audio[hidden] { display: inline-block !important; opacity: .45; }
-#wp-audio-toolbar {
-    position: fixed; z-index: 1250; display: flex; align-items: center; gap: 2px;
-    padding: 5px 7px; background: #fff; border: 1px solid #e5e5e5; border-radius: 6px;
-    box-shadow: 0 4px 16px rgba(0,0,0,.18);
+#rich-editor audio[hidden] { display: block !important; opacity: .45; }
+
+.wp-audio-dots {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    z-index: 2;
+    display: flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%;
+    border: none;
+    background: #1c1c1e;
+    color: #fff;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity .12s, background .12s;
+    padding: 0;
 }
-#wp-audio-toolbar button {
-    display: inline-flex; align-items: center; justify-content: center; gap: 2px;
-    min-width: 32px; min-height: 32px; padding: 5px 7px; border: none; border-radius: 4px;
-    background: #fff; color: #1c1c1e; cursor: pointer; line-height: 1;
+.wp-audio-dots:hover { background: #000; opacity: 1; }
+#rich-editor .wp-audio-block:hover .wp-audio-dots,
+#rich-editor .wp-audio-block:has(audio.wp-audio-selected) .wp-audio-dots { opacity: 1; }
+
+#wp-audio-menu {
+    position: fixed; z-index: 1260;
+    min-width: 220px; padding: 6px;
+    background: #fff; border: 1px solid #e5e5e5; border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.14);
+    font-size: 13px;
 }
-#wp-audio-toolbar button:hover { background: #f0f0f0; }
-#wp-audio-toolbar button.active { background: #e9e9eb; color: #1c1c1e; }
-#wp-audio-toolbar button.danger { color: #d93030; }
-#wp-audio-toolbar button.danger:hover { background: #fdebec; }
-#wp-audio-toolbar .audio-toolbar-divider { width: 1px; height: 20px; margin: 0 4px; background: #e5e5e5; }
-#wp-audio-toolbar .audio-align-caret { font-size: 12px; line-height: 1; }
-#wp-audio-align-menu {
-    position: fixed; z-index: 1260; min-width: 150px; padding: 5px;
-    background: #fff; border: 1px solid #e5e5e5; border-radius: 6px;
-    box-shadow: 0 5px 18px rgba(0,0,0,.16);
+#wp-audio-menu .audio-menu-item {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; padding: 8px 10px; border: none; border-radius: 5px;
+    background: transparent; color: #1c1c1e; cursor: pointer; text-align: left;
 }
-#wp-audio-align-menu button {
-    display: flex; align-items: center; justify-content: space-between; gap: 20px;
-    width: 100%; padding: 9px 12px; border: none; border-radius: 3px;
-    background: #fff; color: #1c1c1e; font-size: 13px; text-align: left; cursor: pointer;
+#wp-audio-menu .audio-menu-item:hover { background: #f5f5f5; }
+#wp-audio-menu .audio-menu-icon { display: inline-flex; width: 18px; height: 18px; color: #1c1c1e; flex-shrink: 0; }
+#wp-audio-menu .audio-menu-label { flex: 1; min-width: 0; }
+#wp-audio-menu .audio-menu-value { color: #888; font-size: 12px; }
+#wp-audio-menu .audio-menu-check { color: #1c1c1e; font-weight: 700; width: 14px; text-align: right; }
+#wp-audio-menu .audio-menu-separator { height: 1px; background: #eee; margin: 6px 6px; }
+#wp-audio-menu .audio-menu-subtitle {
+    padding: 4px 10px; color: #888; font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .5px;
 }
-#wp-audio-align-menu button:hover { background: #f5f5f5; }
-#wp-audio-align-menu .audio-align-check { visibility: hidden; color: #1c1c1e; }
-#wp-audio-align-menu button.active .audio-align-check { visibility: visible; }
-html.dark-mode #wp-audio-toolbar,
-html.dark-mode #wp-audio-align-menu { background: var(--cf-surface); border-color: var(--cf-border); }
-html.dark-mode #wp-audio-toolbar button,
-html.dark-mode #wp-audio-align-menu button { background: var(--cf-surface); color: var(--cf-text); }
-html.dark-mode #wp-audio-toolbar button:hover,
-html.dark-mode #wp-audio-align-menu button:hover { background: var(--cf-sidebar-active); }
-html.dark-mode #wp-audio-toolbar button.active { background: #343640; color: var(--cf-text); }
-html.dark-mode #wp-audio-toolbar .audio-toolbar-divider { background: var(--cf-border); }
+#wp-audio-menu .audio-menu-item.audio-menu-danger { color: #d93030; }
+#wp-audio-menu .audio-menu-item.audio-menu-danger:hover { background: #fdebec; }
+#wp-audio-menu .audio-menu-item.is-muted { color: #888; }
+
+html.dark-mode .wp-audio-dots { background: var(--cf-surface); border-color: var(--cf-border); color: var(--cf-text); }
+html.dark-mode .wp-audio-dots:hover { background: var(--cf-sidebar-active); }
+html.dark-mode #wp-audio-menu { background: var(--cf-surface); border-color: var(--cf-border); }
+html.dark-mode #wp-audio-menu .audio-menu-item { color: var(--cf-text); }
+html.dark-mode #wp-audio-menu .audio-menu-item:hover { background: var(--cf-sidebar-active); }
+html.dark-mode #wp-audio-menu .audio-menu-icon,
+html.dark-mode #wp-audio-menu .audio-menu-check { color: var(--cf-text); }
+html.dark-mode #wp-audio-menu .audio-menu-separator { background: var(--cf-border); }
+html.dark-mode #wp-audio-menu .audio-menu-item.audio-menu-danger:hover { background: #4a1f1f; }
 html.dark-mode #rich-editor audio.wp-audio-selected { outline-color: #6ea3f9; }
 
 /* 分类/标签名称旁的前台跳转箭头 */

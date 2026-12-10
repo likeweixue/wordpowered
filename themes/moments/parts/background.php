@@ -116,5 +116,14 @@ $initial = mb_substr($nickname, 0, 1, 'UTF-8');
             </div>
         <?php endif; ?>
     </div>
+    <?php
+    // 首页底栏显示开关：开启时直接塞进 moments-panel 底部，与文章面板共用一个盒子
+    $showHomeFooter = setting('theme_moments_show_footer', '1') === '1';
+    if ($showHomeFooter):
+        $module = null;
+        include __DIR__ . '/footer.php';
+        $GLOBALS['wp_suppress_theme_footer'] = true;
+    endif;
+    ?>
 </div>
 </main>

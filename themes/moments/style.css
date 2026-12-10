@@ -227,12 +227,26 @@ body.dark-mode .moments-item:hover {
     .moments-single-body { padding: 16px; }
 }
 
-/* ===== 底栏：与单栏内容同宽居中 ===== */
-body.theme-moments .site-footer {
-    width: calc(100% - 32px);
-    max-width: var(--moments-panel-w, 680px);
-    margin-left: auto;
-    margin-right: auto;
-    margin-bottom: 24px;
-    box-shadow: var(--moments-shadow, 0 6px 24px rgba(0, 0, 0, .08));
+/* ===== 底栏：嵌入 panel 内部底部，无缝衔接 ===== */
+body.theme-moments .moments-panel > .site-footer,
+body.theme-moments .moments-single-panel > .site-footer {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    box-shadow: none;
+    border-top: 1px solid rgba(0,0,0,.06);
+    border-radius: 0;
+    background: transparent;
+}
+body.theme-moments .moments-panel > .site-footer .container,
+body.theme-moments .moments-single-panel > .site-footer .container {
+    padding: 16px;
+    max-width: none;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 auto;
+}
+html.dark-mode body.theme-moments .moments-panel > .site-footer,
+html.dark-mode body.theme-moments .moments-single-panel > .site-footer {
+    border-top-color: rgba(255,255,255,.08);
 }

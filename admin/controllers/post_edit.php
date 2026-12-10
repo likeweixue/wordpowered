@@ -311,7 +311,7 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
         <div class="editor-body-wrap">
             <div class="toolbar">
                 <button type="button" class="insert-toggle" onclick="wp_toggle_insert_panel()" title="插入">
-                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6V4z"/></svg>
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6V4z"/></svg>
                 </button>
                 <span class="toolbar-divider"></span>
                 <button type="button" onclick="wp_exec('undo')" title="撤销" aria-label="撤销">

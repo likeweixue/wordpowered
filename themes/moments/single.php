@@ -99,5 +99,14 @@ $heroHeight = (int)setting('theme_' . setting('theme', 'default') . '_carousel_h
             </section>
             <?php endif; ?>
         </div>
+        <?php
+        // 底栏与首页同样嵌进面板内部，共用一个盒子
+        $showFooter = setting('theme_moments_show_footer', '1') === '1';
+        if ($showFooter):
+            $module = null;
+            include __DIR__ . '/parts/footer.php';
+            $GLOBALS['wp_suppress_theme_footer'] = true;
+        endif;
+        ?>
     </div>
 </main>

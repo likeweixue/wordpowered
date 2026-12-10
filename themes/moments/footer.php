@@ -1,12 +1,14 @@
 <?php
 /**
  * 前台页脚
- * 底栏内容由 parts/footer.php 渲染（首页模块构建器可控制其显隐与顺序）。
+ * 首页：底栏已在 moments-panel 内部输出（parts/background.php），此处跳过。
+ * 内容页（single/page/archive...）：底栏由各模板自行决定是否嵌入 panel 内；
+ *     若模板设置了 wp_suppress_theme_footer，则此处不再重复输出。
  */
 $themeSlug = setting('theme', 'default');
 $footerShow = setting('theme_' . $themeSlug . '_footer_show', '1') === '1';
 ?>
-<?php if (empty($GLOBALS['wp_suppress_chrome']) && $footerShow): ?>
+<?php if (empty($GLOBALS['wp_suppress_chrome']) && $footerShow && empty($GLOBALS['wp_suppress_theme_footer'])): ?>
 <?php include __DIR__ . '/parts/footer.php'; ?>
 <?php endif; ?>
 

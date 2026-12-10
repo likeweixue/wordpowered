@@ -158,6 +158,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'theme_' . $slug . '_show_cover'   => isset($_POST['show_cover']) ? '1' : '0',
                 'theme_' . $slug . '_show_author'  => isset($_POST['show_author']) ? '1' : '0',
                 'theme_' . $slug . '_divider'      => isset($_POST['divider']) ? '1' : '0',
+                'theme_' . $slug . '_show_footer'  => isset($_POST['show_footer']) ? '1' : '0',
                 'theme_' . $slug . '_panel_width'  => (string)$width,
                 'theme_' . $slug . '_shadow'       => $shadow,
             ]);
@@ -509,6 +510,16 @@ if ($currentTheme):
                 <span class="switch-field-label">前台显示头像用户名</span>
                 <span class="switch">
                     <input type="checkbox" name="show_author" value="1" <?php echo setting($ms . 'show_author', '1') === '1' ? 'checked' : ''; ?>>
+                    <span class="switch-track"></span>
+                </span>
+            </label>
+        </div>
+        <div class="form-group">
+            <label>底栏显示</label>
+            <label class="switch-field" style="margin-top:8px;">
+                <span class="switch-field-label">在首页文章列表底部显示站点底栏</span>
+                <span class="switch">
+                    <input type="checkbox" name="show_footer" value="1" <?php echo setting($ms . 'show_footer', '1') === '1' ? 'checked' : ''; ?>>
                     <span class="switch-track"></span>
                 </span>
             </label>
