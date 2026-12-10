@@ -164,6 +164,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $data[$name] = settings_media_value($name, (string)setting($name, ''));
             }
             Setting::save($data);
+        } elseif ($tab === 'advanced') {
+            Setting::save([
+                'store_enabled' => isset($_POST['store_enabled']) ? '1' : '0',
+            ]);
         } else {
             Setting::save([
                 'site_name' => trim($_POST['site_name'] ?? ''),
@@ -191,6 +195,7 @@ $tabs = [
     'code' => '代码注入',
     'personal' => '个性化',
     'notice' => '通知',
+    'advanced' => '高级功能',
 ];
 
 ob_start();
@@ -596,6 +601,24 @@ ob_start();
             <textarea name="notice_content" rows="5" placeholder="输入要发送给全部注册用户的内容" required></textarea>
         </div>
         <button type="submit" class="btn btn-primary">发送给全部注册用户</button>
+    </form>
+    <?php elseif ($tab === 'advanced'): ?>
+    <!-- 高级功能：按需开启的扩展模块 -->
+    <form method="post" action="">
+        <?php echo csrf_field(); ?>
+        <input type="hidden" name="tab" value="advanced">
+        <h3 style="margin:0 0 14px;">商城模式</h3>
+        <div class="form-group">
+            <label class="switch-field">
+                <span class="switch-field-label">启用商城模式</span>
+                <span class="switch">
+                    <input type="checkbox" name="store_enabled" value="1" <?php echo setting('store_enabled', '0') === '1' ? 'checked' : ''; ?>>
+                    <span class="switch-track"></span>
+                </span>
+            </label>
+            <div class="hint" style="margin-top:4px;">开启后，侧边栏才会出现「商店」菜单（全局、商品、订单、商店用户、促销、售后服务）。只用来发文章的话保持关闭即可。</div>
+        </div>
+        <button type="submit" class="btn btn-primary">保存高级功能设置</button>
     </form>
     <?php else: ?>
     <!-- 站点设置 -->

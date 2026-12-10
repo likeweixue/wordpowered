@@ -105,8 +105,9 @@ $heroHeight = (int)setting('theme_' . setting('theme', 'default') . '_carousel_h
         if ($showFooter):
             $module = null;
             include __DIR__ . '/parts/footer.php';
-            $GLOBALS['wp_suppress_theme_footer'] = true;
         endif;
+        // 内容页底栏只在面板内输出，避免关闭开关后从面板外再输出一条通栏底栏
+        $GLOBALS['wp_suppress_theme_footer'] = true;
         ?>
     </div>
 </main>

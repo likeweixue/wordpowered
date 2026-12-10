@@ -122,6 +122,11 @@ foreach ($adminNav as $group => $items) {
 }
 $adminNav = $filteredNav;
 
+// 「高级功能」里的商城模式未开启时，整组商店菜单都不显示
+if (setting('store_enabled', '0') !== '1') {
+    unset($adminNav['商店']);
+}
+
 if (!isset($allowedPages[$page])) {
     $page = 'profile';
     $forbidden = true;

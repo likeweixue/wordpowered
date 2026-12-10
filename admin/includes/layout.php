@@ -113,7 +113,9 @@ function admin_icon(string $name): string
                     }
                 }
                 // 「内容」分组下方追加「商店」入口（订单 / 优惠券 / 地址 / 售后）
-                $filtered['商店'] = ['profile_store' => ['商店', 'store']];
+                if (setting('store_enabled', '0') === '1') {
+                    $filtered['商店'] = ['profile_store' => ['商店', 'store']];
+                }
                 $renderNav = $filtered;
             }
             foreach ($renderNav as $group => $items): ?>
