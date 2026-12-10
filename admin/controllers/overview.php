@@ -18,7 +18,7 @@ ob_start();
     <table class="data-table">
         <tbody>
             <tr><td style="width:140px;">系统名称</td><td>Wordpowered</td></tr>
-            <tr><td>版本</td><td><?php echo e(config('app.version', '1.0.0')); ?></td></tr>
+            <tr><td>版本</td><td><?php echo e(defined('WP_VERSION') ? WP_VERSION : config('app.version', '1.0.0')); ?></td></tr>
             <tr><td>PHP 版本</td><td><?php echo PHP_VERSION; ?></td></tr>
             <tr><td>MySQL 版本</td><td><?php echo \App\Core\Database::getInstance()->getAttribute(PDO::ATTR_SERVER_VERSION); ?></td></tr>
             <tr><td>运行环境</td><td><?php echo PHP_OS; ?></td></tr>

@@ -5,6 +5,11 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.16.1] - 2026-12-11
+
+### 修复（Fixed）
+- 后台概述页的版本号取自安装时写入的配置，升级代码后不更新；改为读取代码中的 `WP_VERSION` 常量，随版本发布自动变化
+
 ## [1.16.0] - 2026-12-11
 
 ### 新增（Added）
