@@ -41,6 +41,21 @@ $categories = Category::all();
 $allTags = Tag::all();
 $selectedTags = $post ? array_column(Post::tags($post['id']), 'id') : [];
 
+// 发布后跳转位置，由「系统设置 → 文章设置 → 发布文章后跳转」决定
+if (!function_exists('wp_after_publish_redirect')) {
+    function wp_after_publish_redirect(string $slug, int $postId, string $selfSuffix): void
+    {
+        $target = setting('publish_redirect', 'article');
+        if ($target === 'posts') {
+            redirect('admin/index.php?page=posts' . $selfSuffix);
+        }
+        if ($target === 'editor') {
+            redirect('admin/index.php?page=post_edit&id=' . $postId . $selfSuffix);
+        }
+        redirect('article/' . rawurlencode($slug));
+    }
+}
+
 // 处理保存
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!Csrf::verify($_POST['_token'] ?? '')) {
@@ -222,8 +237,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             Post::update($post['id'], $data);
             Post::syncTags($post['id'], $tagIds);
             flash('success', '文章已发布。');
-            // 发布后直接跳到前台文章页
-            redirect('article/' . rawurlencode((string)$slug));
+            wp_after_publish_redirect($slug, (int)$post['id'], $selfSuffix);
         } elseif ($post['status'] === 'published') {
             // 已发布文章点「保存草稿」：编辑内容存入草稿字段，线上已发布版本不受影响
             Post::update($post['id'], [
@@ -255,8 +269,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         Post::syncTags($newId, $tagIds);
         flash('success', $data['status'] === 'published' ? '文章已发布。' : '文章已保存。');
         if ($data['status'] === 'published') {
-            // 发布后直接跳到前台文章页
-            redirect('article/' . rawurlencode((string)$slug));
+            wp_after_publish_redirect($slug, (int)$newId, $selfSuffix);
         }
         redirect('admin/index.php?page=post_edit&id=' . $newId . $selfSuffix);
     }
@@ -303,7 +316,7 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
         <div class="draft-banner">
             <span class="draft-banner-dot"></span>
             <span>这篇文章有<strong>未发布的更新</strong>，当前显示的是最新编辑内容，线上仍为已发布版本。</span>
-            <button type="button" class="btn btn-sm btn-primary" onclick="wp_open_publish()">发布更新</button>
+            <button type="button" class="btn btn-sm btn-primary" onclick="wp_publish_now()">发布更新</button>
         </div>
         <?php endif; ?>
 
@@ -510,14 +523,49 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
         </div>
     </div>
 
-    <!-- 大纲侧边栏 -->
+    <!-- 大纲 / 档案侧边栏 -->
     <aside class="outline-sidebar" id="outline-sidebar" style="display:none;">
         <div class="outline-head">
-            <span>大纲</span>
-            <button type="button" class="modal-close" onclick="wp_toggle_outline()">×</button>
+            <div class="outline-tabs">
+                <button type="button" class="outline-tab active" id="outline-tab-outline" onclick="wp_sidebar_show('outline')">大纲</button>
+                <button type="button" class="outline-tab" id="outline-tab-archive" onclick="wp_sidebar_show('archive')">档案</button>
+            </div>
+            <div class="outline-head-actions">
+                <button type="button" class="outline-side-btn" onclick="wp_toggle_outline_side()" title="切换侧边栏位置" aria-label="切换侧边栏位置">
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 6h9l-2.5-2.5L16 2l5 5-5 5-1.5-1.5L17 8H8V6zm8 12H7l2.5 2.5L8 22l-5-5 5-5 1.5 1.5L7 16h9v2z"/></svg>
+                </button>
+                <button type="button" class="modal-close" onclick="wp_toggle_outline()">×</button>
+            </div>
         </div>
         <div class="outline-body" id="outline-body">
             <p class="outline-empty">暂无标题</p>
+        </div>
+        <div class="outline-body archive-body" id="archive-body" style="display:none;">
+            <?php
+            $archiveAuthor = $post['author_name'] ?? (Auth::user()['nickname'] ?? '');
+            $archiveCreated = $post ? (string)($post['created_at'] ?? '') : '';
+            $archivePublished = $post ? (string)($post['published_at'] ?? '') : '';
+            ?>
+            <div class="archive-field">
+                <span class="archive-label">标题</span>
+                <span class="archive-value" id="archive-title"><?php echo $post ? e((string)$post['title']) : '未命名文章'; ?></span>
+            </div>
+            <div class="archive-field">
+                <span class="archive-label">字数</span>
+                <span class="archive-value" id="archive-words">—</span>
+            </div>
+            <div class="archive-field">
+                <span class="archive-label">创作时间</span>
+                <span class="archive-value"><?php echo $archiveCreated !== '' ? e($archiveCreated) : '—'; ?></span>
+            </div>
+            <div class="archive-field">
+                <span class="archive-label">发布时间</span>
+                <span class="archive-value"><?php echo $archivePublished !== '' ? e($archivePublished) : '未发布'; ?></span>
+            </div>
+            <div class="archive-field">
+                <span class="archive-label">作者</span>
+                <span class="archive-value"><?php echo e($archiveAuthor ?: '—'); ?></span>
+            </div>
         </div>
     </aside>
 </div>
@@ -632,6 +680,7 @@ $editorModeAction .= '</div></div>';
 $topbarAction = $editorModeAction
     . '<a href="' . url('admin/index.php?page=posts' . $selfSuffix) . '" class="btn btn-sm btn-secondary">返回</a>'
     . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_save_draft()">保存草稿</button>'
-    . '<button type="button" class="btn btn-sm btn-primary" onclick="wp_open_publish()">发布</button>';
+    . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_publish()">设定</button>'
+    . '<button type="button" class="btn btn-sm btn-primary" onclick="wp_publish_now()">发布</button>';
 
 admin_render_content($content);

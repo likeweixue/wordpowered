@@ -218,6 +218,54 @@ if ($path === '/' || $path === '/index.php') {
     render_template('single', compact('post', 'tags', 'comments'));
     render_template('footer');
 
+} elseif ($path === '/archive') {
+    // 归档：按年份 / 月份浏览
+    $perPage = (int)setting('posts_per_page', '10');
+    $pageNum = max(1, (int)($_GET['p'] ?? 1));
+    // 有文章的年份，倒序
+    $archiveYears = \App\Core\Database::fetchAll(
+        "SELECT YEAR(COALESCE(published_at, created_at)) AS y, COUNT(*) AS c
+         FROM posts WHERE status = 'published'
+         GROUP BY y ORDER BY y DESC"
+    );
+    $validYears = array_map(fn($row) => (int)$row['y'], $archiveYears);
+    $archiveYear = (int)($_GET['year'] ?? 0);
+    if (!in_array($archiveYear, $validYears, true)) {
+        $archiveYear = $validYears[0] ?? (int)date('Y');
+    }
+    $archiveMonth = (int)($_GET['month'] ?? 0);
+    if ($archiveMonth < 1 || $archiveMonth > 12) {
+        $archiveMonth = 0;
+    }
+    $archiveMonths = \App\Core\Database::fetchAll(
+        "SELECT MONTH(COALESCE(published_at, created_at)) AS m, COUNT(*) AS c
+         FROM posts WHERE status = 'published' AND YEAR(COALESCE(published_at, created_at)) = ?
+         GROUP BY m ORDER BY m DESC",
+        [$archiveYear]
+    );
+    $where = "p.status = 'published' AND YEAR(COALESCE(p.published_at, p.created_at)) = ?";
+    $params = [$archiveYear];
+    if ($archiveMonth > 0) {
+        $where .= ' AND MONTH(COALESCE(p.published_at, p.created_at)) = ?';
+        $params[] = $archiveMonth;
+    }
+    $total = (int)\App\Core\Database::fetch("SELECT COUNT(*) AS c FROM posts p WHERE $where", $params)['c'];
+    $offset = ($pageNum - 1) * $perPage;
+    $posts = \App\Core\Database::fetchAll(
+        "SELECT p.*, c.name AS category_name, c.slug AS category_slug, u.nickname AS author_name
+         FROM posts p
+         LEFT JOIN categories c ON p.category_id = c.id
+         LEFT JOIN users u ON p.author_id = u.id
+         WHERE $where
+         ORDER BY COALESCE(p.published_at, p.created_at) DESC
+         LIMIT $perPage OFFSET $offset",
+        $params
+    );
+    $totalPages = max(1, (int)ceil($total / $perPage));
+    render_template('header', ['pageTitle' => '归档']);
+    render_template('archive', compact('posts', 'pageNum', 'totalPages', 'archiveYear', 'archiveMonth', 'archiveYears', 'archiveMonths'));
+    render_template('footer');
+
 } elseif (preg_match('#^/category/([^/]+)$#', $path, $m)) {
     // 分类归档
     $category = Category::findBySlug(rawurldecode($m[1]));

@@ -95,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'install') {
             $stmt = $pdo->prepare('INSERT INTO menu_items (menu_id, parent_id, title, url, type, target, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)');
             $stmt->execute([$menuId, 0, '首页', '/', 'custom', '_self', 0]);
             $stmt->execute([$menuId, 0, '说说', '/says', 'custom', '_self', 1]);
+            $stmt->execute([$menuId, 0, '归档', '/archive', 'custom', '_self', 2]);
 
             // 默认设置
             $settings = [
@@ -119,7 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'install') {
             $configContent = "<?php\nreturn " . var_export([
                 'app' => [
                     'name' => $siteName,
-                    'version' => '1.14.2',
+                    'version' => '1.15.0',
                     'debug' => false,
                     'url' => $baseUrl,
                     'timezone' => 'Asia/Shanghai',

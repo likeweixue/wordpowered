@@ -2,11 +2,17 @@
 /**
  * 归档模板（分类/标签/搜索共用）
  */
+$isPeriodArchive = isset($archiveYear);
 $archiveTitle = $category['name'] ?? ($tag['name'] ?? ($q ?? '归档'));
+if ($isPeriodArchive) {
+    $archiveTitle = $archiveYear . ' 年' . ($archiveMonth > 0 ? ' ' . $archiveMonth . ' 月' : '') . '归档';
+}
 if (isset($category)) {
     $archiveSub = $category['description'] ?? '该分类下的所有文章';
 } elseif (isset($tag)) {
     $archiveSub = '标签「' . $tag['name'] . '」下的所有文章';
+} elseif ($isPeriodArchive) {
+    $archiveSub = '按年份和月份浏览站内全部文章';
 } else {
     $archiveSub = '搜索结果';
 }
@@ -22,7 +28,27 @@ if ($archiveCover !== '') {
     </div>
 </header>
 
-<?php if (!empty($archiveCategories)): ?>
+<?php if ($isPeriodArchive): ?>
+<nav class="archive-category-nav">
+    <div class="container archive-category-scroll">
+        <span class="archive-period-label">年份</span>
+        <?php foreach ($archiveYears as $yearRow): ?>
+            <a href="<?php echo url('archive?year=' . (int)$yearRow['y']); ?>" class="<?php echo $archiveYear === (int)$yearRow['y'] ? 'active' : ''; ?>">
+                <?php echo (int)$yearRow['y']; ?>
+            </a>
+        <?php endforeach; ?>
+    </div>
+    <div class="container archive-category-scroll">
+        <span class="archive-period-label">月份</span>
+        <a href="<?php echo url('archive?year=' . $archiveYear); ?>" class="<?php echo $archiveMonth === 0 ? 'active' : ''; ?>">全部</a>
+        <?php foreach ($archiveMonths as $monthRow): ?>
+            <a href="<?php echo url('archive?year=' . $archiveYear . '&month=' . (int)$monthRow['m']); ?>" class="<?php echo $archiveMonth === (int)$monthRow['m'] ? 'active' : ''; ?>">
+                <?php echo (int)$monthRow['m']; ?> 月
+            </a>
+        <?php endforeach; ?>
+    </div>
+</nav>
+<?php elseif (!empty($archiveCategories)): ?>
 <nav class="archive-category-nav">
     <div class="container archive-category-scroll">
         <a href="<?php echo url(); ?>">全部</a>
@@ -61,12 +87,20 @@ if ($archiveCover !== '') {
                 <?php endforeach; ?>
 
                 <?php if ($totalPages > 1): ?>
+                    <?php
+                    // 归档页翻页要带上年份 / 月份参数
+                    $pagerBase = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+                    if ($isPeriodArchive) {
+                        $pagerBase = url('archive?year=' . $archiveYear . ($archiveMonth > 0 ? '&month=' . $archiveMonth : ''));
+                    }
+                    $pagerJoin = str_contains($pagerBase, '?') ? '&' : '?';
+                    ?>
                     <div class="pagination">
                         <?php for ($i = 1; $i <= $totalPages; $i++): ?>
                             <?php if ($i === $pageNum): ?>
                                 <span class="current"><?php echo $i; ?></span>
                             <?php else: ?>
-                                <a href="<?php echo e(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) . '?p=' . $i); ?>"><?php echo $i; ?></a>
+                                <a href="<?php echo e($pagerBase . $pagerJoin . 'p=' . $i); ?>"><?php echo $i; ?></a>
                             <?php endif; ?>
                         <?php endfor; ?>
                     </div>

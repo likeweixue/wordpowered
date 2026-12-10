@@ -80,6 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             Setting::save([
                 'posts_per_page' => trim($_POST['posts_per_page'] ?? '10'),
                 'post_url_style' => $_POST['post_url_style'] ?? 'slug',
+                'publish_redirect' => $_POST['publish_redirect'] ?? 'article',
                 'show_cover' => isset($_POST['show_cover']) ? '1' : '0',
             ]);
         } elseif ($tab === 'mail') {
@@ -272,6 +273,16 @@ ob_start();
                 </select>
                 <div class="hint" style="margin-top:4px;">决定文章 URL 的后缀形式，例如 /article/123、/article/1700000000 或 /article/20261208021823</div>
             </div>
+        </div>
+        <div class="form-group">
+            <label>发布文章后跳转</label>
+            <?php $redirectTarget = setting('publish_redirect', 'article'); ?>
+            <select name="publish_redirect">
+                <option value="article" <?php echo $redirectTarget === 'article' ? 'selected' : ''; ?>>前台文章页面</option>
+                <option value="posts" <?php echo $redirectTarget === 'posts' ? 'selected' : ''; ?>>后台文章列表</option>
+                <option value="editor" <?php echo $redirectTarget === 'editor' ? 'selected' : ''; ?>>留在编辑器</option>
+            </select>
+            <div class="hint" style="margin-top:4px;">决定点击「发布」保存成功后跳转到哪里。</div>
         </div>
         <div class="form-group">
             <label>首页显示</label>

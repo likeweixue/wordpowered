@@ -257,7 +257,15 @@ if (!function_exists('render_content')) {
             'markdown' => \App\Core\Markdown::parse($content),
             'bbcode'   => \App\Core\Bbcode::parse($content),
             'yitext'   => \App\Core\YiText::parse($content),
-            default    => $content, // html 直接输出
+            // html 直接输出；编辑器控件（音频三点按钮等）属于后台交互元素，先剔除
+            default    => preg_replace(
+                [
+                    '~<button[^>]*class="[^"]*\bwp-audio-dots\b[^"]*"[^>]*>.*?</button>~is',
+                    '~\s(?:data-audio-dots|contenteditable)="[^"]*"~i',
+                ],
+                '',
+                $content
+            ),
         };
     }
 }

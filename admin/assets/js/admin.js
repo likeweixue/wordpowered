@@ -1232,6 +1232,12 @@ function wp_get_clean_rich_html() {
         audio.classList.remove('wp-audio-selected');
         if (!audio.getAttribute('class')) audio.removeAttribute('class');
     });
+    // 三点按钮是编辑器控件，不能写进正文
+    clone.querySelectorAll('.wp-audio-dots').forEach(function (btn) { btn.remove(); });
+    clone.querySelectorAll('.wp-audio-block').forEach(function (block) {
+        block.removeAttribute('data-audio-dots');
+        if (!block.getAttribute('class')) block.removeAttribute('class');
+    });
     return clone.innerHTML;
 }
 
@@ -1245,6 +1251,14 @@ function wp_sync_content() {
     } else if (src) {
         hidden.value = src.value;
     }
+}
+
+// 直接发布（不弹设置面板，分类/摘要/标签沿用当前已保存的值）
+function wp_publish_now() {
+    wp_sync_content();
+    var status = document.getElementById('post-status');
+    if (status) status.value = 'published';
+    document.getElementById('post-form').submit();
 }
 
 // 打开发布设置弹窗
@@ -1562,8 +1576,71 @@ function wp_toggle_outline() {
     if (!sidebar) return;
     var hidden = sidebar.style.display === 'none';
     sidebar.style.display = hidden ? 'flex' : 'none';
-    if (hidden) wp_build_outline();
+    if (hidden) {
+        var archive = document.getElementById('archive-body');
+        if (archive && archive.style.display !== 'none') {
+            wp_build_archive();
+        } else {
+            wp_build_outline();
+        }
+    }
 }
+
+// 侧边栏：大纲 / 档案 面板切换
+function wp_sidebar_show(panel) {
+    var outlineBody = document.getElementById('outline-body');
+    var archiveBody = document.getElementById('archive-body');
+    var tabOutline = document.getElementById('outline-tab-outline');
+    var tabArchive = document.getElementById('outline-tab-archive');
+    if (!outlineBody || !archiveBody) return;
+    var isArchive = panel === 'archive';
+    outlineBody.style.display = isArchive ? 'none' : '';
+    archiveBody.style.display = isArchive ? 'block' : 'none';
+    if (tabOutline) tabOutline.classList.toggle('active', !isArchive);
+    if (tabArchive) tabArchive.classList.toggle('active', isArchive);
+    if (isArchive) {
+        wp_build_archive();
+    } else {
+        wp_build_outline();
+    }
+}
+
+// 档案：标题与字数（去空白后统计）
+function wp_build_archive() {
+    var titleEl = document.getElementById('archive-title');
+    var wordsEl = document.getElementById('archive-words');
+    var titleInput = document.getElementById('post-title-input');
+    if (titleEl) {
+        var title = titleInput ? titleInput.value.trim() : '';
+        titleEl.textContent = title || '未命名文章';
+    }
+    var text = '';
+    if (wp_current_mode === 'rich') {
+        var rich = document.getElementById('rich-editor');
+        if (rich) text = rich.innerText || rich.textContent || '';
+    } else {
+        var src = document.getElementById('source-editor');
+        if (src) text = src.value || '';
+    }
+    if (wordsEl) wordsEl.textContent = text.replace(/\s+/g, '').length + ' 字';
+}
+
+// 写作侧边栏左右位置切换（默认右侧），本地记住选择
+function wp_toggle_outline_side() {
+    var layout = document.querySelector('.post-editor-layout');
+    if (!layout) return;
+    var left = layout.classList.toggle('outline-left');
+    try { localStorage.setItem('wp_outline_side', left ? 'left' : 'right'); } catch (e) { /* 忽略 */ }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    try {
+        if (localStorage.getItem('wp_outline_side') === 'left') {
+            var layout = document.querySelector('.post-editor-layout');
+            if (layout) layout.classList.add('outline-left');
+        }
+    } catch (e) { /* 忽略隐私模式限制 */ }
+});
 
 function wp_build_outline() {
     var body = document.getElementById('outline-body');
@@ -1818,6 +1895,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var sidebar = document.getElementById('outline-sidebar');
             if (sidebar && sidebar.style.display !== 'none') {
                 wp_build_outline();
+                wp_build_archive();
             }
         });
         rich.addEventListener('click', function (e) {
@@ -1855,6 +1933,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var sidebar = document.getElementById('outline-sidebar');
             if (sidebar && sidebar.style.display !== 'none') {
                 wp_build_outline();
+                wp_build_archive();
             }
         });
     }
@@ -3741,6 +3820,10 @@ document.addEventListener('DOMContentLoaded', function () {
         block.appendChild(dots);
         block.setAttribute('data-audio-dots', '1');
     }
+
+    // 清掉历史正文中残留的三点按钮，再重新注入可用的按钮
+    rich.querySelectorAll('.wp-audio-dots').forEach(function (btn) { btn.remove(); });
+    rich.querySelectorAll('.wp-audio-block').forEach(function (block) { block.removeAttribute('data-audio-dots'); });
 
     // 初次渲染 & 每次 DOM 变化时给 block 补上三点按钮
     var mo = new MutationObserver(function (records) {
