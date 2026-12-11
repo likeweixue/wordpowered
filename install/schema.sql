@@ -128,6 +128,21 @@ CREATE TABLE IF NOT EXISTS `posts` (
   KEY `idx_created` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 文章历史版本表
+CREATE TABLE IF NOT EXISTS `post_revisions` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `post_id` INT UNSIGNED NOT NULL,
+  `title` VARCHAR(255) NOT NULL,
+  `content` LONGTEXT NOT NULL,
+  `content_type` VARCHAR(20) NOT NULL DEFAULT 'html',
+  `excerpt` TEXT NULL,
+  `status` VARCHAR(20) NOT NULL DEFAULT 'draft',
+  `author_id` INT UNSIGNED NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_post_id` (`post_id`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 文章-标签关联表
 CREATE TABLE IF NOT EXISTS `post_tag` (
   `post_id` INT UNSIGNED NOT NULL,

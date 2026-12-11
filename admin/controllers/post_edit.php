@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 use App\Models\Post;
+use App\Models\PostRevision;
 use App\Models\Category;
 use App\Models\Tag;
 use App\Core\Auth;
@@ -79,6 +80,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $slug = trim($slug, '-') ?: 'tag-' . time();
         $newId = Tag::create(['name' => $tagName, 'slug' => $slug]);
         echo json_encode(['ok' => true, 'id' => $newId, 'name' => $tagName]);
+        exit;
+    }
+
+    // AJAX：历史版本列表与差异对比
+    if (in_array($_POST['action'] ?? '', ['revision_list', 'revision_diff'], true)) {
+        header('Content-Type: application/json; charset=utf-8');
+        $revisionPostId = (int)($_POST['post_id'] ?? 0);
+        if ($post === null || $revisionPostId !== (int)$post['id']) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => '无权查看该文章的历史版本'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if (($_POST['action'] ?? '') === 'revision_list') {
+            echo json_encode([
+                'ok' => true,
+                'revisions' => PostRevision::forPost($revisionPostId),
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $oldId = (int)($_POST['old_id'] ?? 0);
+        $newId = (int)($_POST['new_id'] ?? 0);
+        $diff = $oldId > 0 && $newId > 0
+            ? PostRevision::compare($oldId, $newId, $revisionPostId)
+            : null;
+        if ($diff === null) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => '所选版本不存在或不属于当前文章'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        echo json_encode(['ok' => true, 'diff' => $diff], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -240,6 +271,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $data['draft_content_type'] = null;
             Post::update($post['id'], $data);
             Post::syncTags($post['id'], $tagIds);
+            PostRevision::record((int)$post['id'], $baseData, 'published', Auth::id());
             flash('success', '文章已发布。');
             wp_after_publish_redirect($slug, (int)$post['id'], $selfSuffix);
         } elseif ($post['status'] === 'published') {
@@ -253,6 +285,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'cover' => $cover,
             ]);
             Post::syncTags($post['id'], $tagIds);
+            PostRevision::record((int)$post['id'], $baseData, 'draft', Auth::id());
             flash('success', '已保存为未发布的更新，线上版本不变。');
         } else {
             // 普通草稿保存
@@ -260,6 +293,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $data['status'] = 'draft';
             Post::update($post['id'], $data);
             Post::syncTags($post['id'], $tagIds);
+            PostRevision::record((int)$post['id'], $baseData, 'draft', Auth::id());
             flash('success', '草稿已保存。');
         }
     } else {
@@ -271,6 +305,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $data['author_id'] = Auth::id();
         $newId = Post::create($data);
         Post::syncTags($newId, $tagIds);
+        PostRevision::record((int)$newId, $baseData, (string)$data['status'], Auth::id());
         flash('success', $data['status'] === 'published' ? '文章已发布。' : '文章已保存。');
         if ($data['status'] === 'published') {
             wp_after_publish_redirect($slug, (int)$newId, $selfSuffix);
@@ -298,6 +333,7 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
 }
 ?>
 <div class="post-editor-layout">
+    <script>window.WP_FRONTEND_URL = <?php echo json_encode(url(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
     <form method="post" action="" enctype="multipart/form-data" id="post-form">
         <?php echo csrf_field(); ?>
         <input type="hidden" name="id" value="<?php echo $id; ?>">
@@ -529,10 +565,12 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
 
     <!-- 大纲 / 档案侧边栏 -->
     <aside class="outline-sidebar" id="outline-sidebar" style="display:none;">
+        <div class="outline-resizer" id="outline-resizer" title="拖拽调整侧栏宽度" role="separator" aria-label="调整侧栏宽度" aria-orientation="vertical"></div>
         <div class="outline-head">
             <div class="outline-tabs">
                 <button type="button" class="outline-tab active" id="outline-tab-outline" onclick="wp_sidebar_show('outline')">大纲</button>
                 <button type="button" class="outline-tab" id="outline-tab-archive" onclick="wp_sidebar_show('archive')">档案</button>
+                <button type="button" class="outline-tab" id="outline-tab-preview" onclick="wp_sidebar_show('preview')">预览</button>
             </div>
             <div class="outline-head-actions">
                 <button type="button" class="outline-side-btn" onclick="wp_toggle_outline_side()" title="切换左右位置" aria-label="切换左右位置">
@@ -574,7 +612,41 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                 <span class="archive-value"><?php echo e($archiveAuthor ?: '—'); ?></span>
             </div>
         </div>
+        <div class="outline-body preview-body" id="preview-body" style="display:none;">
+            <article class="sidebar-preview-article" id="sidebar-preview-article"></article>
+        </div>
     </aside>
+</div>
+
+<!-- 历史版本弹窗 -->
+<div class="modal-overlay" id="revision-modal" style="display:none;">
+    <div class="modal revision-modal">
+        <div class="modal-header">
+            <span class="card-title">历史版本</span>
+            <button type="button" class="modal-close" onclick="wp_close_modal('revision-modal')">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="revision-layout">
+                <div class="revision-list-panel">
+                    <div class="revision-list-heading">选择旧版本与新版本</div>
+                    <div class="revision-column-labels"><span>旧版</span><span>新版</span><span>保存记录</span></div>
+                    <div id="revision-list"><p class="outline-empty">正在加载...</p></div>
+                </div>
+                <div class="revision-diff-panel">
+                    <div class="revision-diff-head">
+                        <span id="revision-diff-title">版本差异</span>
+                        <span class="revision-legend"><span class="revision-legend-add">新增</span><span class="revision-legend-del">删除</span></span>
+                    </div>
+                    <div class="revision-diff" id="revision-diff"><p class="outline-empty">请选择两个版本进行对比</p></div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <span class="hint revision-footer-hint">每次手动保存草稿或发布时记录，自动保存不记录。</span>
+            <button type="button" class="btn btn-secondary" onclick="wp_close_modal('revision-modal')">关闭</button>
+            <button type="button" class="btn btn-primary" id="revision-compare-btn" onclick="wp_compare_revisions()">对比所选版本</button>
+        </div>
+    </div>
 </div>
 
 <!-- 发布设置弹窗 -->
@@ -616,9 +688,21 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
             <div class="form-group">
                 <label>封面图</label>
                 <div class="media-field">
-                <div class="upload-zone" onclick="wp_toggle_upload_panel('cover')">
+                <div class="upload-zone upload-zone-cover <?php echo empty($post['cover']) ? '' : 'has-cover'; ?>" id="upload-zone-cover" onclick="wp_toggle_upload_panel('cover')">
                     <span class="upload-zone-plus">+</span>
                     <span class="upload-zone-text">选择封面图</span>
+                    <div class="media-preview-wrap" id="media-wrap-cover" onclick="event.stopPropagation()" style="<?php echo empty($post['cover']) ? 'display:none;' : ''; ?>">
+                        <img src="<?php echo !empty($post['cover']) ? e(url($post['cover'])) : ''; ?>" id="publish-cover-preview" style="<?php echo empty($post['cover']) ? 'display:none;' : ''; ?>">
+                        <button type="button" class="media-dots-btn" onclick="wp_toggle_media_menu(event,'cover')" title="更多操作" aria-label="更多操作">
+                            <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"></path></svg>
+                        </button>
+                        <div class="media-dots-menu" id="media-menu-cover" style="display:none;">
+                            <button type="button" onclick="wp_media_upload_cover()">上传</button>
+                            <button type="button" onclick="wp_open_attachment_library('cover')">从附件库选择</button>
+                            <button type="button" onclick="wp_media_link('cover')">图床链接</button>
+                            <button type="button" class="danger" onclick="wp_clear_cover()">删除</button>
+                        </div>
+                    </div>
                 </div>
                 <!-- 上传面板 -->
                 <div class="upload-panel" id="upload-panel-cover" style="display:none;">
@@ -638,18 +722,6 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                 </div>
                 </div>
                 <span class="hint" id="cover-file-name" style="margin-left:0;"></span>
-                <div class="media-preview-wrap" id="media-wrap-cover" style="margin-top:8px;<?php echo empty($post['cover']) ? 'display:none;' : ''; ?>">
-                    <img src="<?php echo !empty($post['cover']) ? e(url($post['cover'])) : ''; ?>" id="publish-cover-preview" style="max-width:160px; border-radius:2px; border:1px solid #e5e5e5; display:block;<?php echo empty($post['cover']) ? 'display:none;' : ''; ?>">
-                    <button type="button" class="media-dots-btn" onclick="wp_toggle_media_menu(event,'cover')" title="更多操作" aria-label="更多操作">
-                        <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"></path></svg>
-                    </button>
-                    <div class="media-dots-menu" id="media-menu-cover" style="display:none;">
-                        <button type="button" onclick="wp_media_upload_cover()">上传</button>
-                        <button type="button" onclick="wp_open_attachment_library('cover')">从附件库选择</button>
-                        <button type="button" onclick="wp_media_link('cover')">图床链接</button>
-                        <button type="button" class="danger" onclick="wp_clear_cover()">删除</button>
-                    </div>
-                </div>
             </div>
             <div class="form-group">
                 <label>评论</label>
@@ -674,7 +746,7 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
 <?php
 $content = ob_get_clean();
 
-// 顶栏按钮：编辑器模式 + 返回 + 保存草稿 + 发布
+// 顶栏按钮：大预览 + 编辑器模式 + 返回 + 保存草稿 + 发布
 $editorModeAction = '<div class="editor-mode-switch">'
     . '<button type="button" class="btn btn-sm btn-secondary editor-mode-current" onclick="wp_toggle_editor_mode_panel(event)">'
     . '<span id="editor-mode-current-label">' . e($editorModeLabels[$initialEditorMode]) . '</span><span aria-hidden="true">▾</span></button>'
@@ -684,7 +756,9 @@ foreach ($editorModeLabels as $mode => $label) {
         . ' data-mode="' . e($mode) . '" onclick="wp_choose_editor_mode(\'' . e($mode) . '\')">' . e($label) . '</button>';
 }
 $editorModeAction .= '</div></div>';
-$topbarAction = $editorModeAction
+$topbarAction = '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_large_preview()">预览</button>'
+    . $editorModeAction
+    . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_revisions()">历史版本</button>'
     . '<a href="' . url('admin/index.php?page=posts' . $selfSuffix) . '" class="btn btn-sm btn-secondary">返回</a>'
     . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_save_draft()">保存草稿</button>'
     . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_publish()">设定</button>'

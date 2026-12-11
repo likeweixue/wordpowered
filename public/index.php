@@ -129,8 +129,20 @@ if ($path === '') {
     $path = '/';
 }
 
-// 加载主题
-$theme = setting('theme', 'default');
+// 加载主题；管理员可通过主题画廊临时预览，不写入全站设置
+$activeTheme = (string)setting('theme', 'default');
+$theme = $activeTheme;
+$showThemeGallery = Auth::isAdmin() && ($_GET['theme_gallery'] ?? '') === '1';
+if ($showThemeGallery) {
+    $requestedTheme = $_GET['theme_preview'] ?? '';
+    if (is_string($requestedTheme) && preg_match('/^[a-zA-Z0-9_-]+$/', $requestedTheme)
+        && is_file(WP_THEMES . '/' . $requestedTheme . '/header.php')) {
+        $theme = $requestedTheme;
+    }
+}
+if ($theme !== $activeTheme) {
+    $GLOBALS['wp_theme_preview'] = $theme;
+}
 $themeDir = WP_THEMES . '/' . $theme;
 
 // 前台公共函数
@@ -146,9 +158,214 @@ function render_template(string $template, array $data = []): void
     }
 }
 
+// 管理员专属主题预览画廊
+function render_theme_preview_gallery(string $previewTheme, string $activeTheme): void
+{
+    $themes = [];
+    foreach (glob(WP_THEMES . '/*') ?: [] as $dir) {
+        $slug = basename($dir);
+        if (!is_dir($dir) || !preg_match('/^[a-zA-Z0-9_-]+$/', $slug)
+            || !is_file($dir . '/header.php')) {
+            continue;
+        }
+        $metaFile = $dir . '/theme.json';
+        $meta = is_file($metaFile) ? json_decode((string)file_get_contents($metaFile), true) : [];
+        if (!is_array($meta)) {
+            $meta = [];
+        }
+        $screenshot = $dir . '/screenshot.png';
+        $themes[] = [
+            'slug' => $slug,
+            'name' => (string)($meta['name'] ?? $slug),
+            'screenshot' => is_file($screenshot)
+                ? url('themes/' . rawurlencode($slug) . '/screenshot.png') . '?v=' . (int)filemtime($screenshot)
+                : '',
+        ];
+    }
+    ?>
+<div id="wp-theme-preview-gallery" aria-label="主题预览画廊">
+<style>
+    body.wp-theme-preview-active { padding-top: var(--wp-theme-gallery-height, 190px) !important; }
+    body.wp-theme-preview-active .site-header { top: var(--wp-theme-gallery-height, 190px) !important; }
+    body.wp-theme-preview-active .dropdown-menu { top: calc(var(--wp-theme-gallery-height, 190px) + 64px) !important; }
+    #wp-theme-preview-gallery, #wp-theme-preview-gallery * { box-sizing: border-box; }
+    #wp-theme-preview-gallery {
+        position: fixed; top: 0; left: 0; right: 0; z-index: 2147483000;
+        background: #fff; color: #1c1c1e; border-bottom: 1px solid #ddd;
+        box-shadow: 0 4px 18px rgba(0,0,0,.12); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    #wp-theme-preview-gallery .wp-theme-gallery-inner { max-width: 1440px; margin: 0 auto; padding: 10px 16px 12px; }
+    #wp-theme-preview-gallery .wp-theme-gallery-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    #wp-theme-preview-gallery .wp-theme-gallery-title { font-size: 15px; font-weight: 700; white-space: nowrap; }
+    #wp-theme-preview-gallery .wp-theme-gallery-note { flex: 1; color: #6b7280; font-size: 12px; }
+    #wp-theme-preview-gallery .wp-theme-gallery-exit { padding: 4px 10px; border: 1px solid #d1d5db; border-radius: 2px; color: #1c1c1e; background: #fff; font-size: 12px; text-decoration: none; white-space: nowrap; }
+    #wp-theme-preview-gallery .wp-theme-gallery-exit:hover { background: #f3f4f6; }
+    #wp-theme-preview-gallery .wp-theme-gallery-list { display: flex; gap: 10px; overflow-x: auto; padding: 0 0 3px; }
+    #wp-theme-preview-gallery .wp-theme-gallery-card { flex: 0 0 190px; padding: 6px; border: 1px solid #ddd; border-radius: 2px; background: #fff; color: #1c1c1e; text-decoration: none; }
+    #wp-theme-preview-gallery .wp-theme-gallery-card:hover { border-color: #1c1c1e; }
+    #wp-theme-preview-gallery .wp-theme-gallery-card.is-previewing { border: 2px solid #1c1c1e; padding: 5px; }
+    #wp-theme-preview-gallery .wp-theme-gallery-shot { display: flex; align-items: center; justify-content: center; width: 100%; height: 72px; overflow: hidden; background: #000; color: #aaa; font-size: 12px; }
+    #wp-theme-preview-gallery .wp-theme-gallery-shot img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+    #wp-theme-preview-gallery .wp-theme-gallery-name { display: block; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
+    #wp-theme-preview-gallery .wp-theme-gallery-badges { display: flex; gap: 5px; min-height: 18px; margin-top: 4px; }
+    #wp-theme-preview-gallery .wp-theme-gallery-badge { padding: 1px 5px; border-radius: 2px; background: #e5e7eb; color: #374151; font-size: 10px; line-height: 16px; }
+    #wp-theme-preview-gallery .wp-theme-gallery-badge.active { background: #dcf4e7; color: #146c43; }
+    #wp-theme-preview-gallery .wp-theme-gallery-badge.previewing { background: #1c1c1e; color: #fff; }
+    @media (max-width: 640px) {
+        #wp-theme-preview-gallery .wp-theme-gallery-inner { padding-left: 10px; padding-right: 10px; }
+        #wp-theme-preview-gallery .wp-theme-gallery-note { display: none; }
+        #wp-theme-preview-gallery .wp-theme-gallery-head { justify-content: space-between; }
+        #wp-theme-preview-gallery .wp-theme-gallery-card { flex-basis: 148px; }
+        #wp-theme-preview-gallery .wp-theme-gallery-shot { height: 62px; }
+    }
+</style>
+<div class="wp-theme-gallery-inner">
+    <div class="wp-theme-gallery-head">
+        <span class="wp-theme-gallery-title">主题预览</span>
+        <span class="wp-theme-gallery-note">仅当前管理员可见，点击卡片临时切换，不会更改全站启用的主题。</span>
+        <a class="wp-theme-gallery-exit" href="<?php echo e(url()); ?>">退出预览</a>
+    </div>
+    <div class="wp-theme-gallery-list">
+        <?php foreach ($themes as $item): ?>
+            <?php $previewUrl = url('?theme_gallery=1&theme_preview=' . rawurlencode($item['slug'])); ?>
+            <a class="wp-theme-gallery-card <?php echo $item['slug'] === $previewTheme ? 'is-previewing' : ''; ?>"
+               href="<?php echo e($previewUrl); ?>" title="点击预览 <?php echo e($item['name']); ?>">
+                <span class="wp-theme-gallery-shot">
+                    <?php if ($item['screenshot'] !== ''): ?>
+                        <img src="<?php echo e($item['screenshot']); ?>" alt="<?php echo e($item['name']); ?>">
+                    <?php else: ?>
+                        暂无截图
+                    <?php endif; ?>
+                </span>
+                <span class="wp-theme-gallery-name"><?php echo e($item['name']); ?></span>
+                <span class="wp-theme-gallery-badges">
+                    <?php if ($item['slug'] === $activeTheme): ?><span class="wp-theme-gallery-badge active">当前启用</span><?php endif; ?>
+                    <?php if ($item['slug'] === $previewTheme): ?><span class="wp-theme-gallery-badge previewing">正在预览</span><?php endif; ?>
+                </span>
+            </a>
+        <?php endforeach; ?>
+    </div>
+</div>
+</div>
+<script>
+(function () {
+    var gallery = document.getElementById('wp-theme-preview-gallery');
+    if (!gallery || !document.body) return;
+    document.body.classList.add('wp-theme-preview-active');
+    function updateOffset() {
+        var height = Math.ceil(gallery.getBoundingClientRect().height) + 'px';
+        document.body.style.setProperty('--wp-theme-gallery-height', height);
+        document.body.style.setProperty('padding-top', height, 'important');
+    }
+    updateOffset();
+    window.addEventListener('resize', updateOffset);
+    window.addEventListener('load', updateOffset);
+})();
+</script>
+    <?php
+}
+
+// 管理员文章设备预览外壳，真实文章在 iframe 中按设备宽度渲染
+function render_article_preview_shell(array $post): void
+{
+    $frameUrl = url('article/' . rawurlencode((string)$post['slug'])
+        . '?post_preview=' . (int)$post['id'] . '&preview_frame=1');
+    $isDraft = $post['status'] !== 'published' || $post['draft_content'] !== null;
+    $previewTitle = (string)$post['title'];
+    if ($post['status'] === 'published' && $post['draft_content'] !== null && $post['draft_title'] !== null) {
+        $previewTitle = (string)$post['draft_title'];
+    }
+    ?>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>文章预览 - <?php echo e($previewTitle); ?></title>
+<style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #e5e7eb; color: #1c1c1e; }
+    .article-device-bar { height: 66px; display: flex; align-items: center; gap: 20px; padding: 10px 20px; background: #fff; border-bottom: 1px solid #ddd; box-shadow: 0 2px 10px rgba(0,0,0,.08); position: relative; z-index: 2; }
+    .article-device-info { flex: 1; min-width: 0; }
+    .article-device-heading { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
+    .article-device-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .article-device-badge { flex-shrink: 0; padding: 1px 6px; border-radius: 2px; background: #eef0f2; color: #4b5563; font-size: 10px; font-weight: 400; }
+    .article-device-note { margin-top: 3px; color: #6b7280; font-size: 11px; }
+    .article-device-actions { display: flex; gap: 4px; flex-shrink: 0; padding: 3px; background: #f0f1f2; border-radius: 4px; }
+    .article-device-btn { min-width: 92px; padding: 7px 12px; border: 0; border-radius: 2px; background: transparent; color: #4b5563; font: inherit; font-size: 12px; cursor: pointer; }
+    .article-device-btn:hover { background: #fff; color: #1c1c1e; }
+    .article-device-btn.active { background: #1c1c1e; color: #fff; }
+    .article-device-stage { height: calc(100vh - 66px); display: flex; justify-content: center; padding: 16px 20px; overflow: hidden; }
+    .article-device-frame { width: 100%; max-width: 100%; height: 100%; background: #fff; box-shadow: 0 8px 30px rgba(0,0,0,.15); transition: width .25s ease; }
+    .article-device-frame iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+    @media (max-width: 640px) {
+        .article-device-bar { height: 62px; gap: 8px; padding: 8px 10px; }
+        .article-device-note, .article-device-badge { display: none; }
+        .article-device-heading { font-size: 12px; }
+        .article-device-btn { min-width: 0; padding: 7px 9px; font-size: 11px; }
+        .article-device-stage { height: calc(100vh - 62px); padding: 8px; }
+    }
+</style>
+</head>
+<body>
+<header class="article-device-bar">
+    <div class="article-device-info">
+        <div class="article-device-heading">
+            <span>文章预览</span>
+            <span class="article-device-title"><?php echo e($previewTitle); ?></span>
+            <span class="article-device-badge"><?php echo $isDraft ? '未发布内容' : '已发布内容'; ?></span>
+        </div>
+        <div class="article-device-note">使用真实前台主题，仅登录管理员可预览未发布修改。</div>
+    </div>
+    <div class="article-device-actions" role="toolbar" aria-label="选择预览设备">
+        <button type="button" class="article-device-btn active" data-preview-device="pc" data-width="100%">PC 端</button>
+        <button type="button" class="article-device-btn" data-preview-device="tablet" data-width="768px">iPad 端 · 768</button>
+        <button type="button" class="article-device-btn" data-preview-device="mobile" data-width="390px">移动端 · 390</button>
+    </div>
+</header>
+<main class="article-device-stage">
+    <div class="article-device-frame" id="article-device-frame">
+        <iframe src="<?php echo e($frameUrl); ?>" title="<?php echo e($previewTitle); ?>"></iframe>
+    </div>
+</main>
+<script>
+(function () {
+    var frame = document.getElementById('article-device-frame');
+    var buttons = document.querySelectorAll('[data-preview-device]');
+    buttons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            buttons.forEach(function (item) { item.classList.toggle('active', item === button); });
+            frame.style.width = button.getAttribute('data-width');
+            frame.setAttribute('data-device', button.getAttribute('data-preview-device'));
+        });
+    });
+})();
+</script>
+</body>
+</html>
+    <?php
+}
+
 // 当前站点信息
 $siteName = setting('site_name', 'Wordpowered');
 $siteDesc = setting('site_description', '');
+
+$previewIdInput = $_GET['post_preview'] ?? 0;
+$requestedPreviewId = is_scalar($previewIdInput) ? (int)$previewIdInput : 0;
+$showArticlePreviewShell = Auth::isAdmin()
+    && ($_GET['preview_gallery'] ?? '') === '1'
+    && $requestedPreviewId > 0;
+if (($path === '/' || $path === '/index.php') && $showArticlePreviewShell) {
+    $previewPost = Post::find($requestedPreviewId);
+    if ($previewPost === null) {
+        http_response_code(404);
+        echo '文章不存在或已删除。';
+        exit;
+    }
+    render_article_preview_shell($previewPost);
+    exit;
+}
 
 // 路由分发
 if ($path === '/' || $path === '/index.php') {
@@ -156,6 +373,9 @@ if ($path === '/' || $path === '/index.php') {
     $modules = wp_home_modules($theme);
     $GLOBALS['wp_suppress_chrome'] = true;
     render_template('header', ['pageTitle' => $siteName]);
+    if ($showThemeGallery) {
+        render_theme_preview_gallery($theme, $activeTheme);
+    }
     $themeMetaFile = $themeDir . '/theme.json';
     $themeMeta = is_file($themeMetaFile) ? json_decode((string)file_get_contents($themeMetaFile), true) : [];
     if (!empty($themeMeta['home_template'])) {
@@ -174,8 +394,22 @@ if ($path === '/' || $path === '/index.php') {
     render_template('footer');
 
 } elseif (preg_match('#^/article/([^/]+)$#', $path, $m)) {
-    // 文章详情
-    $post = Post::findBySlug(rawurldecode($m[1]));
+    // 文章详情；管理员设备预览可读取草稿或未发布更新，且不会增加浏览量
+    $requestedSlug = rawurldecode($m[1]);
+    $isArticleFramePreview = Auth::isAdmin()
+        && ($_GET['preview_frame'] ?? '') === '1'
+        && $requestedPreviewId > 0;
+    $post = $isArticleFramePreview ? Post::find($requestedPreviewId) : Post::findBySlug($requestedSlug);
+    if ($isArticleFramePreview && $post !== null && (string)$post['slug'] !== $requestedSlug) {
+        $post = null;
+    }
+    if ($isArticleFramePreview && $post !== null
+        && $post['status'] === 'published' && $post['draft_content'] !== null) {
+        $post['title'] = $post['draft_title'] ?? $post['title'];
+        $post['content'] = $post['draft_content'];
+        $post['excerpt'] = $post['draft_excerpt'] ?? $post['excerpt'];
+        $post['content_type'] = $post['draft_content_type'] ?? $post['content_type'];
+    }
     if ($post === null) {
         http_response_code(404);
         render_template('header', ['pageTitle' => '文章不存在']);
@@ -183,9 +417,11 @@ if ($path === '/' || $path === '/index.php') {
         render_template('footer');
         exit;
     }
-    Post::incrementViews($post['id']);
+    if (!$isArticleFramePreview) {
+        Post::incrementViews($post['id']);
+    }
     $tags = Post::tags($post['id']);
-    $commentOpen = $post['comment_status'] === 'open' && setting('comment_enabled', '1') === '1';
+    $commentOpen = !$isArticleFramePreview && $post['comment_status'] === 'open' && setting('comment_enabled', '1') === '1';
     $comments = $commentOpen ? Comment::byPost($post['id']) : [];
 
     // 处理评论提交

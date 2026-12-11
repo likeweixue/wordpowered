@@ -166,6 +166,7 @@ class Post
     {
         Database::execute('DELETE FROM post_tag WHERE post_id = ?', [$id]);
         Database::execute('DELETE FROM comments WHERE post_id = ?', [$id]);
+        PostRevision::deleteForPost($id);
         return Database::execute('DELETE FROM posts WHERE id = ?', [$id]);
     }
 

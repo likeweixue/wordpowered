@@ -401,7 +401,7 @@ if ($currentTheme):
                 <?php if ($activeTheme === $currentTheme['slug']): ?><span class="badge badge-green">已启用</span><?php endif; ?>
             </div>
             <div style="display:flex; gap:8px; margin-top:8px;">
-                <a href="<?php echo url(); ?>" target="_blank" class="btn btn-sm btn-secondary">预览</a>
+                <a href="<?php echo url('?theme_gallery=1&theme_preview=' . rawurlencode((string)$currentTheme['slug'])); ?>" target="_blank" class="btn btn-sm btn-secondary">预览</a>
                 <?php if ($activeTheme !== $currentTheme['slug']): ?>
                 <form method="post" action="" style="display:inline;">
                     <?php echo csrf_field(); ?>

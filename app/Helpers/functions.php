@@ -232,6 +232,9 @@ if (!function_exists('setting')) {
     /** 读取站点设置（带缓存） */
     function setting(string $key, mixed $default = null): mixed
     {
+        if ($key === 'theme' && !empty($GLOBALS['wp_theme_preview'])) {
+            return (string)$GLOBALS['wp_theme_preview'];
+        }
         static $cache = null;
         if ($cache === null) {
             $cache = [];
