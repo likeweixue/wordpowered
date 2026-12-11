@@ -18,7 +18,11 @@ $pageTitle = '写文章';
 $selfMode = (($_GET['self'] ?? '') === '1') || !Auth::isAdmin();
 $selfSuffix = $selfMode ? '&self=1' : '';
 
+// 新文章自动保存后会把 id 写入表单隐藏域，提交时优先用 POST 的 id，避免重复创建
 $id = (int)($_GET['id'] ?? 0);
+if ($id === 0) {
+    $id = (int)($_POST['id'] ?? 0);
+}
 $post = $id > 0 ? Post::find($id) : null;
 
 // 非管理员不能编辑他人文章

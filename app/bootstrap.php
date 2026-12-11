@@ -16,7 +16,7 @@ define('WP_THEMES', WP_ROOT . '/themes');
 define('WP_ADMIN', WP_ROOT . '/admin');
 
 // 程序版本：随代码发布更新，后台概述等位置统一读取这里（不再依赖安装时写入的配置）
-define('WP_VERSION', '1.17.0');
+define('WP_VERSION', '1.17.1');
 
 // 注册自动加载器（PSR-4 简化版：App\ 命名空间映射到 app/ 目录）
 spl_autoload_register(function (string $class): void {
