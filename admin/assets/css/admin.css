@@ -127,6 +127,30 @@ body.sidebar-resizing * { cursor: col-resize !important; }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
 .topbar-site-btn { color: var(--cf-text-muted); }
 .topbar-left { display: flex; align-items: center; gap: 8px; }
+
+/* 编辑器保存状态灯：绿色已保存，红色呼吸表示有未保存修改 */
+.save-state-wrap { position: relative; display: inline-flex; }
+.save-state-dot {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    z-index: 1;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 2px var(--cf-surface);
+    pointer-events: none;
+}
+.save-state-dot.dirty {
+    background: #ef4444;
+    animation: wp-save-breathe 1.6s ease-in-out infinite;
+}
+@keyframes wp-save-breathe {
+    0%, 100% { opacity: 1; box-shadow: 0 0 0 2px var(--cf-surface), 0 0 7px rgba(239, 68, 68, .75); }
+    50% { opacity: .35; box-shadow: 0 0 0 2px var(--cf-surface), 0 0 2px rgba(239, 68, 68, .2); }
+}
+
 .sidebar-toggle {
     display: flex; align-items: center; justify-content: center;
     width: 32px; height: 32px; border-radius: 6px;

@@ -328,7 +328,7 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
         <div class="editor-body-wrap">
             <div class="toolbar">
                 <button type="button" class="insert-toggle" onclick="wp_toggle_insert_panel()" title="插入">
-                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6V4z"/></svg>
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12S6.477 2 12 2m0 5a1 1 0 0 0-1 1v3H8a1 1 0 1 0 0 2h3v3a1 1 0 1 0 2 0v-3h3a1 1 0 1 0 0-2h-3V8a1 1 0 0 0-1-1"/></svg>
                 </button>
                 <span class="toolbar-divider"></span>
                 <button type="button" onclick="wp_exec('undo')" title="撤销" aria-label="撤销">
@@ -341,6 +341,7 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                 <button type="button" onclick="wp_exec('italic')" title="斜体"><em>I</em></button>
                 <button type="button" onclick="wp_exec('underline')" title="下划线"><u>U</u></button>
                 <button type="button" onclick="wp_exec('strikeThrough')" title="删除线"><s>S</s></button>
+                <button type="button" class="heading-toggle" onclick="wp_toggle_heading_panel()" title="标题" aria-label="标题"><?php echo wp_icon_svg('heading', 17); ?></button>
                 <button type="button" onclick="wp_toggle_size_panel()" title="字号">A<sup>+</sup></button>
                 <button type="button" onclick="wp_exec('superscript')" title="上角标">x<sup>2</sup></button>
                 <button type="button" onclick="wp_exec('subscript')" title="下角标">x<sub>2</sub></button>
@@ -375,7 +376,6 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                 <button type="button" onclick="wp_open_code_panel()" title="代码块" aria-label="代码块"><?php echo wp_icon_svg('code', 17); ?></button>
                 <button type="button" onclick="wp_insert_collapse()" title="折叠" aria-label="折叠"><?php echo wp_icon_svg('chevrons-down', 17); ?></button>
                 <button type="button" onclick="wp_exec('formatBlock','<blockquote>')" title="引用" aria-label="引用"><?php echo wp_icon_svg('quote', 17); ?></button>
-                <button type="button" class="heading-toggle" onclick="wp_toggle_heading_panel()" title="标题" aria-label="标题"><?php echo wp_icon_svg('heading', 17); ?></button>
                 <button type="button" class="heading-toggle" onclick="wp_toggle_text_spacing_panel('line-height')" title="行高" aria-label="行高"><?php echo wp_icon_svg('line-height', 17); ?></button>
                 <button type="button" class="heading-toggle" onclick="wp_toggle_text_spacing_panel('letter-spacing')" title="字间距" aria-label="字间距"><?php echo wp_icon_svg('arrows-horizontal', 17); ?></button>
                 <button type="button" onclick="wp_open_link_panel()" title="链接" aria-label="链接"><?php echo wp_icon_svg('link', 17); ?></button>
@@ -667,7 +667,7 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
         </div>
         <div class="modal-footer">
             <button type="button" class="btn btn-secondary" onclick="wp_close_publish()">取消</button>
-            <button type="button" class="btn btn-primary" onclick="wp_do_publish()">发布</button>
+            <button type="button" class="btn btn-primary" onclick="wp_save_publish_settings()">保存</button>
         </div>
     </div>
 </div>
@@ -688,6 +688,6 @@ $topbarAction = $editorModeAction
     . '<a href="' . url('admin/index.php?page=posts' . $selfSuffix) . '" class="btn btn-sm btn-secondary">返回</a>'
     . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_save_draft()">保存草稿</button>'
     . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_publish()">设定</button>'
-    . '<button type="button" class="btn btn-sm btn-primary" onclick="wp_publish_now()">发布</button>';
+    . '<span class="save-state-wrap"><button type="button" class="btn btn-sm btn-primary" onclick="wp_publish_now()">发布</button><span class="save-state-dot" id="save-state-dot" title="已保存"></span></span>';
 
 admin_render_content($content);

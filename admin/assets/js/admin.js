@@ -1370,6 +1370,24 @@ function wp_publish_now() {
     document.getElementById('post-form').submit();
 }
 
+// 保存状态指示灯：有未保存修改为红色呼吸灯，已保存为绿色
+function wp_set_save_state(dirty) {
+    var dot = document.getElementById('save-state-dot');
+    if (!dot) return;
+    dot.classList.toggle('dirty', !!dirty);
+    dot.title = dirty ? '有未保存的修改' : '已保存';
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    var markDirty = function () { wp_set_save_state(true); };
+    ['post-title-input', 'rich-editor', 'source-editor'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.addEventListener('input', markDirty);
+    });
+    var form = document.getElementById('post-form');
+    if (form) form.addEventListener('submit', function () { wp_set_save_state(false); });
+});
+
 // 打开发布设置弹窗
 function wp_open_publish() {
     var modal = document.getElementById('publish-modal');
@@ -1415,12 +1433,9 @@ function wp_save_draft() {
     document.getElementById('post-form').submit();
 }
 
-// 确认发布
-function wp_do_publish() {
-    wp_sync_content();
+// 把发布设置弹窗中的值同步回表单隐藏域（不提交表单）
+function wp_apply_publish_settings() {
     wp_sync_cover();
-    var status = document.getElementById('post-status');
-    if (status) status.value = 'published';
 
     // 分类
     var sel = document.getElementById('publish-category');
@@ -1463,8 +1478,13 @@ function wp_do_publish() {
         }
         holder.value = pa.value ? pa.value.replace('T', ' ') : '';
     }
+}
 
-    document.getElementById('post-form').submit();
+// 弹窗「保存」：仅保存设置并回到编辑界面，不发布
+function wp_save_publish_settings() {
+    wp_apply_publish_settings();
+    wp_close_publish();
+    wp_set_save_state(true);
 }
 
 // 封面文件选择预览
@@ -2114,6 +2134,7 @@ function wp_init_autosave() {
         }).then(function (r) { return r.json(); }).then(function (res) {
             if (res.ok) {
                 lastSaved = snapshot;
+                wp_set_save_state(false);
                 // 如果是新文章自动保存，更新隐藏 id
                 if (res.id && idInput && idInput.value === '0') {
                     idInput.value = res.id;
