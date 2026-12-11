@@ -84,7 +84,7 @@ $topbarAction = '<button type="button" class="btn btn-sm btn-primary" onclick="w
 
 ob_start();
 ?>
-<div class="card" id="add-user-card" style="<?php echo $editing ? '' : 'display:none;'; ?>">
+<div class="card" id="add-user-card" style="<?php echo ($editing || isset($_GET['new'])) ? '' : 'display:none;'; ?>">
     <div class="card-header">
         <span class="card-title"><?php echo $editing ? '编辑用户' : '添加用户'; ?></span>
         <button type="button" class="btn btn-sm btn-secondary" onclick="wp_toggle_add_user()">收起</button>

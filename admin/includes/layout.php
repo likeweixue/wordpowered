@@ -76,7 +76,9 @@ function admin_icon(string $name): string
     var root = document.documentElement;
     try {
         if (localStorage.getItem('wp_admin_dark') === '1') { root.classList.add('dark-mode'); }
-        if (localStorage.getItem('wp_sidebar_side') === 'right') { root.classList.add('sidebar-right'); }
+        var pos = localStorage.getItem('wp_sidebar_pos');
+        if (!pos) { pos = localStorage.getItem('wp_sidebar_side') === 'right' ? 'right' : 'left'; }
+        if (pos !== 'left') { root.classList.add('sidebar-' + pos); }
     } catch (e) {}
 })();
 </script>
@@ -180,11 +182,15 @@ function admin_icon(string $name): string
                 <button type="button" class="logout-btn btn-plain" onclick="wp_toggle_sidebar_side()" title="移动菜单栏（左/右切换）">
                     <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 7h9V4l6 4.5L13 13v-3H4V7zm16 10h-9v-3l-6 4.5L11 23v-3h9v-3z"/></svg>
                 </button>
+                <button type="button" class="logout-btn btn-plain" onclick="wp_toggle_sidebar_vertical()" title="移动菜单栏（上/下切换）">
+                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M9 2l5 5h-3v6H7V7H4l5-5zm6 20l-5-5h3v-6h4v6h3l-5 5z"/></svg>
+                </button>
             </div>
             <div class="user-menu-pop" id="user-menu-pop" style="display:none;">
                 <a href="<?php echo url('admin/logout.php'); ?>" class="user-menu-item">退出登录</a>
             </div>
         </div>
+        <div class="sidebar-resizer" id="sidebar-resizer" title="拖动调整宽度，双击恢复默认" aria-hidden="true"></div>
     </aside>
 
     <!-- 主区域 -->

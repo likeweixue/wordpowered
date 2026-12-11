@@ -106,6 +106,25 @@ ob_start();
     </div>
 </div>
 
+<?php if ($isAdmin && !$selfMode): ?>
+<div class="card">
+    <div class="card-header"><span class="card-title">快速操作</span></div>
+    <div class="quick-actions">
+        <a href="<?php echo url('admin/index.php?page=post_edit'); ?>" class="btn btn-sm btn-secondary">写文章</a>
+        <a href="<?php echo url('admin/index.php?page=page_edit'); ?>" class="btn btn-sm btn-secondary">创建页面</a>
+        <a href="<?php echo url('admin/index.php?page=users&new=1'); ?>" class="btn btn-sm btn-secondary">创建用户</a>
+        <a href="<?php echo url('admin/index.php?page=categories'); ?>" class="btn btn-sm btn-secondary">创建分类</a>
+        <a href="<?php echo url('admin/index.php?page=tags'); ?>" class="btn btn-sm btn-secondary">创建标签</a>
+        <a href="<?php echo url('admin/index.php?page=profile'); ?>" class="btn btn-sm btn-secondary">个人中心</a>
+        <a href="<?php echo url('admin/index.php?page=theme'); ?>" class="btn btn-sm btn-secondary">主题管理</a>
+        <a href="<?php echo url('admin/index.php?page=media'); ?>" class="btn btn-sm btn-secondary">附件管理</a>
+        <?php if (setting('store_enabled', '0') === '1'): ?>
+            <a href="<?php echo url('admin/index.php?page=products&tab=list&new=1'); ?>" class="btn btn-sm btn-secondary">创建商品</a>
+        <?php endif; ?>
+    </div>
+</div>
+<?php endif; ?>
+
 <div class="card">
     <div class="card-header"><span class="card-title">最近文章</span></div>
     <?php if ($recentPosts): ?>

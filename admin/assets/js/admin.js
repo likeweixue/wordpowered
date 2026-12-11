@@ -983,9 +983,79 @@ function wp_toggle_add_tag() { wp_toggle_card('add-tag-card'); }
 function wp_toggle_add_user() { wp_toggle_card('add-user-card'); }
 
 // 侧边栏折叠
+var wp_sidebar_width = 232;
 function wp_toggle_sidebar() {
-    document.body.classList.toggle('sidebar-collapsed');
+    var pos = wp_sidebar_pos();
+    if (pos === 'top' || pos === 'bottom') return; // 横向菜单栏不支持折叠
+    var collapsed = document.body.classList.toggle('sidebar-collapsed');
+    var sb = document.querySelector('.sidebar');
+    if (sb) sb.style.width = collapsed ? '' : wp_sidebar_width + 'px';
+    try { localStorage.setItem('wp_admin_sidebar_w', collapsed ? 'collapsed' : String(wp_sidebar_width)); } catch (e) { /* 忽略 */ }
 }
+
+// 侧边栏宽度拖拽：拖到足够窄时进入折叠模式，双击恢复默认宽度
+function wp_init_sidebar_resizer() {
+    var handle = document.getElementById('sidebar-resizer');
+    var sidebar = document.querySelector('.sidebar');
+    if (!handle || !sidebar) return;
+
+    var pos = wp_sidebar_pos();
+    if (pos !== 'top' && pos !== 'bottom') {
+        try {
+            var saved = localStorage.getItem('wp_admin_sidebar_w');
+            if (saved === 'collapsed') {
+                document.body.classList.add('sidebar-collapsed');
+            } else if (saved) {
+                var w = parseInt(saved, 10);
+                if (w >= 160 && w <= 420) {
+                    wp_sidebar_width = w;
+                    sidebar.style.width = w + 'px';
+                }
+            }
+        } catch (e) { /* 忽略 */ }
+    }
+
+    handle.addEventListener('dblclick', function () {
+        wp_sidebar_width = 232;
+        document.body.classList.remove('sidebar-collapsed');
+        sidebar.style.width = '232px';
+        try { localStorage.setItem('wp_admin_sidebar_w', '232'); } catch (e) { /* 忽略 */ }
+    });
+
+    handle.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+        var startX = e.clientX;
+        var startW = sidebar.getBoundingClientRect().width;
+        var rightSide = document.documentElement.classList.contains('sidebar-right');
+        document.body.classList.add('sidebar-resizing');
+
+        function onMove(ev) {
+            var delta = (ev.clientX - startX) * (rightSide ? -1 : 1);
+            var w = startW + delta;
+            if (w < 110) {
+                // 拖到最窄：折叠成纯图标模式
+                document.body.classList.add('sidebar-collapsed');
+                sidebar.style.width = '';
+                return;
+            }
+            document.body.classList.remove('sidebar-collapsed');
+            wp_sidebar_width = Math.max(160, Math.min(420, Math.round(w)));
+            sidebar.style.width = wp_sidebar_width + 'px';
+        }
+        function onUp() {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            document.body.classList.remove('sidebar-resizing');
+            try {
+                localStorage.setItem('wp_admin_sidebar_w',
+                    document.body.classList.contains('sidebar-collapsed') ? 'collapsed' : String(wp_sidebar_width));
+            } catch (e) { /* 忽略 */ }
+        }
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+    });
+}
+document.addEventListener('DOMContentLoaded', wp_init_sidebar_resizer);
 
 // 用户菜单（点击头像弹出，含退出登录）
 function wp_toggle_user_menu(event) {
@@ -1001,10 +1071,49 @@ function wp_toggle_admin_dark() {
     try { localStorage.setItem('wp_admin_dark', enabled ? '1' : '0'); } catch (e) {}
 }
 
-// 菜单栏左右切换（照顾右手习惯）
+// 菜单栏位置：left / right / top / bottom，本地记住选择
+function wp_sidebar_pos() {
+    var root = document.documentElement;
+    if (root.classList.contains('sidebar-top')) return 'top';
+    if (root.classList.contains('sidebar-bottom')) return 'bottom';
+    if (root.classList.contains('sidebar-right')) return 'right';
+    return 'left';
+}
+
+function wp_apply_sidebar_pos(pos) {
+    var root = document.documentElement;
+    root.classList.remove('sidebar-right', 'sidebar-top', 'sidebar-bottom');
+    if (pos !== 'left') root.classList.add('sidebar-' + pos);
+    var sb = document.querySelector('.sidebar');
+    if (pos === 'top' || pos === 'bottom') {
+        // 横向排列时不适用折叠与自定义宽度
+        document.body.classList.remove('sidebar-collapsed');
+        if (sb) sb.style.width = '';
+    } else if (sb && !document.body.classList.contains('sidebar-collapsed')) {
+        sb.style.width = wp_sidebar_width + 'px';
+    }
+    try {
+        localStorage.setItem('wp_sidebar_pos', pos);
+        if (pos === 'left' || pos === 'right') localStorage.setItem('wp_sidebar_h', pos);
+    } catch (e) { /* 忽略 */ }
+}
+
+// 菜单栏左右切换（照顾右手习惯）；上下布局时回到上次的左右位置
 function wp_toggle_sidebar_side() {
-    var right = document.documentElement.classList.toggle('sidebar-right');
-    try { localStorage.setItem('wp_sidebar_side', right ? 'right' : 'left'); } catch (e) {}
+    var pos = wp_sidebar_pos();
+    if (pos === 'top' || pos === 'bottom') {
+        var h = 'left';
+        try { h = localStorage.getItem('wp_sidebar_h') || 'left'; } catch (e) { /* 忽略 */ }
+        wp_apply_sidebar_pos(h);
+        return;
+    }
+    wp_apply_sidebar_pos(pos === 'left' ? 'right' : 'left');
+}
+
+// 菜单栏上/下切换；当前在左右时先移到顶部
+function wp_toggle_sidebar_vertical() {
+    var pos = wp_sidebar_pos();
+    wp_apply_sidebar_pos(pos === 'top' ? 'bottom' : pos === 'bottom' ? 'top' : 'top');
 }
 
 document.addEventListener('click', function (e) {
@@ -1625,20 +1734,50 @@ function wp_build_archive() {
     if (wordsEl) wordsEl.textContent = text.replace(/\s+/g, '').length + ' 字';
 }
 
-// 写作侧边栏左右位置切换（默认右侧），本地记住选择
-function wp_toggle_outline_side() {
+// 写作侧边栏位置：left / right（左右）与 top / bottom（上下），本地记住选择
+function wp_outline_pos() {
+    var layout = document.querySelector('.post-editor-layout');
+    if (!layout) return 'right';
+    if (layout.classList.contains('outline-left')) return 'left';
+    if (layout.classList.contains('outline-top')) return 'top';
+    if (layout.classList.contains('outline-bottom')) return 'bottom';
+    return 'right';
+}
+
+function wp_apply_outline_pos(pos) {
     var layout = document.querySelector('.post-editor-layout');
     if (!layout) return;
-    var left = layout.classList.toggle('outline-left');
-    try { localStorage.setItem('wp_outline_side', left ? 'left' : 'right'); } catch (e) { /* 忽略 */ }
+    layout.classList.remove('outline-left', 'outline-top', 'outline-bottom');
+    if (pos !== 'right') layout.classList.add('outline-' + pos);
+    try {
+        localStorage.setItem('wp_outline_pos', pos);
+        if (pos === 'left' || pos === 'right') localStorage.setItem('wp_outline_h', pos);
+    } catch (e) { /* 忽略隐私模式限制 */ }
+}
+
+// 左右往返：左右互换；当前是上下布局时，回到上次的左右位置（默认右侧）
+function wp_toggle_outline_side() {
+    var pos = wp_outline_pos();
+    if (pos === 'top' || pos === 'bottom') {
+        var h = 'right';
+        try { h = localStorage.getItem('wp_outline_h') || 'right'; } catch (e) { /* 忽略 */ }
+        wp_apply_outline_pos(h);
+        return;
+    }
+    wp_apply_outline_pos(pos === 'left' ? 'right' : 'left');
+}
+
+// 上下往返：上下互换；当前是左右布局时先移到下方
+function wp_toggle_outline_vertical() {
+    var pos = wp_outline_pos();
+    wp_apply_outline_pos(pos === 'top' ? 'bottom' : pos === 'bottom' ? 'top' : 'bottom');
 }
 
 document.addEventListener('DOMContentLoaded', function () {
     try {
-        if (localStorage.getItem('wp_outline_side') === 'left') {
-            var layout = document.querySelector('.post-editor-layout');
-            if (layout) layout.classList.add('outline-left');
-        }
+        var pos = localStorage.getItem('wp_outline_pos');
+        if (!pos) pos = localStorage.getItem('wp_outline_side') === 'left' ? 'left' : 'right';
+        wp_apply_outline_pos(pos);
     } catch (e) { /* 忽略隐私模式限制 */ }
 });
 

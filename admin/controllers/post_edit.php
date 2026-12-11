@@ -531,8 +531,11 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                 <button type="button" class="outline-tab" id="outline-tab-archive" onclick="wp_sidebar_show('archive')">档案</button>
             </div>
             <div class="outline-head-actions">
-                <button type="button" class="outline-side-btn" onclick="wp_toggle_outline_side()" title="切换侧边栏位置" aria-label="切换侧边栏位置">
+                <button type="button" class="outline-side-btn" onclick="wp_toggle_outline_side()" title="切换左右位置" aria-label="切换左右位置">
                     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 6h9l-2.5-2.5L16 2l5 5-5 5-1.5-1.5L17 8H8V6zm8 12H7l2.5 2.5L8 22l-5-5 5-5 1.5 1.5L7 16h9v2z"/></svg>
+                </button>
+                <button type="button" class="outline-side-btn" onclick="wp_toggle_outline_vertical()" title="切换上下位置" aria-label="切换上下位置">
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M9 2l5 5h-3v6H7V7H4l5-5zm6 20l-5-5h3v-6h4v6h3l-5 5z"/></svg>
                 </button>
                 <button type="button" class="modal-close" onclick="wp_toggle_outline()">×</button>
             </div>
