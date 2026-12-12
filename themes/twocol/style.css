@@ -60,7 +60,8 @@ a:hover { color: var(--primary-hover); }
 }
 .main-nav > a:hover { background: #f3f4f6; color: var(--text); }
 
-.nav-dropdown { position: relative; }
+/* 撑满顶栏高度，让悬停区域与下方整宽面板无缝衔接，鼠标移向子菜单时不会中断 */
+.nav-dropdown { position: relative; display: flex; align-items: center; height: 64px; }
 .nav-dropdown > a {
     display: block; padding: 8px 14px; border-radius: 8px; color: var(--text-muted);
     font-size: 14px; font-weight: 500;
@@ -418,6 +419,7 @@ a:hover { color: var(--primary-hover); }
         background: #fff; flex-direction: column; padding: 12px; border-bottom: 1px solid var(--border);
     }
     .main-nav.open { display: flex; }
+    .nav-dropdown { display: block; height: auto; }
     .nav-toggle { display: block; }
     .slide-content h2 { font-size: 22px; }
     .single-post { padding: 24px; }
