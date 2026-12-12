@@ -25,12 +25,123 @@ $filterVisibility = $_GET['visibility'] ?? '';
 $selfMode = (($_GET['self'] ?? '') === '1') || !Auth::isAdmin();
 $selfSuffix = $selfMode ? '&self=1' : '';
 
+// 判断是否为 AJAX 请求
+$wpIsAjax = (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest');
+
 // 处理操作
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!Csrf::verify($_POST['_token'] ?? '')) {
+        if ($wpIsAjax) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['ok' => false, 'error' => 'CSRF 校验失败'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
         flash('error', 'CSRF 校验失败。');
     } else {
         $action = $_POST['action'] ?? '';
+
+        // ===== AJAX 动作：返回 JSON，不跳转 =====
+        if ($wpIsAjax && in_array($action, ['toggle_visibility', 'unpublish', 'delete', 'set_category', 'set_cover', 'save_settings', 'create_tag'], true)) {
+            header('Content-Type: application/json; charset=utf-8');
+
+            $wpJson = static function (array $data): void {
+                echo json_encode($data, JSON_UNESCAPED_UNICODE);
+                exit;
+            };
+            // 加载文章并校验归属：非管理员只能操作自己的文章
+            $wpLoadPost = static function (int $id): ?array {
+                $p = Post::find($id);
+                if (!$p) {
+                    return null;
+                }
+                if (!Auth::isAdmin() && (int)$p['author_id'] !== (int)Auth::id()) {
+                    return null;
+                }
+                return $p;
+            };
+
+            if ($action === 'create_tag') {
+                $tagName = trim((string)($_POST['tag_name'] ?? ''));
+                if ($tagName === '') {
+                    $wpJson(['ok' => false, 'error' => '标签名不能为空']);
+                }
+                $slug = preg_replace('/[^a-zA-Z0-9\x{4e00}-\x{9fa5}-]+/u', '-', $tagName);
+                $slug = trim($slug, '-') ?: 'tag-' . time();
+                $newId = \App\Models\Tag::create(['name' => $tagName, 'slug' => $slug]);
+                $wpJson(['ok' => true, 'id' => $newId, 'name' => $tagName]);
+            }
+
+            $id = (int)($_POST['id'] ?? 0);
+            $p = $wpLoadPost($id);
+            if (!$p) {
+                $wpJson(['ok' => false, 'error' => '文章不存在或无权操作']);
+            }
+
+            if ($action === 'toggle_visibility') {
+                $newStatus = $p['status'] === 'published' ? 'draft' : 'published';
+                Post::update($p['id'], ['status' => $newStatus]);
+                $wpJson(['ok' => true, 'status' => $newStatus]);
+            }
+            if ($action === 'unpublish') {
+                Post::update($p['id'], ['status' => 'draft']);
+                $wpJson(['ok' => true, 'status' => 'draft']);
+            }
+            if ($action === 'delete') {
+                Post::delete($p['id']);
+                $wpJson(['ok' => true]);
+            }
+            if ($action === 'set_category') {
+                $cid = (int)($_POST['category_id'] ?? 0);
+                Post::update($p['id'], ['category_id' => $cid > 0 ? $cid : null]);
+                $cat = $cid > 0 ? Category::find($cid) : null;
+                $wpJson(['ok' => true, 'category_id' => $cid, 'name' => $cat ? $cat['name'] : '未分类']);
+            }
+            if ($action === 'set_cover') {
+                $cover = trim((string)($_POST['cover'] ?? ''));
+                Post::update($p['id'], ['cover' => $cover]);
+                $wpJson(['ok' => true, 'cover' => $cover, 'cover_url' => $cover !== '' ? url($cover) : '']);
+            }
+            if ($action === 'save_settings') {
+                $cid = (int)($_POST['category_id'] ?? 0);
+                $excerpt = (string)($_POST['excerpt'] ?? '');
+                $cs = ($_POST['comment_status'] ?? 'open') === 'closed' ? 'closed' : 'open';
+                $cover = trim((string)($_POST['cover'] ?? ''));
+                $tagIds = isset($_POST['tag_ids']) ? array_values(array_filter(array_map('intval', (array)$_POST['tag_ids']))) : [];
+                $publishedAt = '';
+                $paIn = trim((string)($_POST['published_at'] ?? ''));
+                if ($paIn !== '') {
+                    $ts = strtotime(str_replace('T', ' ', $paIn));
+                    if ($ts !== false) {
+                        $publishedAt = date('Y-m-d H:i:s', $ts);
+                    }
+                }
+                $data = [
+                    'category_id' => $cid > 0 ? $cid : null,
+                    'excerpt' => $excerpt,
+                    'comment_status' => $cs,
+                    'cover' => $cover,
+                ];
+                if ($publishedAt !== '') {
+                    $data['published_at'] = $publishedAt;
+                }
+                Post::update($p['id'], $data);
+                Post::syncTags($p['id'], $tagIds);
+                $cat = $cid > 0 ? Category::find($cid) : null;
+                $tags = Post::tags($p['id']);
+                $wpJson([
+                    'ok' => true,
+                    'status' => $p['status'],
+                    'category_id' => $cid,
+                    'category_name' => $cat ? $cat['name'] : '未分类',
+                    'cover' => $cover,
+                    'cover_url' => $cover !== '' ? url($cover) : '',
+                    'tags' => array_map(static fn($t) => ['id' => (int)$t['id'], 'name' => (string)$t['name']], $tags),
+                ]);
+            }
+            $wpJson(['ok' => false, 'error' => '未知操作']);
+        }
+
+        // ===== 传统表单提交（保留兼容，非 AJAX）=====
         if ($action === 'delete' && !empty($_POST['id'])) {
             Post::delete((int)$_POST['id']);
             flash('success', '文章已删除。');
@@ -68,6 +179,25 @@ $result = Post::paginate($pageNum, $perPage, $status, $filterCategory > 0 ? $fil
 $posts = $result['items'];
 $total = $result['total'];
 $totalPages = max(1, (int)ceil($total / $perPage));
+
+// 行内元数据（供前端设定弹窗 / 快捷操作用）
+$postsMeta = [];
+foreach ($posts as $p) {
+    $pid = (int)$p['id'];
+    $tags = Post::tags($pid);
+    $ts = strtotime((string)($p['published_at'] ?: $p['created_at']));
+    $postsMeta[$pid] = [
+        'id' => $pid,
+        'category_id' => (int)($p['category_id'] ?? 0),
+        'excerpt' => (string)($p['excerpt'] ?? ''),
+        'cover' => (string)($p['cover'] ?? ''),
+        'cover_url' => !empty($p['cover']) ? url($p['cover']) : '',
+        'comment_status' => (string)($p['comment_status'] ?? 'open'),
+        'published_at' => $ts ? date('Y-m-d\TH:i', $ts) : '',
+        'status' => (string)$p['status'],
+        'tags' => array_map(static fn($t) => ['id' => (int)$t['id'], 'name' => (string)$t['name']], $tags),
+    ];
+}
 
 // 筛选用数据
 $allCategories = Category::all();
@@ -151,9 +281,26 @@ ob_start();
                 </thead>
                 <tbody>
                 <?php foreach ($posts as $p): ?>
-                    <tr>
+                    <?php $meta = $postsMeta[(int)$p['id']] ?? null; ?>
+                    <tr data-post-id="<?php echo $p['id']; ?>">
                         <td><input type="checkbox" name="ids[]" value="<?php echo $p['id']; ?>" class="row-checkbox"></td>
-                        <td class="col-cover"><?php if ($p['cover']): ?><img src="<?php echo e(url($p['cover'])); ?>" alt="" loading="lazy"><?php endif; ?></td>
+                        <td class="col-cover">
+                            <div class="col-cover-box<?php echo empty($p['cover']) ? ' is-empty' : ''; ?>">
+                                <?php if (!empty($p['cover'])): ?>
+                                    <img src="<?php echo e(url($p['cover'])); ?>" alt="" loading="lazy">
+                                <?php endif; ?>
+                                <button type="button" class="col-cover-dots" onclick="wp_posts_cover_menu(event, this)" title="封面操作" aria-label="封面操作">
+                                    <svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg>
+                                </button>
+                                <button type="button" class="col-cover-empty" onclick="wp_posts_cover_menu(event, this)" title="选择封面">+</button>
+                                <div class="dropdown-menu col-cover-menu">
+                                    <button type="button" class="dropdown-item" onclick="wp_posts_cover_action('upload', <?php echo $p['id']; ?>)">上传</button>
+                                    <button type="button" class="dropdown-item" onclick="wp_posts_cover_action('library', <?php echo $p['id']; ?>)">附件库</button>
+                                    <button type="button" class="dropdown-item" onclick="wp_posts_cover_action('link', <?php echo $p['id']; ?>)">链接</button>
+                                    <button type="button" class="dropdown-item danger" data-cover-delete onclick="wp_posts_cover_action('delete', <?php echo $p['id']; ?>)">删除</button>
+                                </div>
+                            </div>
+                        </td>
                         <td>
                             <?php
                             if ($p['status'] !== 'published') {
@@ -172,30 +319,25 @@ ob_start();
                                 </a>
                             <?php endif; ?>
                         </td>
-                        <td class="col-cat"><?php echo e($p['category_name'] ?? '—'); ?></td>
+                        <td class="col-cat" data-post-id="<?php echo $p['id']; ?>" data-current="<?php echo (int)($p['category_id'] ?? 0); ?>" onclick="wp_posts_open_cat_panel(this, event)" title="点击切换分类"><?php echo e($p['category_name'] ?? '—'); ?></td>
                         <td class="col-status"><?php echo $p['status'] === 'published' ? '<span class="badge badge-green">已发布</span>' : '<span class="badge badge-gray">草稿</span>'; ?></td>
                         <td class="col-views"><?php echo $p['views']; ?></td>
                         <td class="col-date"><?php echo e($p['created_at']); ?></td>
                         <td class="actions col-actions">
-                            <button type="submit" name="action" value="toggle_visibility" class="icon-btn eye-btn <?php echo $p['status'] === 'published' ? 'is-public' : ''; ?>" title="<?php echo $p['status'] === 'published' ? '公开（点击设为私密）' : '私密（点击设为公开）'; ?>">
+                            <button type="button" class="icon-btn eye-btn <?php echo $p['status'] === 'published' ? 'is-public' : ''; ?>" title="<?php echo $p['status'] === 'published' ? '公开（点击设为私密）' : '私密（点击设为公开）'; ?>" onclick="wp_posts_toggle_visibility(<?php echo $p['id']; ?>)">
                                 <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 4C6 4 1.5 8 1.5 12S6 20 12 20s10.5-4 10.5-8S18 4 12 4zm0 13a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>
-                                <input type="hidden" name="id" value="<?php echo $p['id']; ?>">
                             </button>
                             <div class="dropdown">
                                 <button type="button" class="icon-btn dots-btn" onclick="wp_toggle_dropdown(this)" title="更多操作">
                                     <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
                                 </button>
                                 <div class="dropdown-menu">
-                                    <a href="<?php echo url('admin/index.php?page=post_edit&id=' . $p['id'] . $selfSuffix); ?>" class="dropdown-item">编辑</a>
+                                    <button type="button" class="dropdown-item" onclick="wp_posts_open_settings(<?php echo $p['id']; ?>)">编辑</button>
                                     <a href="<?php echo url('article/' . e($p['slug'])); ?>" target="_blank" class="dropdown-item">查看</a>
                                     <?php if ($p['status'] === 'published'): ?>
-                                        <button type="submit" name="action" value="unpublish" class="dropdown-item danger" onclick="return wp_confirm('确定取消发布这篇文章吗？')">
-                                            <input type="hidden" name="id" value="<?php echo $p['id']; ?>">取消发布
-                                        </button>
+                                        <button type="button" class="dropdown-item danger" data-action="unpublish" onclick="wp_posts_unpublish(<?php echo $p['id']; ?>)">取消发布</button>
                                     <?php endif; ?>
-                                    <button type="submit" name="action" value="delete" class="dropdown-item danger" onclick="return wp_confirm('确定删除这篇文章吗？')">
-                                        <input type="hidden" name="id" value="<?php echo $p['id']; ?>">删除
-                                    </button>
+                                    <button type="button" class="dropdown-item danger" onclick="wp_posts_delete(<?php echo $p['id']; ?>)">删除</button>
                                 </div>
                             </div>
                         </td>
@@ -222,6 +364,100 @@ ob_start();
         <div class="empty"><p>没有找到文章。</p></div>
     <?php endif; ?>
 </div>
+
+<!-- 文章「设定」弹窗：复用 post_edit 的发布设置结构与已有 JS -->
+<div class="modal-overlay" id="publish-modal" style="display:none;">
+    <div class="modal">
+        <div class="modal-header">
+            <span class="card-title">发布设置</span>
+            <button type="button" class="modal-close" onclick="wp_close_publish()">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>分类</label>
+                <select id="publish-category">
+                    <option value="0">未分类</option>
+                    <?php foreach ($allCategories as $c): ?>
+                        <option value="<?php echo $c['id']; ?>"><?php echo e($c['name']); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>标签</label>
+                <div class="tag-picker" id="publish-tags">
+                    <input type="text" class="tag-create-input" id="tag-create-input" placeholder="点击选择标签，或输入后回车创建">
+                    <div class="tag-suggest-panel" id="tag-suggest-panel" style="display:none;"></div>
+                </div>
+                <span class="hint">输入关键词可筛选已有标签；没有匹配时按回车直接创建。</span>
+            </div>
+            <div class="form-group">
+                <label>摘要（可选）</label>
+                <textarea id="publish-excerpt" rows="3" placeholder="文章摘要，留空则自动截取"></textarea>
+            </div>
+            <div class="form-group">
+                <label>封面图</label>
+                <div class="media-field">
+                <div class="upload-zone upload-zone-cover" id="upload-zone-cover" onclick="wp_toggle_upload_panel('cover')">
+                    <span class="upload-zone-plus">+</span>
+                    <span class="upload-zone-text">选择封面图</span>
+                    <div class="media-preview-wrap" id="media-wrap-cover" onclick="event.stopPropagation()" style="display:none;">
+                        <img src="" id="publish-cover-preview" style="display:none;">
+                        <button type="button" class="media-dots-btn" onclick="wp_toggle_media_menu(event,'cover')" title="更多操作" aria-label="更多操作">
+                            <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg>
+                        </button>
+                        <div class="media-dots-menu" id="media-menu-cover" style="display:none;">
+                            <button type="button" onclick="wp_media_upload_cover()">上传</button>
+                            <button type="button" onclick="wp_open_attachment_library('cover')">从附件库选择</button>
+                            <button type="button" onclick="wp_media_link('cover')">图床链接</button>
+                            <button type="button" class="danger" onclick="wp_clear_cover()">删除</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="upload-panel" id="upload-panel-cover" style="display:none;">
+                    <label for="cover-file-input" class="upload-option" style="cursor:pointer;">
+                        <svg class="upload-option-icon" viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 16V4m0 0L7 9m5-5l5 5M5 20h14"/></svg> 上传
+                    </label>
+                    <button type="button" class="upload-option" onclick="wp_open_attachment_library('cover')">
+                        <svg class="upload-option-icon" viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 4h18v16H3V4zm2 2v12h14V6H5zm2 9l3-4 2 2 3-4 3 5H7z"/></svg> 附件库
+                    </button>
+                    <button type="button" class="upload-option" onclick="wp_show_link_input('cover')">
+                        <svg class="upload-option-icon" viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M10.6 13.4a4 4 0 0 0 5.7 0l3-3a4 4 0 1 0-5.7-5.7l-1.5 1.5a4 4 0 0 0 0 5.7m-2.6 2.6a4 4 0 0 1-5.7 0l-3-3a4 4 0 1 1 5.7-5.7l1.5 1.5a4 4 0 0 0 0-5.7"/></svg> 链接
+                    </button>
+                    <div class="upload-link-row" id="upload-link-row-cover" style="display:none;">
+                        <input type="text" id="cover-url-input" placeholder="粘贴图片链接 (https://...)" style="flex:1;">
+                        <button type="button" class="btn btn-sm btn-primary" onclick="wp_apply_cover_url()">确定</button>
+                    </div>
+                </div>
+                </div>
+                <input type="hidden" id="post-cover" value="">
+                <input type="file" id="cover-file-input" accept="image/*" style="display:none;">
+                <span class="hint" id="cover-file-name" style="margin-left:0;"></span>
+            </div>
+            <div class="form-group">
+                <label>评论</label>
+                <select id="publish-comment-status">
+                    <option value="open">允许评论</option>
+                    <option value="closed">关闭评论</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>发布时间</label>
+                <input type="datetime-local" id="publish-published-at" value="">
+                <span class="hint">默认首次发布时间，可自行修改。</span>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="wp_close_publish()">取消</button>
+            <button type="button" class="btn btn-primary" onclick="wp_posts_save_settings()">保存</button>
+        </div>
+    </div>
+</div>
+<script>
+window.WP_ALL_TAGS = <?php echo json_encode(array_values(array_map(static fn($t) => ['id' => (int)$t['id'], 'name' => (string)$t['name']], $allTags ?: [])), JSON_UNESCAPED_UNICODE); ?>;
+window.WP_SELECTED_TAG_IDS = [];
+window.WP_CATEGORIES = <?php echo json_encode(array_values(array_map(static fn($c) => ['id' => (int)$c['id'], 'name' => (string)$c['name']], $allCategories ?: [])), JSON_UNESCAPED_UNICODE); ?>;
+window.WP_POSTS_META = <?php echo json_encode($postsMeta, JSON_UNESCAPED_UNICODE); ?>;
+</script>
 <?php
 $content = ob_get_clean();
 admin_render_content($content);

@@ -2051,3 +2051,116 @@ html.dark-mode .link-row-logo { background: #262830; }
 .theme-tab svg { margin-right: 5px; vertical-align: -3px; }
 .btn svg { margin-right: 4px; vertical-align: -3px; }
 .toolbar svg { pointer-events: none; }
+
+/* ===== 文章列表：封面缩略图 / 快捷操作 ===== */
+.col-cover-box {
+    position: relative;
+    width: 56px;
+    height: 38px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: #f2f3f5;
+}
+.col-cover-box img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform .35s ease;
+}
+.col-cover-box:hover img { transform: scale(1.18); }
+
+.col-cover-dots {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity .2s, background .2s;
+    z-index: 3;
+}
+.col-cover-box:hover .col-cover-dots { opacity: 1; }
+.col-cover-dots:hover { background: rgba(0, 0, 0, 0.78); }
+.col-cover-box.is-empty .col-cover-dots { display: none; }
+
+/* 封面菜单：fixed 定位，避免被封面容器裁剪 */
+.col-cover-menu {
+    position: fixed;
+    min-width: 120px;
+    padding: 4px;
+    z-index: 5000;
+}
+.col-cover-menu .dropdown-item { padding: 7px 12px; }
+.col-cover-box.is-empty .col-cover-menu [data-cover-delete] { display: none; }
+
+.col-cover-empty {
+    width: 100%;
+    height: 100%;
+    border: 1px dashed #d0d0d0;
+    background: #fafafa;
+    color: #bbb;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    border-radius: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: color .2s, border-color .2s;
+}
+.col-cover-empty:hover { color: var(--cf-primary, #0f9d76); border-color: var(--cf-primary, #0f9d76); }
+.col-cover-box:not(.is-empty) .col-cover-empty { display: none; }
+
+/* 分类单元格：点击切换 */
+.data-table td.col-cat[data-post-id] {
+    cursor: pointer;
+    transition: background .2s, color .2s;
+}
+.data-table td.col-cat[data-post-id]:hover {
+    background: rgba(15, 157, 118, 0.08);
+    color: var(--cf-primary, #0f9d76);
+}
+
+/* 分类快捷切换面板 */
+.cat-quick-panel {
+    z-index: 2500;
+    background: #fff;
+    border: 1px solid #e5e5e5;
+    border-radius: 6px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+    padding: 4px 0;
+    font-size: 13px;
+}
+.cat-quick-item {
+    padding: 6px 14px;
+    cursor: pointer;
+    white-space: nowrap;
+    color: #1c1c1e;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.cat-quick-item:hover { background: #f5f7f9; color: var(--cf-primary, #0f9d76); }
+.cat-quick-item.active { color: var(--cf-primary, #0f9d76); font-weight: 600; }
+.cat-quick-item.active::before {
+    content: '';
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--cf-primary, #0f9d76);
+}
+
+html.dark-mode .col-cover-box { background: #2a2a2a; }
+html.dark-mode .col-cover-empty { background: #1f1f1f; border-color: #444; color: #777; }
+html.dark-mode .cat-quick-panel { background: #1f1f1f; border-color: #333; }
+html.dark-mode .cat-quick-item { color: #ddd; }
+html.dark-mode .cat-quick-item:hover { background: #2a2a2a; }
