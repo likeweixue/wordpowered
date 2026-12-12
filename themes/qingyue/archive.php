@@ -21,7 +21,11 @@ if ($archiveCover !== '') {
     $archiveCover = preg_match('#^https?://#i', $archiveCover) ? $archiveCover : url($archiveCover);
 }
 ?>
-<header class="archive-hero<?php echo $archiveCover !== '' ? ' has-cover' : ''; ?>"<?php if ($archiveCover !== ''): ?> style="background-image:url('<?php echo e($archiveCover); ?>');"<?php endif; ?>>
+<header class="archive-hero<?php echo $archiveCover !== '' ? ' has-cover' : ''; ?>"<?php if ($archiveCover !== ''): ?> style="background-image:url('<?php echo e($archiveCover); ?>');--cover-veil:26%;"<?php endif; ?>>
+    <?php if ($archiveCover !== ''): ?>
+        <span class="slide-veil" aria-hidden="true"></span>
+        <span class="slide-fade" aria-hidden="true"></span>
+    <?php endif; ?>
     <div class="archive-hero-inner">
         <h1><?php echo e($archiveTitle); ?></h1>
         <p><?php echo e($archiveSub); ?></p>

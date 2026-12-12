@@ -4279,7 +4279,7 @@ var WP_MODULE_TYPE_LABELS = {
     topbar: '顶栏', cover: '封面图 / 轮播图', heatmap: '热力图', latest: '最新文章',
     category: '分类文章', 'featured-category': '精选分类', 'featured-tag': '精选标签', pinned: '置顶精选',
     waterfall: '瀑布流', comments: '显示评论',
-    tags: '标签滚动', timeline: '时间线', promise: '约定', 'github-profile': 'GitHub 主页',
+    tags: '标签滚动', timeline: '时间线', promise: '约定', elapsed: '已过', 'github-profile': 'GitHub 主页',
     seasons: '四季', 'letter-comments': '云中锦书（评论）', html: 'HTML 自定义', background: '背景',
     posts: '文章列表（双栏）', 'author-card': '管理员卡片', categories: '分类列表', 'tags-cloud': '标签云', footer: '底栏'
 };
@@ -4362,6 +4362,7 @@ function wp_module_summary(mod) {
         case 'waterfall': return (s.count || 9) + ' 篇';
         case 'comments': return s.show_all ? '全部评论' : (s.count || 8) + ' 条';
         case 'promise': return (s.start_date || '未设开始') + ' 至 ' + (s.end_date || '未设结束');
+        case 'elapsed': return '自 ' + (s.start_date || '未设开始') + ' 至今';
         case 'github-profile': return ((s.websites || []).length) + ' 个网站 · ' + ((s.repositories || []).length) + ' 个仓库';
         case 'seasons': return (s.auto_seasons == null || s.auto_seasons ? '按季节自动归类' : '自定义分类') + ' · 每行 ' + (s.columns || 3) + ' 个';
         case 'letter-comments': return '已选 ' + ((s.comment_ids || []).length) + ' 条评论';
@@ -4464,7 +4465,8 @@ function wp_module_default_settings(type) {
         case 'tags-cloud': return { title: '标签云' };
         case 'tags': return {};
         case 'timeline': return { title: '时间线', direction: 'vertical-down', items: [] };
-        case 'promise': return { title: '共赴十年之约', start_date: '2020-05-31', end_date: '2030-05-31' };
+        case 'promise': return { title: '共赴十年之约', start_date: '2020-05-31', end_date: '2030-05-31', color: '#0f9d76' };
+        case 'elapsed': return { title: '我们已经走过', start_date: '2020-05-31', color: '#0f9d76' };
         case 'github-profile':
             var ghRepos = [];
             for (var ghIndex = 0; ghIndex < 6; ghIndex++) {
@@ -4820,10 +4822,18 @@ function wp_module_settings_html(mod) {
                 '<button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="wp_module_timeline_add()">+ 添加条目</button></div>';
             break;
         case 'promise':
-            h += txtField('约定标题', 'title', s.title, '例如：共赴十年之约');
-            h += '<div class="form-row"><div class="form-group"><label>开始日期</label><input type="date" data-module-field data-key="start_date" value="' + esc(s.start_date || '') + '"></div>' +
-                '<div class="form-group"><label>结束日期</label><input type="date" data-module-field data-key="end_date" value="' + esc(s.end_date || '') + '"></div></div>';
-            h += '<p class="hint">前台会根据当前日期自动显示约定进度；未到开始日期为 0%，超过结束日期为 100%。</p>';
+        case 'elapsed':
+            h += txtField(mod.type === 'elapsed' ? '已过标题' : '约定标题', 'title', s.title, mod.type === 'elapsed' ? '例如：我们已经走过' : '例如：共赴十年之约');
+            if (mod.type === 'elapsed') {
+                h += '<div class="form-group"><label>开始日期</label><input type="date" data-module-field data-key="start_date" value="' + esc(s.start_date || '') + '"></div>';
+            } else {
+                h += '<div class="form-row"><div class="form-group"><label>开始日期</label><input type="date" data-module-field data-key="start_date" value="' + esc(s.start_date || '') + '"></div>' +
+                    '<div class="form-group"><label>结束日期</label><input type="date" data-module-field data-key="end_date" value="' + esc(s.end_date || '') + '"></div></div>';
+            }
+            h += colorField('模块色调', 'color', s.color || '#0f9d76', '#0f9d76');
+            h += '<p class="hint">' + (mod.type === 'elapsed'
+                ? '前台自动计算从开始日期到今天已经过的天数，并与约定模块使用相同的轨道和半圆样式。'
+                : '前台会根据当前日期自动显示约定进度；未到开始日期为 0%，超过结束日期为 100%。色调同时控制文字、轨道和半圆。') + '</p>';
             break;
         case 'github-profile':
             h += txtField('模块标题', 'title', s.title, '开源与作品');

@@ -61,9 +61,62 @@ foreach ($series as $point) {
     if ($w > $max) { $max = $w; }
 }
 
-$fmtTotal = $total >= 10000
-    ? round($total / 10000, 1) . ' 万'
-    : (string)$total;
+// 中文计数：最近三百六十五天、共九千九百三十八字、活跃六天
+$chineseDigits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+$chineseSmallUnits = ['', '十', '百', '千'];
+$chineseSection = static function (int $section) use ($chineseDigits, $chineseSmallUnits): string {
+    $text = '';
+    $zeroPending = false;
+    for ($position = 0; $position < 4 && $section > 0; $position++) {
+        $digit = $section % 10;
+        if ($digit === 0) {
+            if ($text !== '') {
+                $zeroPending = true;
+            }
+        } else {
+            if ($zeroPending) {
+                $text = '零' . $text;
+                $zeroPending = false;
+            }
+            $text = $chineseDigits[$digit] . $chineseSmallUnits[$position] . $text;
+        }
+        $section = intdiv($section, 10);
+    }
+    return $text;
+};
+$chineseNumber = static function (int $number) use ($chineseDigits, $chineseSection): string {
+    if ($number === 0) {
+        return $chineseDigits[0];
+    }
+    $sectionUnits = ['', '万', '亿', '兆'];
+    $sections = [];
+    while ($number > 0) {
+        $sections[] = $number % 10000;
+        $number = intdiv($number, 10000);
+    }
+    $result = '';
+    $zeroSection = false;
+    for ($i = count($sections) - 1; $i >= 0; $i--) {
+        $section = $sections[$i];
+        if ($section === 0) {
+            $zeroSection = $result !== '';
+            continue;
+        }
+        $text = $chineseSection($section);
+        if ($result === '' && str_starts_with($text, '一十')) {
+            $text = mb_substr($text, 1);
+        }
+        if ($result !== '' && ($zeroSection || $section < 1000) && !str_ends_with($result, '零')) {
+            $result .= '零';
+        }
+        $result .= $text . $sectionUnits[$i];
+        $zeroSection = false;
+    }
+    return $result;
+};
+$chineseDays = $chineseNumber($days);
+$chineseTotal = $chineseNumber($total);
+$chineseActive = $chineseNumber($active);
 
 // 紧跟封面模块时，热力图卡片上移与封面形成柔和过渡
 $overlap = (($modulePrevType ?? '') === 'cover');
@@ -75,7 +128,7 @@ $overlap = (($modulePrevType ?? '') === 'cover');
                 <div class="heatmap-heading">
                     <h3 class="heatmap-title"><?php echo e($title); ?></h3>
                     <p class="heatmap-sub">
-                        最近 <?php echo $days; ?> 天 · 共 <?php echo e($fmtTotal); ?> 字 · 活跃 <?php echo $active; ?> 天
+                        最近 <?php echo e($chineseDays); ?> 天 · 共 <?php echo e($chineseTotal); ?> 字 · 活跃 <?php echo e($chineseActive); ?> 天
                         <?php if ($isDemo): ?> · <span class="heatmap-demo">演示数据</span><?php endif; ?>
                     </p>
                 </div>

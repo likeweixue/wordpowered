@@ -34,7 +34,7 @@ function render_category_archive(array $category): void
     $posts = $result['items'];
     $totalPages = max(1, (int)ceil($result['total'] / $perPage));
     $archiveCategories = Category::all();
-    render_template('header', ['pageTitle' => $category['name']]);
+    render_template('header', ['pageTitle' => $category['name'], 'archiveHeaderOverlay' => !empty($category['cover'])]);
     render_template('archive', compact('posts', 'pageNum', 'totalPages', 'category', 'archiveCategories'));
     render_template('footer');
 }

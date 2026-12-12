@@ -2083,6 +2083,7 @@ html.dark-mode .link-row-logo { background: #262830; }
     overflow: hidden;
     background: #f2f3f5;
 }
+.data-table a.col-cover-box { display: block; }
 .col-cover-box img {
     display: block;
     width: 100%;

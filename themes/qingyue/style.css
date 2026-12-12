@@ -1,4 +1,12 @@
 /* Wordpowered 主题 · 清越（qingyue） */
+@font-face {
+    font-family: "Ma Shan Zheng";
+    src: url("assets/fonts/MaShanZheng-Regular.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+
 :root {
     --bg: #f1f7f4;
     --surface: #ffffff;
@@ -163,7 +171,7 @@ a:hover { color: var(--primary-hover); }
 .slide-content h2 a { color: #fff; }
 .slide-content h2 a:hover { text-decoration: underline; }
 .slide-content p { color: #e5e7eb; max-width: 640px; }
-.slide-subtitle { color: #e5e7eb; max-width: none; margin: 0; }
+.slide-content .slide-subtitle { color: #e5e7eb; width: 100%; max-width: none; margin-left: 0; margin-right: 0; }
 
 .carousel-btn {
     position: absolute; top: 50%; transform: translateY(-50%);
@@ -1035,10 +1043,14 @@ body.dark-mode .links-card-logo { background: #2a2f3a; }
 
 /* 可配置的文字颜色 */
 body .site-header .main-nav > a,
-body .site-header .nav-dropdown > a { color: var(--header-text, var(--text-muted)); }
+body .site-header .nav-dropdown > a,
+body.header-overlay .site-header .main-nav > a,
+body.header-overlay .site-header .nav-dropdown > a { color: var(--header-text, var(--text-muted)); }
 body .site-header .main-nav > a:hover,
 body .site-header .nav-dropdown:hover > a,
-body .site-header .dropdown-menu a:hover { color: var(--primary); }
+body .site-header .dropdown-menu a:hover,
+body.header-overlay .site-header .main-nav > a:hover,
+body.header-overlay .site-header .nav-dropdown:hover > a { color: var(--primary); }
 body .site-footer .footer-menu a { color: var(--footer-text, var(--text-muted)); }
 body .site-footer .footer-menu a:hover { color: var(--primary); }
 body .post-title a,
@@ -1047,28 +1059,44 @@ body .single-title a { color: var(--post-title-color, var(--text)); }
 body .post-title a:hover,
 body .single-title a:hover { color: var(--primary); }
 
-/* ===== 约定 ===== */
-.promise-module { padding: 56px 0; }
+/* ===== 约定 / 已过 ===== */
+.promise-module { padding: 40px 0 24px; }
 .promise-card {
-    position: relative; min-height: 360px; overflow: hidden;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; color: #cf9292;
+    position: relative; min-height: 460px; overflow: hidden; padding-top: 64px;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    text-align: center; color: var(--promise-color, #0f9d76);
 }
 .promise-eyebrow { position: relative; z-index: 2; margin-bottom: 10px; font-size: 11px; letter-spacing: 2px; opacity: .72; }
-.promise-title { position: relative; z-index: 2; margin: 0; font-size: 30px; font-weight: 600; letter-spacing: 2px; }
+.promise-title { position: relative; z-index: 2; margin: 0; font-size: 34px; font-weight: 400; letter-spacing: 2px; }
 .promise-orbit {
-    position: absolute; top: 68px; left: 50%; width: 390px; height: 112px;
-    border: 1px solid rgba(207, 146, 146, .28); border-radius: 50%;
-    transform: translateX(-50%) rotate(-13deg);
+    position: absolute; top: 54px; left: 50%; width: 390px; height: 112px;
+    border: 1px solid rgba(15, 157, 118, .28); border-color: color-mix(in srgb, var(--promise-color, #0f9d76) 28%, transparent);
+    border-radius: 50%; transform: translateX(-50%) rotate(-13deg);
 }
 .promise-orbit::after {
     content: ''; position: absolute; inset: 12px -24px;
-    border: 1px solid rgba(207, 146, 146, .15); border-radius: 50%; transform: rotate(24deg);
+    border: 1px solid rgba(15, 157, 118, .15); border-color: color-mix(in srgb, var(--promise-color, #0f9d76) 15%, transparent);
+    border-radius: 50%; transform: rotate(24deg);
 }
 .promise-dates { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; }
-.promise-dates span { width: 128px; height: 1px; background: rgba(207, 146, 146, .34); }
-.promise-progress { position: relative; z-index: 2; margin-top: 44px; }
-.promise-progress strong { font-size: 22px; font-weight: 500; }
+.promise-dates span { width: 128px; height: 1px; background: rgba(15, 157, 118, .34); background: color-mix(in srgb, var(--promise-color, #0f9d76) 34%, transparent); }
+.promise-progress { position: absolute; z-index: 2; bottom: 54px; left: 50%; margin: 0; transform: translateX(-50%); }
+.promise-progress strong { font-size: 26px; font-weight: 500; }
+.promise-elapsed strong { font-family: "Ma Shan Zheng", "Songti SC", serif; font-size: 42px; font-weight: 400; }
+.promise-elapsed small { margin-left: 7px; font-family: inherit; font-size: 15px; }
+.promise-semicircle {
+    position: absolute; z-index: 1; bottom: 0; left: 50%; width: min(1120px, 100%); height: 200px;
+    border: 1px solid rgba(15, 157, 118, .22); border-color: color-mix(in srgb, var(--promise-color, #0f9d76) 22%, transparent);
+    border-top: 0; border-radius: 0 0 50% 50% / 0 0 100% 100%;
+    background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--promise-color, #0f9d76) 7%, transparent), transparent 68%);
+    box-shadow: 0 18px 26px -22px color-mix(in srgb, var(--promise-color, #0f9d76) 65%, transparent);
+    transform: translateX(-50%);
+}
+.promise-semicircle::after {
+    content: ''; position: absolute; inset: 14px 34px 0;
+    border: 1px solid color-mix(in srgb, var(--promise-color, #0f9d76) 10%, transparent);
+    border-top: 0; border-radius: inherit;
+}
 
 /* ===== GitHub 个人主页 ===== */
 .github-profile-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
@@ -1156,6 +1184,67 @@ body .single-title a:hover { color: var(--primary); }
     100% { transform: rotate(1.5deg) translateY(4px); }
 }
 
+/* 开源古风字体：用于标题与装饰文字，正文保留易读字体 */
+.brand-text,
+.site-header .main-nav > a,
+.site-header .nav-dropdown > a,
+.site-header .dropdown-menu a,
+.slide-content h2,
+.slide-content .slide-subtitle,
+.heatmap-title,
+.heatmap-sub,
+.featured-title,
+.featured-more,
+.featured-item-title,
+.featured-item-meta,
+.post-title a,
+.read-more,
+.wp-tl-title,
+.archive-category-scroll a,
+.single-title,
+.single-content h1,
+.single-content h2,
+.promise-title,
+.archive-hero-inner h1,
+.home-module .module-heading,
+.letter-comments-head h2,
+.letter-content,
+.letter-meta strong,
+.season-card-content strong {
+    font-family: "Ma Shan Zheng", "Songti SC", "STSong", serif;
+    font-weight: 400;
+}
+
+/* 热力图与精选：标题到摘要逐层变浅 */
+.heatmap-title { color: #0b7f5f; font-weight: 600; }
+.heatmap-sub { color: #6b9f92; }
+.featured-panel .featured-title { color: #075f4c; font-weight: 600; }
+.featured-panel .featured-more { color: #368f79; }
+.featured-panel .featured-more:hover { color: #075f4c; }
+.featured-panel .featured-item-title { color: #18775f; }
+.featured-panel .featured-item-meta { color: #75a99b; }
+body.dark-mode .featured-panel .featured-title { color: #83cfb7; }
+body.dark-mode .featured-panel .featured-more { color: #72bda7; }
+body.dark-mode .featured-panel .featured-item-title { color: #68b9a1; }
+body.dark-mode .featured-panel .featured-item-meta { color: #8dafa4; }
+
+/* 首页评论取消卡片方框，仅保留轻微分隔 */
+.comments-module .comment-item {
+    padding: 14px 0; margin-bottom: 0; background: transparent; border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--primary) 12%, transparent);
+    border-radius: 0; box-shadow: none;
+}
+
+/* 柔化半圆轮廓，保留淡淡墨线 */
+.promise-semicircle { filter: blur(.8px); opacity: .82; }
+
+/* 分类封面复用轮播的 26% 蒙版与上下渐隐 */
+.archive-hero.has-cover { height: 400px; min-height: 400px; margin-bottom: 0; }
+.archive-hero.has-cover::before { display: none; }
+.archive-hero.has-cover .archive-hero-inner { z-index: 1; }
+.archive-hero.has-cover h1,
+.archive-hero.has-cover p { text-shadow: 0 2px 16px rgba(0, 0, 0, .35); }
+
 @media (max-width: 900px) {
     .github-profile-layout { grid-template-columns: 200px minmax(0, 1fr); gap: 20px; padding: 20px; }
     .github-profile-card { padding-right: 18px; }
@@ -1166,7 +1255,9 @@ body .single-title a:hover { color: var(--primary); }
     .github-profile-card { padding: 0 0 22px; border-right: 0; border-bottom: 1px solid var(--border); }
     .github-profile-avatar { width: 180px; }
     .season-card { height: 340px; }
-    .promise-card { min-height: 320px; }
+    .archive-hero.has-cover { height: 320px; min-height: 320px; }
+    .promise-card { min-height: 420px; padding-top: 52px; }
+    .promise-semicircle { height: 170px; }
     .promise-orbit { width: 310px; }
 }
 @media (max-width: 560px) {

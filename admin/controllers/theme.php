@@ -123,11 +123,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     $settings['items'] = $items;
                 }
-                if ($type === 'promise') {
-                    foreach (['start_date' => '2020-05-31', 'end_date' => '2030-05-31'] as $dateKey => $dateDefault) {
+                if (in_array($type, ['promise', 'elapsed'], true)) {
+                    $dateFields = $type === 'elapsed'
+                        ? ['start_date' => '2020-05-31']
+                        : ['start_date' => '2020-05-31', 'end_date' => '2030-05-31'];
+                    foreach ($dateFields as $dateKey => $dateDefault) {
                         $dateValue = (string)($settings[$dateKey] ?? '');
                         $settings[$dateKey] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateValue) && strtotime($dateValue) !== false ? $dateValue : $dateDefault;
                     }
+                    $settings['color'] = normalize_hex_color((string)($settings['color'] ?? ''), '#0f9d76');
                 }
                 if ($type === 'github-profile') {
                     $settings['avatar'] = $cleanModuleUrl($settings['avatar'] ?? '');

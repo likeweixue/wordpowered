@@ -409,6 +409,7 @@ if (!function_exists('wp_home_module_types')) {
             'tags'      => '标签滚动',
             'timeline'  => '时间线',
             'promise'   => '约定',
+            'elapsed'   => '已过',
             'github-profile' => 'GitHub 主页',
             'seasons'   => '四季',
             'letter-comments' => '云中锦书（评论）',

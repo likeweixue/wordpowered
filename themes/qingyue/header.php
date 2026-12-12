@@ -11,7 +11,9 @@ if ($colorHeader === '') {
 }
 // 首页且顶栏为半透明/全透明时，让顶栏覆盖在封面图之上，透出图片而非页面底色
 $headerAlpha = function_exists('wp_color_alpha') ? wp_color_alpha($colorHeader) : null;
-$headerOverlay = ($headerAlpha !== null && $headerAlpha < 1) && !empty($GLOBALS['wp_suppress_chrome']);
+// 有封面的分类归档也让顶栏覆盖在首屏大图之上
+$headerOverlay = !empty($archiveHeaderOverlay)
+    || (($headerAlpha !== null && $headerAlpha < 1) && !empty($GLOBALS['wp_suppress_chrome']));
 $colorFooter = setting('theme_' . $themeSlug . '_color_footer', '#ffffff');
 $colorBg = setting('theme_' . $themeSlug . '_color_bg', '#f1f7f4');
 $colorHeaderText = trim((string)setting('theme_' . $themeSlug . '_color_header_text', ''));

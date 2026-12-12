@@ -109,12 +109,20 @@ ob_start();
     <?php if ($categories): ?>
     <div class="table-wrap">
         <table class="data-table">
-            <thead><tr><th>名称</th><th>封面</th><th>别名 / 前台地址</th><th>描述</th><th>文章数</th><th>操作</th></tr></thead>
+            <thead><tr><th>封面</th><th>名称</th><th>别名 / 前台地址</th><th>描述</th><th>文章数</th><th>操作</th></tr></thead>
             <tbody>
             <?php foreach ($categories as $c): ?>
                 <tr>
+                    <td class="col-cover">
+                        <a href="<?php echo url('admin/index.php?page=categories&edit=' . $c['id']); ?>" class="col-cover-box<?php echo empty($c['cover']) ? ' is-empty' : ''; ?>" title="编辑分类封面">
+                            <?php if (!empty($c['cover'])): ?>
+                                <img src="<?php echo e(preg_match('#^https?://#i', $c['cover']) ? $c['cover'] : url($c['cover'])); ?>" alt="<?php echo e($c['name']); ?>封面">
+                            <?php else: ?>
+                                <span class="col-cover-empty">+</span>
+                            <?php endif; ?>
+                        </a>
+                    </td>
                     <td><?php echo e($c['name']); ?> <a href="<?php echo url('category/' . rawurlencode($c['slug'])); ?>" target="_blank" class="go-front" title="打开前台分类"><svg viewBox="0 0 24 24" width="13" height="13"><path fill="currentColor" d="M14 3h7v7h-2V6.41l-9.29 9.3-1.42-1.42 9.3-9.29H14V3zM5 5h6v2H7v10h10v-4h2v6H5V5z"/></svg></a></td>
-                    <td><?php if (!empty($c['cover'])): ?><img src="<?php echo e(preg_match('#^https?://#i', $c['cover']) ? $c['cover'] : url($c['cover'])); ?>" alt="" style="width:72px;height:40px;object-fit:cover;border-radius:2px;"><?php else: ?>—<?php endif; ?></td>
                     <td><a href="<?php echo url('category/' . rawurlencode($c['slug'])); ?>" target="_blank" title="打开分类前台"><code><?php echo e($c['slug']); ?></code></a></td>
                     <td><?php echo e($c['description'] ?? ''); ?></td>
                     <td><?php echo $c['post_count']; ?></td>
