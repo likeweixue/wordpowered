@@ -10,6 +10,9 @@
     "color_defaults": {
         "header": "#ffffff00",
         "footer": "#ffffff",
-        "bg": "#f1f7f4"
+        "bg": "#f1f7f4",
+        "header_text": "#5c7168",
+        "footer_text": "#5c7168",
+        "post_title": "#16241f"
     }
 }

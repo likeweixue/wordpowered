@@ -521,7 +521,7 @@ input[type="color"]::-webkit-color-swatch { border: none; border-radius: 2px; }
 input[type="color"]::-moz-color-swatch { border: none; border-radius: 2px; }
 .wp-color-trigger {
     display: inline-flex; align-items: center; justify-content: center;
-    width: 100%; min-height: 40px; padding: 0 10px;
+    width: 33.333%; min-width: 44px; min-height: 40px; padding: 0 6px;
     border: 1px solid var(--cf-border); border-radius: 2px;
     background: var(--cf-surface); color: var(--cf-text-muted);
     font-size: 15px; line-height: 1; letter-spacing: 2px; cursor: pointer;
@@ -630,7 +630,16 @@ html.dark-mode .wp-color-families button:hover { background: #2b2d35; }
 .module-drag { cursor: grab; color: #aaa; font-size: 16px; user-select: none; line-height: 1; }
 .module-name { flex: 1; cursor: pointer; font-size: 14px; }
 .module-name small { color: #888; font-weight: normal; margin-left: 6px; }
-.module-actions { display: flex; gap: 6px; }
+.module-actions { display: flex; align-items: center; gap: 6px; }
+.module-visibility-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; padding: 0; border: 0; border-radius: 2px;
+    background: transparent; color: var(--cf-text-muted); cursor: pointer;
+}
+.module-visibility-btn:hover { background: #ececec; color: var(--cf-text); }
+.module-visibility-btn svg { width: 17px; height: 17px; }
+.module-row.is-hidden .module-name { opacity: .55; }
+.module-row.is-hidden .module-visibility-btn { color: #a3a3a3; }
 .module-pick-item { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 6px; background: #fafafa; border: 1px solid var(--cf-border); border-radius: 2px; cursor: pointer; font-size: 14px; }
 .module-pick-item:hover { background: #f0f4ff; border-color: var(--cf-primary); }
 /* 热力图参数字段紧凑排列，避免三个输入框撑满整行 */
@@ -1193,8 +1202,9 @@ button.theme-tab { border: none; background: none; font-family: inherit; line-he
 }
 .cover-action-menu > button:hover { background: #f3f4f6; }
 .cover-action-menu > button.cover-action-danger { color: #dc2626; }
-.cover-action-menu.is-link { width: 250px; padding: 8px; }
-.cover-action-menu.is-link > input { width: 100%; min-width: 0; font-size: 13px; }
+.cover-action-menu.is-link { width: 250px; max-width: calc(100vw - 32px); padding: 8px; box-sizing: border-box; }
+.cover-action-menu.is-link > input { width: 100%; min-width: 0; max-width: 100%; font-size: 13px; box-sizing: border-box; }
+.carousel-img-item .cover-action-menu.is-link { width: calc(100% - 14px); min-width: 0; right: 7px; }
 .cover-link-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 .cover-link-actions button { border: 0; background: #f3f4f6; border-radius: 5px; padding: 5px 10px; cursor: pointer; }
 .cover-link-actions button.is-primary { background: #111; color: #fff; }
@@ -1521,6 +1531,18 @@ html.dark-mode .item-dots-btn:hover { background: #2b2d35; color: #e5e7eb; }
 .notify-feed-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
 .notify-feed-time { margin-left: auto; font-size: 11px; color: #999; font-weight: 400; }
 .notify-feed-content { font-size: 12px; color: #666; margin-top: 4px; line-height: 1.6; }
+
+/* GitHub / 四季模块编辑 */
+.module-subsection { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--cf-border); }
+.module-subsection h4 { margin: 0 0 12px; font-size: 14px; }
+.gh-inline-row { display: grid; grid-template-columns: 1fr 1.5fr auto; gap: 8px; margin-bottom: 8px; }
+.gh-repository-row { margin-bottom: 10px; padding: 10px; border: 1px dashed var(--cf-border); border-radius: 2px; }
+.gh-repository-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
+.gh-repository-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.gh-repository-row textarea { width: 100%; }
+@media (max-width: 600px) {
+    .gh-inline-row, .gh-repository-grid { grid-template-columns: 1fr; }
+}
 
 /* 时间线编辑面板行 */
 .tl-row {

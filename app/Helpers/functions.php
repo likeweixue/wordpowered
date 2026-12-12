@@ -408,6 +408,10 @@ if (!function_exists('wp_home_module_types')) {
             'comments'  => '显示评论',
             'tags'      => '标签滚动',
             'timeline'  => '时间线',
+            'promise'   => '约定',
+            'github-profile' => 'GitHub 主页',
+            'seasons'   => '四季',
+            'letter-comments' => '云中锦书（评论）',
             'html'      => 'HTML 自定义',
             'background' => '背景',
             'posts'      => '文章列表（双栏）',
@@ -579,7 +583,7 @@ if (!function_exists('wp_home_module_defaults')) {
 
 if (!function_exists('wp_home_modules')) {
     /** 读取当前首页模块配置；未保存则返回默认（迁移后的）配置 */
-    function wp_home_modules(string $slug): array
+    function wp_home_modules(string $slug, bool $includeHidden = false): array
     {
         $raw = (string)setting('theme_' . $slug . '_home_modules', '');
         if ($raw !== '') {
@@ -594,6 +598,9 @@ if (!function_exists('wp_home_modules')) {
                     }
                 }
                 unset($m);
+                if (!$includeHidden) {
+                    $data = array_values(array_filter($data, fn($m) => empty($m['hidden'])));
+                }
                 return $data;
             }
         }

@@ -39,6 +39,41 @@ function render_category_archive(array $category): void
     render_template('footer');
 }
 
+// 渲染四季归档（按文章发布月份归类）
+function render_season_archive(string $seasonKey): void
+{
+    $definitions = [
+        'spring' => ['name' => '春', 'description' => '3 月至 5 月发布的文章', 'months' => [3, 4, 5]],
+        'summer' => ['name' => '夏', 'description' => '6 月至 8 月发布的文章', 'months' => [6, 7, 8]],
+        'autumn' => ['name' => '秋', 'description' => '9 月至 11 月发布的文章', 'months' => [9, 10, 11]],
+        'winter' => ['name' => '冬', 'description' => '12 月至次年 2 月发布的文章', 'months' => [12, 1, 2]],
+    ];
+    $definition = $definitions[$seasonKey];
+    $monthList = implode(',', $definition['months']);
+    $perPage = (int)setting('posts_per_page', '10');
+    $pageNum = max(1, (int)($_GET['p'] ?? 1));
+    $offset = ($pageNum - 1) * $perPage;
+    $total = (int)\App\Core\Database::fetch(
+        "SELECT COUNT(*) AS c FROM posts
+         WHERE status = 'published' AND MONTH(COALESCE(published_at, created_at)) IN ($monthList)"
+    )['c'];
+    $posts = \App\Core\Database::fetchAll(
+        "SELECT p.*, c.name AS category_name, c.slug AS category_slug, u.nickname AS author_name, u.avatar AS author_avatar
+         FROM posts p
+         LEFT JOIN categories c ON p.category_id = c.id
+         LEFT JOIN users u ON p.author_id = u.id
+         WHERE p.status = 'published' AND MONTH(COALESCE(p.published_at, p.created_at)) IN ($monthList)
+         ORDER BY COALESCE(p.published_at, p.created_at) DESC
+         LIMIT $perPage OFFSET $offset"
+    );
+    $totalPages = max(1, (int)ceil($total / $perPage));
+    $category = ['id' => 0, 'name' => $definition['name'] . '季', 'slug' => '', 'description' => $definition['description'], 'cover' => ''];
+    $archiveCategories = Category::all();
+    render_template('header', ['pageTitle' => $definition['name'] . '季文章']);
+    render_template('archive', compact('posts', 'pageNum', 'totalPages', 'category', 'archiveCategories'));
+    render_template('footer');
+}
+
 // 渲染标签归档（/tag/{slug} 与短链 /{slug} 共用）
 function render_tag_archive(array $tag): void
 {
@@ -513,6 +548,10 @@ if ($path === '/' || $path === '/index.php') {
         exit;
     }
     render_category_archive($category);
+
+} elseif (preg_match('#^/season/(spring|summer|autumn|winter)$#', $path, $m)) {
+    // 四季归档
+    render_season_archive($m[1]);
 
 } elseif (preg_match('#^/tag/([^/]+)$#', $path, $m)) {
     // 标签归档

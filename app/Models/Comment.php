@@ -52,6 +52,37 @@ class Comment
         );
     }
 
+    /** 按指定 ID 顺序读取已审核且所属文章已发布的评论。 */
+    public static function byIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if (!$ids) {
+            return [];
+        }
+        $place = implode(',', array_fill(0, count($ids), '?'));
+        $rows = Database::fetchAll(
+            "SELECT c.id, c.post_id, c.user_id, c.content, c.created_at,
+                    COALESCE(NULLIF(u.nickname, ''), c.author_name) AS author_name,
+                    p.title AS post_title, p.slug AS post_slug
+             FROM comments c
+             JOIN posts p ON p.id = c.post_id AND p.status = 'published'
+             LEFT JOIN users u ON u.id = c.user_id
+             WHERE c.id IN ($place) AND c.status = 'approved'",
+            $ids
+        );
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int)$row['id']] = $row;
+        }
+        $out = [];
+        foreach ($ids as $id) {
+            if (isset($map[$id])) {
+                $out[] = $map[$id];
+            }
+        }
+        return $out;
+    }
+
     public static function create(array $data): int
     {
         $autoApprove = (int)setting('comment_auto_approve', 1);

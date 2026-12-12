@@ -4279,7 +4279,8 @@ var WP_MODULE_TYPE_LABELS = {
     topbar: '顶栏', cover: '封面图 / 轮播图', heatmap: '热力图', latest: '最新文章',
     category: '分类文章', 'featured-category': '精选分类', 'featured-tag': '精选标签', pinned: '置顶精选',
     waterfall: '瀑布流', comments: '显示评论',
-    tags: '标签滚动', timeline: '时间线', html: 'HTML 自定义', background: '背景',
+    tags: '标签滚动', timeline: '时间线', promise: '约定', 'github-profile': 'GitHub 主页',
+    seasons: '四季', 'letter-comments': '云中锦书（评论）', html: 'HTML 自定义', background: '背景',
     posts: '文章列表（双栏）', 'author-card': '管理员卡片', categories: '分类列表', 'tags-cloud': '标签云', footer: '底栏'
 };
 
@@ -4307,6 +4308,9 @@ function wp_module_field_sync(e) {
     wp_sync_modules_input();
     if (key === 'style' && wp_modules[wp_editing_index].type === 'heatmap') {
         wp_heatmap_toggle_settings(val);
+    }
+    if (key === 'auto_seasons' && wp_modules[wp_editing_index].type === 'seasons') {
+        wp_seasons_toggle_mode();
     }
 }
 
@@ -4357,6 +4361,10 @@ function wp_module_summary(mod) {
         case 'pinned': return '已选 ' + ((s.post_ids || []).length) + ' 篇 · 每行 ' + (s.columns || 3) + ' 个';
         case 'waterfall': return (s.count || 9) + ' 篇';
         case 'comments': return s.show_all ? '全部评论' : (s.count || 8) + ' 条';
+        case 'promise': return (s.start_date || '未设开始') + ' 至 ' + (s.end_date || '未设结束');
+        case 'github-profile': return ((s.websites || []).length) + ' 个网站 · ' + ((s.repositories || []).length) + ' 个仓库';
+        case 'seasons': return (s.auto_seasons == null || s.auto_seasons ? '按季节自动归类' : '自定义分类') + ' · 每行 ' + (s.columns || 3) + ' 个';
+        case 'letter-comments': return '已选 ' + ((s.comment_ids || []).length) + ' 条评论';
         case 'html': return s.content ? '已填写内容' : '空内容';
         case 'background': return (s.bg ? '已设置背景' : '默认背景') + ' · 每页 ' + (s.per_page || 10) + ' 篇';
         case 'posts': return '每页 ' + (s.per_page || 10) + ' 篇';
@@ -4375,18 +4383,22 @@ function wp_render_module_list() {
     list.innerHTML = '';
     wp_modules.forEach(function (mod) {
         var row = document.createElement('div');
-        row.className = 'module-row';
+        row.className = 'module-row' + (mod.hidden ? ' is-hidden' : '');
         row.draggable = true;
         row.setAttribute('data-id', mod.id);
         var label = WP_MODULE_TYPE_LABELS[mod.type] || mod.type;
-        var summary = wp_module_summary(mod);
+        var summary = (mod.hidden ? '已隐藏' + (wp_module_summary(mod) ? ' · ' : '') : '') + wp_module_summary(mod);
         var safeId = String(mod.id).replace(/'/g, "\\'");
+        var eyeIcon = mod.hidden
+            ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.7 5.1A10.8 10.8 0 0 1 12 5c7 0 10 7 10 7a17 17 0 0 1-2.1 3.1M6.6 6.6C3.2 8.8 2 12 2 12s3 7 10 7c1.8 0 3.4-.4 4.8-1.1M3 3l18 18M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>'
+            : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
         row.innerHTML =
             '<span class="module-drag" title="拖拽排序">⠿</span>' +
             '<span class="module-name" onclick="wp_open_module_settings(\'' + safeId + '\')">' +
               wp_esc_html(label) + (summary ? ' <small>' + wp_esc_html(summary) + '</small>' : '') +
             '</span>' +
             '<span class="module-actions">' +
+              '<button type="button" class="module-visibility-btn" onclick="wp_toggle_module_visibility(\'' + safeId + '\')" title="' + (mod.hidden ? '显示模块' : '隐藏模块') + '" aria-label="' + (mod.hidden ? '显示模块' : '隐藏模块') + '" aria-pressed="' + (mod.hidden ? 'true' : 'false') + '">' + eyeIcon + '</button>' +
               '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_module_settings(\'' + safeId + '\')">设置</button>' +
               '<button type="button" class="btn btn-sm btn-danger" onclick="wp_remove_module(\'' + safeId + '\')">删除</button>' +
             '</span>';
@@ -4405,6 +4417,16 @@ function wp_render_module_list() {
         list.appendChild(row);
     });
     wp_sync_modules_input();
+}
+
+function wp_toggle_module_visibility(id) {
+    for (var i = 0; i < wp_modules.length; i++) {
+        if (wp_modules[i].id === id) {
+            wp_modules[i].hidden = wp_modules[i].hidden ? 0 : 1;
+            break;
+        }
+    }
+    wp_render_module_list();
 }
 
 function wp_reorder_modules(draggedId, targetId) {
@@ -4442,6 +4464,22 @@ function wp_module_default_settings(type) {
         case 'tags-cloud': return { title: '标签云' };
         case 'tags': return {};
         case 'timeline': return { title: '时间线', direction: 'vertical-down', items: [] };
+        case 'promise': return { title: '共赴十年之约', start_date: '2020-05-31', end_date: '2030-05-31' };
+        case 'github-profile':
+            var ghRepos = [];
+            for (var ghIndex = 0; ghIndex < 6; ghIndex++) {
+                ghRepos.push({ name: '', url: '', description: '', language: '', stars: 0, forks: 0 });
+            }
+            return { title: '开源与作品', avatar: '', name: '', username: '', bio: '', profile_url: '', websites: [], repositories: ghRepos };
+        case 'seasons':
+            return {
+                title: '四季', auto_seasons: 1, columns: 3, radius: 18,
+                spring_label: '春', spring_image: '', spring_category: 0,
+                summer_label: '夏', summer_image: '', summer_category: 0,
+                autumn_label: '秋', autumn_image: '', autumn_category: 0,
+                winter_label: '冬', winter_image: '', winter_category: 0
+            };
+        case 'letter-comments': return { title: '云中锦书', comment_ids: [] };
         case 'footer': return { menu_id: '', bg: '', desc: '', copyright: '' };
         default: return {};
     }
@@ -4482,6 +4520,8 @@ function wp_open_module_settings(id) {
     document.getElementById('module-settings-modal').style.display = 'flex';
     if (mod.type === 'cover') { wp_render_cover_image_list(); }
     if (mod.type === 'timeline') { wp_render_timeline_rows(); }
+    if (mod.type === 'github-profile') { wp_render_github_rows(); }
+    if (mod.type === 'seasons') { wp_seasons_toggle_mode(); }
     if (mod.type === 'heatmap') { wp_heatmap_toggle_settings(mod.settings.style || 'wave'); }
 }
 function wp_close_module_settings() {
@@ -4779,6 +4819,58 @@ function wp_module_settings_html(mod) {
             h += '<div class="form-group"><label>时间线条目</label><div id="tl-module-rows"></div>' +
                 '<button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="wp_module_timeline_add()">+ 添加条目</button></div>';
             break;
+        case 'promise':
+            h += txtField('约定标题', 'title', s.title, '例如：共赴十年之约');
+            h += '<div class="form-row"><div class="form-group"><label>开始日期</label><input type="date" data-module-field data-key="start_date" value="' + esc(s.start_date || '') + '"></div>' +
+                '<div class="form-group"><label>结束日期</label><input type="date" data-module-field data-key="end_date" value="' + esc(s.end_date || '') + '"></div></div>';
+            h += '<p class="hint">前台会根据当前日期自动显示约定进度；未到开始日期为 0%，超过结束日期为 100%。</p>';
+            break;
+        case 'github-profile':
+            h += txtField('模块标题', 'title', s.title, '开源与作品');
+            h += wp_module_bg_field_html('avatar', '头像', s.avatar, '留空则使用清越主题 Logo。');
+            h += txtField('显示名称', 'name', s.name, '留空使用站点名称');
+            h += txtField('用户名', 'username', s.username, '例如：likeweixue');
+            h += areaField('个人简介', 'bio', s.bio, '留空使用站点描述');
+            h += txtField('GitHub 主页链接', 'profile_url', s.profile_url, 'https://github.com/username');
+            h += '<div class="form-group"><label>个人网站（可添加多个）</label><div id="gh-website-rows"></div>' +
+                '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_github_add_website()">+ 添加网站</button></div>';
+            h += '<div class="form-group"><label>仓库</label><div id="gh-repository-rows"></div>' +
+                '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_github_add_repository()">+ 添加仓库</button>' +
+                '<p class="hint">默认 6 个，建议保持偶数（6 个或 8 个）；超过 8 个会显得拥挤。仓库名称与链接填写后才会在前台显示。</p></div>';
+            break;
+        case 'seasons':
+            h += txtField('模块标题', 'title', s.title, '四季');
+            h += '<div class="form-group"><label class="switch-field"><span class="switch-field-label">四季归类（按文章发布月份自动归入春夏秋冬）</span>' +
+                '<span class="switch"><input type="checkbox" data-module-field data-key="auto_seasons" value="1"' + (s.auto_seasons == null || s.auto_seasons ? ' checked' : '') + '><span class="switch-track"></span></span></label></div>';
+            h += '<p class="hint">春季为 3–5 月，夏季为 6–8 月，秋季为 9–11 月，冬季为 12 月至次年 2 月。关闭开关后，可为每一季指定文章分类。</p>';
+            h += '<div class="form-row"><div class="form-group"><label>每排数量</label><select data-module-field data-key="columns">' +
+                [1, 2, 3].map(function (n) { return '<option value="' + n + '"' + (String(s.columns || 3) === String(n) ? ' selected' : '') + '>' + n + ' 个</option>'; }).join('') + '</select></div>' +
+                numField('大图 R 角（px）', 'radius', s.radius == null ? 18 : s.radius, 0, 40) + '</div>';
+            var seasonDefs = [
+                { key: 'spring', label: '春' }, { key: 'summer', label: '夏' },
+                { key: 'autumn', label: '秋' }, { key: 'winter', label: '冬' }
+            ];
+            seasonDefs.forEach(function (season) {
+                h += '<div class="module-subsection"><h4>' + season.label + '季</h4>';
+                h += txtField('卡片名称', season.key + '_label', s[season.key + '_label'] || season.label, season.label);
+                h += wp_module_bg_field_html(season.key + '_image', season.label + '季大图', s[season.key + '_image'], '留空时优先使用该季最新文章的封面。');
+                h += '<div class="form-group" data-season-category><label>指定文章分类</label><select data-module-field data-key="' + season.key + '_category"><option value="0">请选择分类</option>';
+                (WP_MODULE_CATEGORIES || []).forEach(function (c) {
+                    h += '<option value="' + c.id + '"' + (String(s[season.key + '_category']) === String(c.id) ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+                });
+                h += '</select></div></div>';
+            });
+            break;
+        case 'letter-comments':
+            h += txtField('模块标题', 'title', s.title, '云中锦书');
+            h += '<div class="form-group"><label>选择前台展示的评论（可多选）</label><select multiple size="12" data-module-field data-key="comment_ids" style="min-height:240px;">';
+            (WP_MODULE_COMMENTS || []).forEach(function (c) {
+                var picked = (s.comment_ids || []).map(String).indexOf(String(c.id)) >= 0;
+                var label = '#' + c.id + ' · ' + c.author_name + ' · ' + c.post_title + '：' + c.content;
+                h += '<option value="' + c.id + '"' + (picked ? ' selected' : '') + '>' + esc(label) + '</option>';
+            });
+            h += '</select><span class="hint" style="display:block;margin-top:6px;">按住 Ctrl / Command 可多选。仅列出已审核评论；评论后续被取消审核或文章被取消发布时，前台会自动隐藏。</span></div>';
+            break;
         case 'html':
             h += areaField('HTML 内容', 'content', s.content, '在此粘贴自定义 HTML，将原样输出到前台');
             h += '<p class="hint">内容由管理员填写，会原样输出（包含其中的样式与脚本），请确保来源可信。</p>';
@@ -4835,6 +4927,92 @@ function wp_module_timeline_add() {
     mod.settings.items.push({ date: '', title: '', content: '' });
     wp_render_timeline_rows();
     wp_sync_modules_input();
+}
+
+// ===== GitHub 主页模块：网站与仓库编辑 =====
+function wp_github_collection(key) {
+    if (wp_editing_index < 0) { return []; }
+    var settings = wp_modules[wp_editing_index].settings;
+    if (!Array.isArray(settings[key])) { settings[key] = []; }
+    return settings[key];
+}
+function wp_github_bind_row(row, collection, index) {
+    row.querySelectorAll('[data-gh-key]').forEach(function (input) {
+        input.addEventListener('input', function () {
+            var key = input.getAttribute('data-gh-key');
+            collection[index][key] = input.type === 'number' ? (parseInt(input.value, 10) || 0) : input.value;
+            wp_sync_modules_input();
+        });
+    });
+}
+function wp_render_github_websites() {
+    var list = document.getElementById('gh-website-rows');
+    if (!list) { return; }
+    var websites = wp_github_collection('websites');
+    list.innerHTML = '';
+    websites.forEach(function (site, i) {
+        var row = document.createElement('div');
+        row.className = 'gh-inline-row';
+        row.innerHTML = '<input type="text" data-gh-key="title" placeholder="网站名称" value="' + wp_esc_html(site.title || '') + '">' +
+            '<input type="url" data-gh-key="url" placeholder="https://..." value="' + wp_esc_html(site.url || '') + '">' +
+            '<button type="button" class="btn btn-sm btn-secondary">删除</button>';
+        wp_github_bind_row(row, websites, i);
+        row.querySelector('button').addEventListener('click', function () {
+            websites.splice(i, 1);
+            wp_render_github_websites();
+            wp_sync_modules_input();
+        });
+        list.appendChild(row);
+    });
+}
+function wp_render_github_repositories() {
+    var list = document.getElementById('gh-repository-rows');
+    if (!list) { return; }
+    var repos = wp_github_collection('repositories');
+    list.innerHTML = '';
+    repos.forEach(function (repo, i) {
+        var row = document.createElement('div');
+        row.className = 'gh-repository-row';
+        row.innerHTML = '<div class="gh-repository-head"><strong>仓库 ' + (i + 1) + '</strong><button type="button" class="btn btn-sm btn-secondary">删除</button></div>' +
+            '<div class="gh-repository-grid">' +
+                '<input type="text" data-gh-key="name" placeholder="仓库名称" value="' + wp_esc_html(repo.name || '') + '">' +
+                '<input type="url" data-gh-key="url" placeholder="仓库链接 https://..." value="' + wp_esc_html(repo.url || '') + '">' +
+                '<input type="text" data-gh-key="language" placeholder="语言，如 PHP" value="' + wp_esc_html(repo.language || '') + '">' +
+                '<input type="number" min="0" data-gh-key="stars" title="Star 数" placeholder="Star 数" value="' + (parseInt(repo.stars, 10) || 0) + '">' +
+                '<input type="number" min="0" data-gh-key="forks" title="Fork 数" placeholder="Fork 数" value="' + (parseInt(repo.forks, 10) || 0) + '">' +
+            '</div>' +
+            '<textarea data-gh-key="description" rows="2" placeholder="仓库简介">' + wp_esc_html(repo.description || '') + '</textarea>';
+        wp_github_bind_row(row, repos, i);
+        row.querySelector('.gh-repository-head button').addEventListener('click', function () {
+            repos.splice(i, 1);
+            wp_render_github_repositories();
+            wp_sync_modules_input();
+        });
+        list.appendChild(row);
+    });
+}
+function wp_render_github_rows() {
+    wp_render_github_websites();
+    wp_render_github_repositories();
+}
+function wp_github_add_website() {
+    wp_github_collection('websites').push({ title: '', url: '' });
+    wp_render_github_websites();
+    wp_sync_modules_input();
+}
+function wp_github_add_repository() {
+    wp_github_collection('repositories').push({ name: '', url: '', description: '', language: '', stars: 0, forks: 0 });
+    wp_render_github_repositories();
+    wp_sync_modules_input();
+}
+function wp_seasons_toggle_mode() {
+    var body = document.getElementById('module-settings-body');
+    if (!body) { return; }
+    var toggle = body.querySelector('[data-key="auto_seasons"]');
+    var automatic = !toggle || toggle.checked;
+    body.querySelectorAll('[data-season-category]').forEach(function (field) {
+        field.style.display = automatic ? 'none' : '';
+    });
 }
 
 function wp_cover_action_menu_html(index) {

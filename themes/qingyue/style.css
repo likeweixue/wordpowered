@@ -1032,3 +1032,153 @@ body.dark-mode .featured-item-title { color: #e5e7eb; }
 .links-card-logo-fallback { display: none; font-size: 14px; font-weight: 600; color: var(--text-muted); }
 .links-card-logo.is-empty .links-card-logo-fallback { display: inline; }
 body.dark-mode .links-card-logo { background: #2a2f3a; }
+
+/* 可配置的文字颜色 */
+body .site-header .main-nav > a,
+body .site-header .nav-dropdown > a { color: var(--header-text, var(--text-muted)); }
+body .site-header .main-nav > a:hover,
+body .site-header .nav-dropdown:hover > a,
+body .site-header .dropdown-menu a:hover { color: var(--primary); }
+body .site-footer .footer-menu a { color: var(--footer-text, var(--text-muted)); }
+body .site-footer .footer-menu a:hover { color: var(--primary); }
+body .post-title a,
+body .single-title,
+body .single-title a { color: var(--post-title-color, var(--text)); }
+body .post-title a:hover,
+body .single-title a:hover { color: var(--primary); }
+
+/* ===== 约定 ===== */
+.promise-module { padding: 56px 0; }
+.promise-card {
+    position: relative; min-height: 360px; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; color: #cf9292;
+}
+.promise-eyebrow { position: relative; z-index: 2; margin-bottom: 10px; font-size: 11px; letter-spacing: 2px; opacity: .72; }
+.promise-title { position: relative; z-index: 2; margin: 0; font-size: 30px; font-weight: 600; letter-spacing: 2px; }
+.promise-orbit {
+    position: absolute; top: 68px; left: 50%; width: 390px; height: 112px;
+    border: 1px solid rgba(207, 146, 146, .28); border-radius: 50%;
+    transform: translateX(-50%) rotate(-13deg);
+}
+.promise-orbit::after {
+    content: ''; position: absolute; inset: 12px -24px;
+    border: 1px solid rgba(207, 146, 146, .15); border-radius: 50%; transform: rotate(24deg);
+}
+.promise-dates { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; }
+.promise-dates span { width: 128px; height: 1px; background: rgba(207, 146, 146, .34); }
+.promise-progress { position: relative; z-index: 2; margin-top: 44px; }
+.promise-progress strong { font-size: 22px; font-weight: 500; }
+
+/* ===== GitHub 个人主页 ===== */
+.github-profile-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.github-profile-head .module-heading { margin: 0; }
+.github-profile-head > a { font-size: 13px; }
+.github-profile-layout {
+    display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px;
+    padding: 28px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+}
+.github-profile-card { min-width: 0; padding-right: 26px; border-right: 1px solid var(--border); }
+.github-profile-avatar { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; border-radius: 50%; background: var(--bg); border: 1px solid var(--border); }
+.github-profile-card h3 { margin: 18px 0 0; font-size: 23px; line-height: 1.3; color: var(--text); }
+.github-profile-username { margin: 2px 0 14px; color: var(--text-muted); font-size: 16px; }
+.github-profile-bio { color: var(--text); font-size: 14px; line-height: 1.7; }
+.github-profile-button {
+    display: block; margin: 16px 0; padding: 7px 12px; border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text); background: var(--bg); text-align: center; font-size: 13px; font-weight: 600;
+}
+.github-profile-button:hover { border-color: var(--primary); color: var(--primary); }
+.github-profile-sites { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+.github-profile-sites a { display: flex; align-items: flex-start; gap: 8px; color: var(--text-muted); font-size: 13px; word-break: break-all; }
+.github-profile-sites a:hover { color: var(--primary); }
+.github-profile-sites svg { flex-shrink: 0; margin-top: 3px; }
+.github-repo-area { min-width: 0; }
+.github-repo-area-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; color: var(--text); font-size: 14px; }
+.github-repo-area-title small { color: var(--text-muted); font-weight: 400; }
+.github-repo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.github-repo-card { min-width: 0; min-height: 142px; padding: 16px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.github-repo-title-row { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--text-muted); }
+.github-repo-title-row a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.github-repo-title-row > span { flex-shrink: 0; margin-left: auto; padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); font-size: 11px; }
+.github-repo-description { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 12px 0; color: var(--text-muted); font-size: 13px; line-height: 1.6; }
+.github-repo-meta { display: flex; align-items: center; gap: 14px; margin-top: 14px; color: var(--text-muted); font-size: 12px; }
+.github-repo-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.github-repo-meta i { width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
+.github-repo-empty { display: flex; align-items: center; justify-content: center; min-height: 180px; border: 1px dashed var(--border); color: var(--text-muted); font-size: 13px; text-align: center; padding: 24px; }
+
+/* ===== 四季大图 ===== */
+.seasons-grid { display: grid; gap: 18px; }
+.season-card {
+    position: relative; display: block; height: 420px; overflow: hidden; isolation: isolate;
+    border-radius: var(--season-radius, 18px); background: #829b82; color: #fff;
+}
+.season-summer { background: #547a70; }
+.season-autumn { background: #a56d46; }
+.season-winter { background: #657586; }
+.season-card > img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; transition: transform .55s ease; }
+.season-card-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to bottom, rgba(0,0,0,.04) 35%, rgba(0,0,0,.72)); }
+.season-card-content { position: absolute; inset: auto 24px 24px; display: flex; flex-direction: column; align-items: flex-start; color: #fff; }
+.season-card-content small { font-size: 11px; letter-spacing: 3px; opacity: .8; }
+.season-card-content strong { margin: 4px 0 12px; font-family: "Songti SC", "STSong", serif; font-size: 52px; font-weight: 500; line-height: 1.2; text-shadow: 0 2px 16px rgba(0,0,0,.3); }
+.season-card-content > span { font-size: 13px; opacity: .86; }
+.season-card:hover { color: #fff; }
+.season-card:hover > img { transform: scale(1.045); }
+.season-card:hover .season-card-content > span { opacity: 1; text-decoration: underline; }
+
+/* ===== 云中锦书：悬线古风评论 ===== */
+.letter-comments-module { overflow: hidden; padding-top: 54px; padding-bottom: 64px; }
+.letter-comments-head { text-align: center; }
+.letter-comments-head > span { color: #a1835c; font-size: 10px; letter-spacing: 3px; }
+.letter-comments-head h2 { margin: 6px 0; color: var(--text); font-family: "Songti SC", "STSong", serif; font-size: 30px; font-weight: 500; letter-spacing: 4px; }
+.letter-comments-head p { color: var(--text-muted); font-size: 13px; }
+.letter-clothesline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 42px; padding-top: 0; border-top: 2px solid #9b7c53; }
+.letter-hanger { min-width: 0; transform-origin: 50% 0; animation: letter-sway 5.8s ease-in-out infinite alternate; animation-delay: calc(var(--letter-order) * -.8s); }
+.letter-string { position: relative; display: block; width: 2px; height: 58px; margin: 0 auto; background: #9b7c53; }
+.letter-hanger:nth-child(3n+2) .letter-string { height: 82px; }
+.letter-hanger:nth-child(3n) .letter-string { height: 68px; }
+.letter-string i { position: absolute; left: 50%; bottom: -4px; width: 10px; height: 10px; border: 2px solid #80633f; border-radius: 50%; background: #d7bd8d; transform: translateX(-50%); }
+.letter-paper {
+    position: relative; min-height: 238px; padding: 32px 25px 24px;
+    color: #493c2c; background-color: #f3e5c4;
+    background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 29px, rgba(123,91,51,.1) 30px);
+    clip-path: polygon(1% 0, 99% 1%, 100% 97%, 96% 100%, 74% 99%, 52% 100%, 27% 99%, 0 100%);
+    filter: drop-shadow(0 10px 10px rgba(65,45,23,.14));
+}
+.letter-seal { position: absolute; top: 18px; right: 18px; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 2px solid #a54c3d; border-radius: 50%; color: #a54c3d; font-family: "Songti SC", serif; font-size: 15px; transform: rotate(9deg); opacity: .82; }
+.letter-content { margin: 0 0 24px; padding-right: 12px; font-family: "Songti SC", "STSong", serif; font-size: 15px; line-height: 2; word-break: break-word; }
+.letter-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid rgba(123,91,51,.22); font-size: 12px; }
+.letter-meta strong { font-family: "Songti SC", serif; font-weight: 600; }
+.letter-meta time { color: #806c50; }
+.letter-post { display: block; margin-top: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #866c43; font-size: 12px; }
+.letter-post:hover { color: #a54c3d; }
+@keyframes letter-sway {
+    0% { transform: rotate(-1.2deg) translateY(0); }
+    100% { transform: rotate(1.5deg) translateY(4px); }
+}
+
+@media (max-width: 900px) {
+    .github-profile-layout { grid-template-columns: 200px minmax(0, 1fr); gap: 20px; padding: 20px; }
+    .github-profile-card { padding-right: 18px; }
+    .letter-clothesline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+    .github-profile-layout { grid-template-columns: 1fr; }
+    .github-profile-card { padding: 0 0 22px; border-right: 0; border-bottom: 1px solid var(--border); }
+    .github-profile-avatar { width: 180px; }
+    .season-card { height: 340px; }
+    .promise-card { min-height: 320px; }
+    .promise-orbit { width: 310px; }
+}
+@media (max-width: 560px) {
+    .github-repo-grid { grid-template-columns: 1fr; }
+    .github-profile-head { align-items: flex-start; flex-direction: column; }
+    .seasons-grid, .letter-clothesline { grid-template-columns: 1fr; }
+    .season-card { height: 360px; }
+    .promise-title { font-size: 25px; }
+    .promise-orbit { width: 270px; }
+    .letter-hanger { max-width: 360px; width: 100%; margin: 0 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .letter-hanger { animation: none; }
+    .season-card > img { transition: none; }
+}

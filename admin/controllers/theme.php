@@ -63,6 +63,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             // 清洗：过滤封面图 base64 预览数据，补齐字段
             $clean = [];
+            $cleanModuleUrl = static function ($value): string {
+                $value = trim((string)$value);
+                if ($value === '') {
+                    return '';
+                }
+                if (preg_match('#^https?://#i', $value)
+                    || (str_starts_with($value, '/') && !str_starts_with($value, '//'))
+                    || preg_match('#^[a-zA-Z0-9_./-]+$#', $value)) {
+                    return $value;
+                }
+                return '';
+            };
             foreach ($modules as $m) {
                 if (!is_array($m) || empty($m['type'])) {
                     continue;
@@ -111,9 +123,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     $settings['items'] = $items;
                 }
+                if ($type === 'promise') {
+                    foreach (['start_date' => '2020-05-31', 'end_date' => '2030-05-31'] as $dateKey => $dateDefault) {
+                        $dateValue = (string)($settings[$dateKey] ?? '');
+                        $settings[$dateKey] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateValue) && strtotime($dateValue) !== false ? $dateValue : $dateDefault;
+                    }
+                }
+                if ($type === 'github-profile') {
+                    $settings['avatar'] = $cleanModuleUrl($settings['avatar'] ?? '');
+                    $settings['profile_url'] = $cleanModuleUrl($settings['profile_url'] ?? '');
+                    $websites = [];
+                    foreach (($settings['websites'] ?? []) as $website) {
+                        if (!is_array($website)) {
+                            continue;
+                        }
+                        $websiteUrl = $cleanModuleUrl($website['url'] ?? '');
+                        if ($websiteUrl === '') {
+                            continue;
+                        }
+                        $websites[] = ['title' => trim((string)($website['title'] ?? '')), 'url' => $websiteUrl];
+                    }
+                    $settings['websites'] = $websites;
+                    $repositories = [];
+                    foreach (($settings['repositories'] ?? []) as $repository) {
+                        if (!is_array($repository)) {
+                            continue;
+                        }
+                        $repositories[] = [
+                            'name' => trim((string)($repository['name'] ?? '')),
+                            'url' => $cleanModuleUrl($repository['url'] ?? ''),
+                            'description' => trim((string)($repository['description'] ?? '')),
+                            'language' => trim((string)($repository['language'] ?? '')),
+                            'stars' => max(0, (int)($repository['stars'] ?? 0)),
+                            'forks' => max(0, (int)($repository['forks'] ?? 0)),
+                        ];
+                    }
+                    $settings['repositories'] = $repositories;
+                }
+                if ($type === 'seasons') {
+                    $settings['auto_seasons'] = !empty($settings['auto_seasons']) ? 1 : 0;
+                    $settings['columns'] = max(1, min(3, (int)($settings['columns'] ?? 3)));
+                    $settings['radius'] = max(0, min(40, (int)($settings['radius'] ?? 18)));
+                    foreach (['spring' => '春', 'summer' => '夏', 'autumn' => '秋', 'winter' => '冬'] as $seasonKey => $seasonLabel) {
+                        $settings[$seasonKey . '_label'] = trim((string)($settings[$seasonKey . '_label'] ?? '')) ?: $seasonLabel;
+                        $settings[$seasonKey . '_image'] = $cleanModuleUrl($settings[$seasonKey . '_image'] ?? '');
+                        $settings[$seasonKey . '_category'] = max(0, (int)($settings[$seasonKey . '_category'] ?? 0));
+                    }
+                }
+                if ($type === 'letter-comments') {
+                    $commentIds = array_values(array_unique(array_filter(array_map('intval', (array)($settings['comment_ids'] ?? [])))));
+                    $settings['comment_ids'] = $commentIds;
+                }
                 $clean[] = [
                     'id'       => !empty($m['id']) ? (string)$m['id'] : ($type . '-' . substr(md5(uniqid('', true)), 0, 6)),
                     'type'     => $type,
+                    'hidden'   => !empty($m['hidden']) ? 1 : 0,
                     'settings' => $settings,
                 ];
             }
@@ -126,12 +190,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($action === 'save_color') {
             $slug = $_POST['theme'] ?? 'default';
-            Setting::save([
+            $colorSettings = [
                 'theme_' . $slug . '_color_header' => normalize_hex_color($_POST['color_header'] ?? '', '#ffffff'),
                 'theme_' . $slug . '_color_footer' => normalize_hex_color($_POST['color_footer'] ?? '', '#ffffff'),
                 'theme_' . $slug . '_color_bg' => normalize_hex_color($_POST['color_bg'] ?? '', '#f7f8fa'),
                 'theme_' . $slug . '_gray_mode' => isset($_POST['gray_mode']) ? '1' : '0',
-            ]);
+            ];
+            if ($slug === 'qingyue') {
+                $colorSettings['theme_qingyue_color_header_text'] = normalize_hex_color($_POST['color_header_text'] ?? '', '#5c7168');
+                $colorSettings['theme_qingyue_color_footer_text'] = normalize_hex_color($_POST['color_footer_text'] ?? '', '#5c7168');
+                $colorSettings['theme_qingyue_color_post_title'] = normalize_hex_color($_POST['color_post_title'] ?? '', '#16241f');
+            }
+            Setting::save($colorSettings);
             flash('success', '颜色设置已保存。');
             redirect('admin/index.php?page=theme&theme=' . urlencode($slug) . '&tab=color');
         }
@@ -438,9 +508,13 @@ if ($currentTheme):
         <div class="form-row">
             <?php
             // 主题可通过 theme.json 的 color_defaults 声明真实默认色
+            $allowedColorDefaults = ['header' => 1, 'footer' => 1, 'bg' => 1];
+            if ($currentTheme['slug'] === 'qingyue') {
+                $allowedColorDefaults += ['header_text' => 1, 'footer_text' => 1, 'post_title' => 1];
+            }
             $themeColorDefaults = array_merge(
-                ['header' => '#ffffff', 'footer' => '#ffffff', 'bg' => '#f7f8fa'],
-                array_intersect_key($currentTheme['color_defaults'] ?? [], ['header' => 1, 'footer' => 1, 'bg' => 1])
+                ['header' => '#ffffff', 'footer' => '#ffffff', 'bg' => '#f7f8fa', 'header_text' => '#5c7168', 'footer_text' => '#5c7168', 'post_title' => '#16241f'],
+                array_intersect_key($currentTheme['color_defaults'] ?? [], $allowedColorDefaults)
             );
             $colorFields = [
                 'color_header' => ['顶栏背景色', 'header'],
@@ -457,6 +531,25 @@ if ($currentTheme):
             </div>
             <?php endforeach; ?>
         </div>
+        <?php if ($currentTheme['slug'] === 'qingyue'): ?>
+        <div class="form-row">
+            <?php
+            $qingyueTextColors = [
+                'color_header_text' => ['顶栏菜单字体颜色', 'header_text'],
+                'color_footer_text' => ['底栏菜单字体颜色', 'footer_text'],
+                'color_post_title' => ['文章标题颜色', 'post_title'],
+            ];
+            foreach ($qingyueTextColors as $fieldName => $fieldMeta):
+                $default = $themeColorDefaults[$fieldMeta[1]];
+                $current = setting('theme_qingyue_' . $fieldName, $default);
+            ?>
+            <div class="form-group">
+                <label><?php echo e($fieldMeta[0]); ?></label>
+                <input type="color" name="<?php echo e($fieldName); ?>" data-color-default="<?php echo e($default); ?>" value="<?php echo e($current); ?>">
+            </div>
+            <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
         <div class="form-group">
             <label>全局灰色（纪念模式）</label>
             <label class="switch-field" style="margin-top:8px;">
@@ -553,7 +646,7 @@ if ($currentTheme):
     </form>
     <?php else: ?>
     <?php
-    $modules = wp_home_modules($currentTheme['slug']);
+    $modules = wp_home_modules($currentTheme['slug'], true);
     $allMenus = Menu::all();
     $allCategories = Category::all();
     $allTags = Tag::all();
@@ -564,6 +657,23 @@ if ($currentTheme):
         fn($p) => ['id' => (int)$p['id'], 'title' => $p['title']],
         \App\Core\Database::fetchAll("SELECT id, title FROM posts WHERE status = 'published' ORDER BY created_at DESC LIMIT 300")
     ), JSON_UNESCAPED_UNICODE);
+    $commentOptions = \App\Core\Database::fetchAll(
+        "SELECT c.id, c.content, COALESCE(NULLIF(u.nickname, ''), c.author_name) AS author_name, p.title AS post_title
+         FROM comments c
+         JOIN posts p ON p.id = c.post_id AND p.status = 'published'
+         LEFT JOIN users u ON u.id = c.user_id
+         WHERE c.status = 'approved'
+         ORDER BY c.created_at DESC LIMIT 300"
+    );
+    $commentsJson = json_encode(array_map(
+        fn($c) => [
+            'id' => (int)$c['id'],
+            'author_name' => $c['author_name'] ?: '匿名',
+            'post_title' => $c['post_title'],
+            'content' => excerpt((string)$c['content'], 60),
+        ],
+        $commentOptions
+    ), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     $modulesJson = json_encode($modules, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     // 仅列出当前主题真正支持（存在对应 partial）的模块
     $typesJson = json_encode(wp_theme_module_types($currentTheme['slug']), JSON_UNESCAPED_UNICODE);
@@ -581,7 +691,7 @@ if ($currentTheme):
                 <button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_module_picker()">+ 添加模块</button>
             </div>
             <div class="module-list" id="module-list"></div>
-            <p class="hint" style="margin:10px 0;">拖拽左侧 ⠿ 调整顺序；点击模块名称或「设置」编辑；可删除不需要的模块（默认全部显示）。前台将按此顺序与显隐渲染。</p>
+            <p class="hint" style="margin:10px 0;">拖拽左侧 ⠿ 调整顺序；点击模块名称或「设置」编辑；点击眼睛可隐藏模块并保留配置，再次点击即可恢复。所有修改保存后生效，前台按此顺序与显隐渲染。</p>
             <button type="submit" class="btn btn-primary">保存设置</button>
         </div>
     </form>
@@ -619,6 +729,7 @@ if ($currentTheme):
     var WP_MODULE_CATEGORIES = <?php echo $catsJson; ?>;
     var WP_MODULE_TAGS = <?php echo $tagsJson; ?>;
     var WP_MODULE_POSTS = <?php echo $postsJson; ?>;
+    var WP_MODULE_COMMENTS = <?php echo $commentsJson; ?>;
     document.addEventListener('DOMContentLoaded', function () {
         if (window.wp_init_module_builder) { wp_init_module_builder(); }
     });

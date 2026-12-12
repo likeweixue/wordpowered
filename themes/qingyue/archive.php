@@ -68,8 +68,9 @@ if ($archiveCover !== '') {
                 <?php foreach ($posts as $post): ?>
                     <article class="post-card">
                         <?php if ($post['cover'] && setting('show_cover', '1') === '1'): ?>
+                            <?php $postCoverUrl = preg_match('#^https?://#i', $post['cover']) ? $post['cover'] : url($post['cover']); ?>
                             <a href="<?php echo url('article/' . $post['slug']); ?>" class="post-cover">
-                                <img src="<?php echo e(url($post['cover'])); ?>" alt="<?php echo e($post['title']); ?>">
+                                <img src="<?php echo e($postCoverUrl); ?>" alt="<?php echo e($post['title']); ?>">
                             </a>
                         <?php endif; ?>
                         <div class="post-body">

@@ -14,6 +14,9 @@ $headerAlpha = function_exists('wp_color_alpha') ? wp_color_alpha($colorHeader) 
 $headerOverlay = ($headerAlpha !== null && $headerAlpha < 1) && !empty($GLOBALS['wp_suppress_chrome']);
 $colorFooter = setting('theme_' . $themeSlug . '_color_footer', '#ffffff');
 $colorBg = setting('theme_' . $themeSlug . '_color_bg', '#f1f7f4');
+$colorHeaderText = trim((string)setting('theme_' . $themeSlug . '_color_header_text', ''));
+$colorFooterText = trim((string)setting('theme_' . $themeSlug . '_color_footer_text', ''));
+$colorPostTitle = trim((string)setting('theme_' . $themeSlug . '_color_post_title', ''));
 $grayMode = setting('theme_' . $themeSlug . '_gray_mode', '0') === '1';
 $noticeBannerEnabled = setting('notice_banner_enabled', '0') === '1';
 $noticeBannerContent = trim((string)setting('notice_banner_content', ''));
@@ -40,6 +43,9 @@ $noticeBannerLink = preg_match('#^(https?://|/)#i', $noticeBannerLink) ? $notice
         --header-bg: <?php echo e($colorHeader); ?>;
         --footer-bg: <?php echo e($colorFooter); ?>;
         --bg: <?php echo e($colorBg); ?>;
+        <?php if ($colorHeaderText !== ''): ?>--header-text: <?php echo e($colorHeaderText); ?>;<?php endif; ?>
+        <?php if ($colorFooterText !== ''): ?>--footer-text: <?php echo e($colorFooterText); ?>;<?php endif; ?>
+        <?php if ($colorPostTitle !== ''): ?>--post-title-color: <?php echo e($colorPostTitle); ?>;<?php endif; ?>
     }
     <?php if ($grayMode): ?>
     html { filter: grayscale(100%); -webkit-filter: grayscale(100%); }
