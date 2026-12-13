@@ -2188,3 +2188,45 @@ html.dark-mode .col-cover-empty { background: #1f1f1f; border-color: #444; color
 html.dark-mode .cat-quick-panel { background: #1f1f1f; border-color: #333; }
 html.dark-mode .cat-quick-item { color: #ddd; }
 html.dark-mode .cat-quick-item:hover { background: #2a2a2a; }
+
+/* ===== 备份：定时设置与存储设置 ===== */
+#backup-page .card-header { flex-wrap: wrap; padding: 8px 0 0; }
+#backup-page .backup-head-left { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+#backup-page .backup-head-actions { display: flex; align-items: center; gap: 2px; }
+#backup-page .backup-tab {
+    padding: 5px 12px; border: none; border-radius: 0;
+    background: transparent; color: var(--cf-text-muted);
+    font-size: 13px; font-family: inherit; line-height: 20px; cursor: pointer;
+    transition: background .15s, color .15s;
+}
+#backup-page .backup-tab:hover { color: var(--cf-text); background: rgba(0, 0, 0, .05); }
+#backup-page .backup-tab.active { background: #fff; color: var(--cf-text); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+#backup-page input[type="time"] {
+    width: 100%; padding: 9px 12px; border: 1px solid #d9d9d9; border-radius: 6px;
+    font-size: 14px; font-family: inherit; background: #fff; color: var(--cf-text);
+}
+html.dark-mode #backup-page input[type="time"] { background: #262830; border-color: var(--cf-border); color: var(--cf-text); }
+#backup-page .backup-panel {
+    border: 1px solid var(--cf-border); border-radius: 4px;
+    padding: 16px 18px; margin-bottom: 16px; background: #fafafa;
+}
+#backup-page #backup-list { background: transparent; border: 0; padding: 0; margin-bottom: 0; }
+#backup-page .backup-panel > h3 { font-size: 15px; margin-bottom: 12px; }
+#backup-page .backup-status {
+    font-size: 13px; line-height: 1.9; color: var(--cf-text-muted);
+    background: #fff; border: 1px solid var(--cf-border); border-radius: 4px;
+    padding: 8px 12px; margin-bottom: 16px;
+}
+#backup-page .backup-status b { color: var(--cf-text); }
+#backup-page .backup-status-sep { margin: 0 6px; color: var(--cf-border); }
+#backup-page .backup-store-fields { margin-top: 4px; }
+#backup-page .backup-cron-block { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--cf-border); }
+#backup-page .backup-cron-block > label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+#backup-page .backup-cron-row { display: flex; align-items: center; gap: 8px; }
+#backup-page .backup-cron-row input { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+#backup-page .backup-test-form { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+#backup-page .backup-test-form .hint { margin: 0; }
+html.dark-mode #backup-page .backup-panel { background: var(--cf-bg); }
+html.dark-mode #backup-page .backup-status { background: var(--cf-surface); }
+html.dark-mode #backup-page .backup-tab:hover { background: rgba(255, 255, 255, .06); }
+html.dark-mode #backup-page .backup-tab.active { background: var(--cf-surface); }
