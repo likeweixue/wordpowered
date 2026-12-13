@@ -64,6 +64,7 @@ $adminNav = [
     '系统' => [
         'overview' => ['概述', 'settings'],
         'settings' => ['系统设置', 'settings'],
+        'migrate'  => ['迁移', 'migrate'],
         'plugins'  => ['插件', 'plugin'],
         'users'    => ['用户管理', 'people'],
         'backup'   => ['备份', 'database'],
@@ -102,6 +103,7 @@ if (Auth::isSuperAdmin()) {
     $allowedPages['users'] = true;
     $allowedPages['backup'] = true;
     $allowedPages['plugins'] = true;
+    $allowedPages['migrate'] = true;
 }
 
 // 按角色过滤导航菜单
@@ -109,7 +111,7 @@ $roleNavMap = [
     'subscriber' => ['profile', 'dashboard', 'posts', 'comments', 'says'],
     'author'     => ['profile', 'dashboard', 'posts', 'comments', 'says', 'media'],
     'editor'     => ['profile', 'dashboard', 'posts', 'comments', 'says', 'messages', 'categories', 'tags', 'pages', 'media', 'medals', 'links', 'theme', 'menus', 'settings', 'overview', 'store', 'products', 'store_orders', 'store_users', 'promotions', 'aftersales'],
-    'admin'      => ['profile', 'dashboard', 'posts', 'comments', 'says', 'messages', 'categories', 'tags', 'pages', 'media', 'medals', 'links', 'theme', 'menus', 'settings', 'plugins', 'users', 'backup', 'overview', 'store', 'products', 'store_orders', 'store_users', 'promotions', 'aftersales'],
+    'admin'      => ['profile', 'dashboard', 'posts', 'comments', 'says', 'messages', 'categories', 'tags', 'pages', 'media', 'medals', 'links', 'theme', 'menus', 'settings', 'migrate', 'plugins', 'users', 'backup', 'overview', 'store', 'products', 'store_orders', 'store_users', 'promotions', 'aftersales'],
 ];
 $visiblePages = $roleNavMap[$role] ?? ['profile', 'dashboard', 'posts'];
 

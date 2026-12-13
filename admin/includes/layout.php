@@ -28,6 +28,7 @@ function admin_icon(string $name): string
         'people'   => 'users',
         'user'     => 'user',
         'database' => 'database',
+        'migrate'  => 'arrows-horizontal',
         'logout'   => 'logout',
         'store'    => 'building-store',
         'cart'     => 'shopping-cart',
