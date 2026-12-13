@@ -7,7 +7,7 @@ $promiseIsElapsed = ($module['type'] ?? '') === 'elapsed';
 $promiseTitle = trim((string)($promiseSettings['title'] ?? '')) ?: ($promiseIsElapsed ? '我们已经走过' : '共赴十年之约');
 $promiseStartText = (string)($promiseSettings['start_date'] ?? '2020-05-31');
 $promiseEndText = (string)($promiseSettings['end_date'] ?? '2030-05-31');
-$promiseColor = normalize_hex_color((string)($promiseSettings['color'] ?? ''), '#0f9d76');
+$promiseColor = normalize_hex_color((string)($promiseSettings['color'] ?? ''), '#334537');
 $promiseStart = strtotime($promiseStartText . ' 00:00:00');
 $promiseEnd = $promiseIsElapsed ? time() : strtotime($promiseEndText . ' 23:59:59');
 if ($promiseStart === false || $promiseEnd === false) {
@@ -49,7 +49,6 @@ if (!$promiseIsElapsed) {
                     <strong><?php echo $promiseProgress; ?>%</strong>
                 </div>
             <?php endif; ?>
-            <div class="promise-semicircle" aria-hidden="true"></div>
         </div>
     </div>
 </section>

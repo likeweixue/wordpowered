@@ -485,7 +485,11 @@ if ($path === '/' || $path === '/index.php') {
         redirect('article/' . $post['slug'] . '#comments');
     }
 
-    render_template('header', ['pageTitle' => $post['title'], 'isContentPage' => true]);
+    render_template('header', [
+        'pageTitle' => $post['title'],
+        'isContentPage' => true,
+        'articleHeaderOverlay' => setting('theme', 'default') === 'qingyue' && !empty($post['cover']),
+    ]);
     render_template('single', compact('post', 'tags', 'comments'));
     render_template('footer');
 

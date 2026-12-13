@@ -24,15 +24,17 @@ if (preg_match_all('/<h([1-4])[^>]*>(.*?)<\/h\1>/is', $renderedContent, $matches
 <?php
 // 全宽封面 banner（页面最顶部，高度与首页轮播图一致）
 $coverUrl = null;
-// 「不显示封面」设置同时作用于文章页顶部封面
-if ($post['cover'] && setting('show_cover', '1') === '1') {
+// 清越文章页首屏独立使用文章封面；文章列表的显示开关不影响这里
+if ($post['cover']) {
     $coverUrl = url($post['cover']);
 }
 $heroHeight = (int)setting('theme_' . setting('theme', 'default') . '_carousel_height', '400');
 ?>
 <?php if ($coverUrl): ?>
-<div class="single-hero-cover" style="height:<?php echo $heroHeight; ?>px;">
-    <img src="<?php echo e($coverUrl); ?>" alt="<?php echo e($post['title']); ?>">
+<div class="single-hero-cover" style="height:<?php echo $heroHeight; ?>px;--cover-veil:26%;">
+    <img src="<?php echo e($coverUrl); ?>" alt="<?php echo e($post['title']); ?>" fetchpriority="high">
+    <span class="slide-veil" aria-hidden="true"></span>
+    <span class="slide-fade" aria-hidden="true"></span>
 </div>
 <?php endif; ?>
 <main class="container">
@@ -107,6 +109,22 @@ $heroHeight = (int)setting('theme_' . setting('theme', 'default') . '_carousel_h
                         <input type="email" name="email" placeholder="邮箱（选填）" value="<?php echo e(\App\Core\Auth::user()['email'] ?? ''); ?>">
                     </div>
                     <textarea name="content" rows="4" placeholder="写下你的评论..." required></textarea>
+                    <div class="comment-emoji-row" aria-label="插入表情">
+                        <span>表情</span>
+                        <div class="comment-emoji-list">
+                            <button type="button" data-comment-emoji="😀" aria-label="插入微笑">😀</button>
+                            <button type="button" data-comment-emoji="😄" aria-label="插入开心">😄</button>
+                            <button type="button" data-comment-emoji="😂" aria-label="插入笑哭">😂</button>
+                            <button type="button" data-comment-emoji="😊" aria-label="插入害羞">😊</button>
+                            <button type="button" data-comment-emoji="😍" aria-label="插入喜爱">😍</button>
+                            <button type="button" data-comment-emoji="🤔" aria-label="插入思考">🤔</button>
+                            <button type="button" data-comment-emoji="👍" aria-label="插入点赞">👍</button>
+                            <button type="button" data-comment-emoji="❤️" aria-label="插入爱心">❤️</button>
+                            <button type="button" data-comment-emoji="🎉" aria-label="插入庆祝">🎉</button>
+                            <button type="button" data-comment-emoji="🌿" aria-label="插入草木">🌿</button>
+                            <button type="button" data-comment-emoji="🍵" aria-label="插入清茶">🍵</button>
+                        </div>
+                    </div>
                     <button type="submit" class="btn-submit">发表评论</button>
                 </form>
                 <?php endif; ?>

@@ -12,10 +12,10 @@ if ($colorHeader === '') {
 // 首页且顶栏为半透明/全透明时，让顶栏覆盖在封面图之上，透出图片而非页面底色
 $headerAlpha = function_exists('wp_color_alpha') ? wp_color_alpha($colorHeader) : null;
 // 有封面的分类归档也让顶栏覆盖在首屏大图之上
-$headerOverlay = !empty($archiveHeaderOverlay)
+$headerOverlay = !empty($archiveHeaderOverlay) || !empty($articleHeaderOverlay)
     || (($headerAlpha !== null && $headerAlpha < 1) && !empty($GLOBALS['wp_suppress_chrome']));
 $colorFooter = setting('theme_' . $themeSlug . '_color_footer', '#ffffff');
-$colorBg = setting('theme_' . $themeSlug . '_color_bg', '#f1f7f4');
+$colorBg = setting('theme_' . $themeSlug . '_color_bg', '#edf3ed');
 $colorHeaderText = trim((string)setting('theme_' . $themeSlug . '_color_header_text', ''));
 $colorFooterText = trim((string)setting('theme_' . $themeSlug . '_color_footer_text', ''));
 $colorPostTitle = trim((string)setting('theme_' . $themeSlug . '_color_post_title', ''));
@@ -55,6 +55,19 @@ $noticeBannerLink = preg_match('#^(https?://|/)#i', $noticeBannerLink) ? $notice
 </style>
 </head>
 <body<?php echo !empty($headerOverlay) ? ' class="header-overlay"' : ''; ?>>
+<?php
+// 蒙版模块：全站生效，由「界面 → 模块」中的蒙版配置控制
+$veilModule = null;
+foreach (wp_home_modules($themeSlug, false) as $veilCandidate) {
+    if (($veilCandidate['type'] ?? '') === 'veil') {
+        $veilModule = $veilCandidate;
+        break;
+    }
+}
+if ($veilModule) {
+    include __DIR__ . '/parts/veil.php';
+}
+?>
 <?php if ($noticeBannerEnabled && $noticeBannerContent !== ''): ?>
 <div class="site-notice-banner" style="background:<?php echo e($noticeBannerBg); ?>;">
     <div class="container">

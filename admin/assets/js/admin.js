@@ -4280,7 +4280,7 @@ var WP_MODULE_TYPE_LABELS = {
     category: '分类文章', 'featured-category': '精选分类', 'featured-tag': '精选标签', pinned: '置顶精选',
     waterfall: '瀑布流', comments: '显示评论',
     tags: '标签滚动', timeline: '时间线', promise: '约定', elapsed: '已过', 'github-profile': 'GitHub 主页',
-    seasons: '四季', 'letter-comments': '云中锦书（评论）', html: 'HTML 自定义', background: '背景',
+    seasons: '四季', 'letter-comments': '许愿贴（评论）', 'comment-scroll': '竖排书法评论', about: '关于', veil: '蒙版 / 纱罩', html: 'HTML 自定义', background: '背景',
     posts: '文章列表（双栏）', 'author-card': '管理员卡片', categories: '分类列表', 'tags-cloud': '标签云', footer: '底栏'
 };
 
@@ -4311,6 +4311,9 @@ function wp_module_field_sync(e) {
     }
     if (key === 'auto_seasons' && wp_modules[wp_editing_index].type === 'seasons') {
         wp_seasons_toggle_mode();
+    }
+    if (key === 'link_source' && wp_modules[wp_editing_index].type === 'about') {
+        wp_about_toggle_links();
     }
 }
 
@@ -4366,6 +4369,14 @@ function wp_module_summary(mod) {
         case 'github-profile': return ((s.websites || []).length) + ' 个网站 · ' + ((s.repositories || []).length) + ' 个仓库';
         case 'seasons': return (s.auto_seasons == null || s.auto_seasons ? '按季节自动归类' : '自定义分类') + ' · 每行 ' + (s.columns || 3) + ' 个';
         case 'letter-comments': return '已选 ' + ((s.comment_ids || []).length) + ' 条评论';
+        case 'comment-scroll':
+            if (s.custom_text && String(s.custom_text).trim()) {
+                var customCount = String(s.custom_text).split(/\r?\n/).filter(function (x) { return x.trim(); }).length;
+                return '自定义 ' + customCount + ' 条 · ' + (s.direction === 'rtl' ? '从右到左' : '从左到右');
+            }
+            return ((s.comment_ids || []).length ? '已选 ' + s.comment_ids.length + ' 条' : '全部评论') + ' · ' + (s.direction === 'rtl' ? '从右到左' : '从左到右');
+        case 'about': return (s.title || '清越') + ' · ' + (s.link_source === 'custom' ? '自定义友链' : '系统友链');
+        case 'veil': return (s.opacity == null ? 22 : s.opacity) + '% 纱罩 · ' + String(s.text || '').replace(/\n/g, ' ').slice(0, 12);
         case 'html': return s.content ? '已填写内容' : '空内容';
         case 'background': return (s.bg ? '已设置背景' : '默认背景') + ' · 每页 ' + (s.per_page || 10) + ' 篇';
         case 'posts': return '每页 ' + (s.per_page || 10) + ' 篇';
@@ -4465,8 +4476,8 @@ function wp_module_default_settings(type) {
         case 'tags-cloud': return { title: '标签云' };
         case 'tags': return {};
         case 'timeline': return { title: '时间线', direction: 'vertical-down', items: [] };
-        case 'promise': return { title: '共赴十年之约', start_date: '2020-05-31', end_date: '2030-05-31', color: '#0f9d76' };
-        case 'elapsed': return { title: '我们已经走过', start_date: '2020-05-31', color: '#0f9d76' };
+        case 'promise': return { title: '共赴十年之约', start_date: '2020-05-31', end_date: '2030-05-31', color: '#334537' };
+        case 'elapsed': return { title: '我们已经走过', start_date: '2020-05-31', color: '#334537' };
         case 'github-profile':
             var ghRepos = [];
             for (var ghIndex = 0; ghIndex < 6; ghIndex++) {
@@ -4481,7 +4492,10 @@ function wp_module_default_settings(type) {
                 autumn_label: '秋', autumn_image: '', autumn_category: 0,
                 winter_label: '冬', winter_image: '', winter_category: 0
             };
-        case 'letter-comments': return { title: '云中锦书', comment_ids: [] };
+        case 'letter-comments': return { title: '许愿贴', comment_ids: [] };
+        case 'comment-scroll': return { title: '笔底烟云', comment_ids: [], custom_text: '', direction: 'ltr', speed: 65, font_size: 18 };
+        case 'about': return { title: '清越', image: '', bg: '#f2f6fc', article_id: 0, links_title: '莫愁前路无知己', link_source: 'system', links: [] };
+        case 'veil': return { text: '清越\n见山见水\n亦见自己', color: '#c3dfd4', text_color: '#334537', opacity: 22, font_size: 26, align: 'center' };
         case 'footer': return { menu_id: '', bg: '', desc: '', copyright: '' };
         default: return {};
     }
@@ -4524,6 +4538,7 @@ function wp_open_module_settings(id) {
     if (mod.type === 'timeline') { wp_render_timeline_rows(); }
     if (mod.type === 'github-profile') { wp_render_github_rows(); }
     if (mod.type === 'seasons') { wp_seasons_toggle_mode(); }
+    if (mod.type === 'about') { wp_about_render_links(); wp_about_toggle_links(); }
     if (mod.type === 'heatmap') { wp_heatmap_toggle_settings(mod.settings.style || 'wave'); }
 }
 function wp_close_module_settings() {
@@ -4830,7 +4845,7 @@ function wp_module_settings_html(mod) {
                 h += '<div class="form-row"><div class="form-group"><label>开始日期</label><input type="date" data-module-field data-key="start_date" value="' + esc(s.start_date || '') + '"></div>' +
                     '<div class="form-group"><label>结束日期</label><input type="date" data-module-field data-key="end_date" value="' + esc(s.end_date || '') + '"></div></div>';
             }
-            h += colorField('模块色调', 'color', s.color || '#0f9d76', '#0f9d76');
+            h += colorField('模块色调', 'color', s.color || '#334537', '#334537');
             h += '<p class="hint">' + (mod.type === 'elapsed'
                 ? '前台自动计算从开始日期到今天已经过的天数，并与约定模块使用相同的轨道和半圆样式。'
                 : '前台会根据当前日期自动显示约定进度；未到开始日期为 0%，超过结束日期为 100%。色调同时控制文字、轨道和半圆。') + '</p>';
@@ -4872,7 +4887,7 @@ function wp_module_settings_html(mod) {
             });
             break;
         case 'letter-comments':
-            h += txtField('模块标题', 'title', s.title, '云中锦书');
+            h += txtField('模块标题', 'title', s.title, '许愿贴');
             h += '<div class="form-group"><label>选择前台展示的评论（可多选）</label><select multiple size="12" data-module-field data-key="comment_ids" style="min-height:240px;">';
             (WP_MODULE_COMMENTS || []).forEach(function (c) {
                 var picked = (s.comment_ids || []).map(String).indexOf(String(c.id)) >= 0;
@@ -4880,6 +4895,53 @@ function wp_module_settings_html(mod) {
                 h += '<option value="' + c.id + '"' + (picked ? ' selected' : '') + '>' + esc(label) + '</option>';
             });
             h += '</select><span class="hint" style="display:block;margin-top:6px;">按住 Ctrl / Command 可多选。仅列出已审核评论；评论后续被取消审核或文章被取消发布时，前台会自动隐藏。</span></div>';
+            break;
+        case 'comment-scroll':
+            h += txtField('模块标题', 'title', s.title, '笔底烟云');
+            h += '<div class="form-group"><label>选择评论（留空显示全部已审核评论）</label><select multiple size="10" data-module-field data-key="comment_ids" style="min-height:220px;">';
+            (WP_MODULE_COMMENTS || []).forEach(function (c) {
+                var picked = (s.comment_ids || []).map(String).indexOf(String(c.id)) >= 0;
+                var label = '#' + c.id + ' · ' + c.author_name + ' · ' + c.post_title + '：' + c.content;
+                h += '<option value="' + c.id + '"' + (picked ? ' selected' : '') + '>' + esc(label) + '</option>';
+            });
+            h += '</select><span class="hint" style="display:block;margin-top:6px;">按住 Ctrl / Command 可多选；不选择时自动读取全部已审核评论。</span></div>';
+            h += areaField('自定义内容（一行一条，填写后优先显示）', 'custom_text', s.custom_text, '例如：\n莫辞更坐弹一曲\n忽有故人心上过');
+            h += '<p class="hint">每行生成一条竖排文字；只要填写了自定义内容，就不再读取上方选择的评论。</p>';
+            h += '<div class="form-row"><div class="form-group"><label>滚动方向</label><select data-module-field data-key="direction">' +
+                '<option value="ltr"' + (s.direction !== 'rtl' ? ' selected' : '') + '>从左到右</option>' +
+                '<option value="rtl"' + (s.direction === 'rtl' ? ' selected' : '') + '>从右到左</option></select></div>' +
+                numField('滚动一圈耗时（秒）', 'speed', s.speed == null ? 65 : s.speed, 10, 300) + '</div>';
+            h += numField('字号（px）', 'font_size', s.font_size == null ? 18 : s.font_size, 12, 40);
+            h += '<p class="hint">评论以竖排书法呈现，前后错落、前实后虚；鼠标悬停会暂停滚动。</p>';
+            break;
+        case 'about':
+            h += txtField('标题', 'title', s.title, '默认：清越');
+            h += wp_module_bg_field_html('image', '标题图片（可选）', s.image, '设置图片后替代标题文字，支持上传、附件库和链接。');
+            h += colorField('模块背景色', 'bg', s.bg || '#f2f6fc', '#f2f6fc');
+            h += '<div class="form-group"><label>左侧自选文章</label><select data-module-field data-key="article_id"><option value="0">不选择，显示站点描述</option>';
+            (WP_MODULE_POSTS || []).forEach(function (p) {
+                h += '<option value="' + p.id + '"' + (String(s.article_id) === String(p.id) ? ' selected' : '') + '>' + esc(p.title) + '</option>';
+            });
+            h += '</select><span class="hint" style="display:block;margin-top:6px;">前台显示所选文章的标题与摘要；文章取消发布后自动回退为站点描述。</span></div>';
+            h += txtField('友链区域标题', 'links_title', s.links_title, '莫愁前路无知己');
+            h += '<div class="form-group"><label>友情链接来源</label><select data-module-field data-key="link_source">' +
+                '<option value="system"' + (s.link_source !== 'custom' ? ' selected' : '') + '>调用系统友情链接（仅已审核）</option>' +
+                '<option value="custom"' + (s.link_source === 'custom' ? ' selected' : '') + '>在此模块单独设置</option></select></div>';
+            h += '<div class="form-group" data-about-custom-links><label>自定义友情链接</label><div id="about-link-rows"></div>' +
+                '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_about_add_link()">+ 添加友情链接</button></div>';
+            h += '<p class="hint">右侧按两列展示链接名称和描述；底部“随机阅读一篇文章”会从已发布文章中随机打开一篇。</p>';
+            break;
+        case 'veil':
+            h += areaField('纱罩文字（每行一列，竖排显示）', 'text', s.text, '清越\n见山见水\n亦见自己');
+            h += '<div class="form-row">' + numField('纱罩浓度（%）', 'opacity', s.opacity == null ? 22 : s.opacity, 0, 100) +
+                numField('文字大小（px）', 'font_size', s.font_size == null ? 26 : s.font_size, 12, 72) + '</div>';
+            h += '<div class="form-row">' + colorField('纱罩颜色', 'color', s.color || '#c3dfd4', '#c3dfd4') +
+                colorField('文字颜色', 'text_color', s.text_color || '#334537', '#334537') + '</div>';
+            h += '<div class="form-group"><label>文字位置</label><select data-module-field data-key="align">' +
+                '<option value="left"' + (s.align === 'left' ? ' selected' : '') + '>居左</option>' +
+                '<option value="center"' + (s.align !== 'left' && s.align !== 'right' ? ' selected' : '') + '>居中</option>' +
+                '<option value="right"' + (s.align === 'right' ? ' selected' : '') + '>居右</option></select></div>';
+            h += '<p class="hint">纱罩全站生效，位于背景之上、内容之下；浓度 0 时只显示竖排文字。模块被隐藏后全站不再显示。</p>';
             break;
         case 'html':
             h += areaField('HTML 内容', 'content', s.content, '在此粘贴自定义 HTML，将原样输出到前台');
@@ -5014,6 +5076,48 @@ function wp_github_add_repository() {
     wp_github_collection('repositories').push({ name: '', url: '', description: '', language: '', stars: 0, forks: 0 });
     wp_render_github_repositories();
     wp_sync_modules_input();
+}
+// ===== 关于模块：自定义友情链接 =====
+function wp_about_link_collection() {
+    if (wp_editing_index < 0) { return []; }
+    var settings = wp_modules[wp_editing_index].settings;
+    if (!Array.isArray(settings.links)) { settings.links = []; }
+    return settings.links;
+}
+function wp_about_render_links() {
+    var list = document.getElementById('about-link-rows');
+    if (!list) { return; }
+    var links = wp_about_link_collection();
+    list.innerHTML = '';
+    links.forEach(function (link, i) {
+        var row = document.createElement('div');
+        row.className = 'gh-repository-row';
+        row.innerHTML = '<div class="gh-repository-head"><strong>友情链接 ' + (i + 1) + '</strong><button type="button" class="btn btn-sm btn-secondary">删除</button></div>' +
+            '<div class="gh-repository-grid"><input type="text" data-gh-key="name" placeholder="链接名称" value="' + wp_esc_html(link.name || '') + '">' +
+            '<input type="url" data-gh-key="url" placeholder="https://..." value="' + wp_esc_html(link.url || '') + '"></div>' +
+            '<input type="text" data-gh-key="description" placeholder="一句简短描述（可选）" value="' + wp_esc_html(link.description || '') + '">';
+        wp_github_bind_row(row, links, i);
+        row.querySelector('.gh-repository-head button').addEventListener('click', function () {
+            links.splice(i, 1);
+            wp_about_render_links();
+            wp_sync_modules_input();
+        });
+        list.appendChild(row);
+    });
+}
+function wp_about_add_link() {
+    wp_about_link_collection().push({ name: '', url: '', description: '' });
+    wp_about_render_links();
+    wp_sync_modules_input();
+}
+function wp_about_toggle_links() {
+    var body = document.getElementById('module-settings-body');
+    if (!body) { return; }
+    var source = body.querySelector('[data-key="link_source"]');
+    var custom = source && source.value === 'custom';
+    body.querySelectorAll('[data-about-custom-links]').forEach(function (field) {
+        field.style.display = custom ? '' : 'none';
+    });
 }
 function wp_seasons_toggle_mode() {
     var body = document.getElementById('module-settings-body');
@@ -5418,6 +5522,27 @@ function wp_posts_cover_action(type, id) {
         wp_confirm_dialog('确定删除该封面图？', function () { wp_posts_set_cover(id, ''); });
     }
 }
+function wp_category_cover_action(type, id) {
+    wp_posts_close_cover_menus();
+    if (type === 'upload') {
+        wp_upload_media_file(function (url) { wp_category_set_cover(id, url); }, 'image/*');
+    } else if (type === 'library') {
+        wp_open_media_picker(function (url) { wp_category_set_cover(id, url); });
+    } else if (type === 'link') {
+        var url = window.prompt('请输入封面图链接 (https://...)');
+        if (url) { url = String(url).trim(); if (url) wp_category_set_cover(id, url); }
+    } else if (type === 'delete') {
+        wp_confirm_dialog('确定删除该分类封面图？', function () { wp_category_set_cover(id, ''); });
+    }
+}
+function wp_category_set_cover(id, url) {
+    wp_posts_post('set_cover', { id: id, cover: url }).then(function (res) {
+        if (!res.ok) { wp_alert(res.error || '操作失败'); return; }
+        var row = document.querySelector('tr[data-category-id="' + id + '"]');
+        if (row) wp_posts_sync_cover_box(row.querySelector('.col-cover-box'), res.cover_url || '');
+    }).catch(function () { wp_alert('操作失败'); });
+}
+
 function wp_posts_set_cover(id, url) {
     wp_posts_post('set_cover', { id: id, cover: url }).then(function (res) {
         if (!res.ok) { wp_alert(res.error || '操作失败'); return; }

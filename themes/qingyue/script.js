@@ -96,6 +96,23 @@ function toggleDarkMode() {
     start();
 })();
 
+// 评论表情：在光标位置插入，保留原有评论内容
+(function () {
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-comment-emoji]');
+        if (!button) return;
+        var form = button.closest('.comment-form');
+        var textarea = form ? form.querySelector('textarea[name="content"]') : null;
+        if (!textarea) return;
+        var emoji = button.getAttribute('data-comment-emoji') || '';
+        var start = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
+        var end = typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : start;
+        textarea.setRangeText(emoji, start, end, 'end');
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        textarea.focus();
+    });
+})();
+
 // 顶栏：向下滚动隐藏、向上滚动显示，始终保持主题设置的透明背景
 (function () {
     var header = document.querySelector('.site-header');

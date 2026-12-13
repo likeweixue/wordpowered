@@ -81,8 +81,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $type = (string)$m['type'];
                 $settings = isset($m['settings']) && is_array($m['settings']) ? $m['settings'] : [];
-                // background 模块的 bg 字段是图片地址，不能按颜色规范化，否则会被清空
-                if ($type !== 'background') {
+                // background 模块的 bg 字段是图片地址，veil 有独立默认色，均不参与通用颜色规范化
+                if ($type !== 'background' && $type !== 'veil') {
                     $colorDefaults = ['bg' => '', 'text_color' => '#ffffff', 'color' => '#0f9d76'];
                     foreach ($colorDefaults as $colorKey => $colorDefault) {
                         if (array_key_exists($colorKey, $settings)) {
@@ -131,7 +131,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $dateValue = (string)($settings[$dateKey] ?? '');
                         $settings[$dateKey] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateValue) && strtotime($dateValue) !== false ? $dateValue : $dateDefault;
                     }
-                    $settings['color'] = normalize_hex_color((string)($settings['color'] ?? ''), '#0f9d76');
+                    $settings['color'] = normalize_hex_color((string)($settings['color'] ?? ''), '#334537');
+                }
+                if ($type === 'veil') {
+                    $settings['text'] = trim((string)($settings['text'] ?? ''));
+                    $settings['color'] = normalize_hex_color((string)($settings['color'] ?? ''), '#c3dfd4');
+                    $settings['text_color'] = normalize_hex_color((string)($settings['text_color'] ?? ''), '#334537');
+                    $settings['opacity'] = max(0, min(100, (int)($settings['opacity'] ?? 22)));
+                    $settings['font_size'] = max(12, min(72, (int)($settings['font_size'] ?? 26)));
+                    $settings['align'] = in_array(($settings['align'] ?? 'center'), ['left', 'center', 'right'], true)
+                        ? $settings['align']
+                        : 'center';
+                }
+                if ($type === 'about') {
+                    $settings['title'] = trim((string)($settings['title'] ?? ''));
+                    $settings['links_title'] = trim((string)($settings['links_title'] ?? ''));
+                    $settings['image'] = $cleanModuleUrl($settings['image'] ?? '');
+                    $settings['article_id'] = max(0, (int)($settings['article_id'] ?? 0));
+                    $settings['link_source'] = ($settings['link_source'] ?? 'system') === 'custom' ? 'custom' : 'system';
+                    $aboutLinks = [];
+                    foreach (($settings['links'] ?? []) as $aboutLink) {
+                        if (!is_array($aboutLink)) {
+                            continue;
+                        }
+                        $aboutLinkUrl = $cleanModuleUrl($aboutLink['url'] ?? '');
+                        $aboutLinkName = trim((string)($aboutLink['name'] ?? ''));
+                        if ($aboutLinkName === '' || $aboutLinkUrl === '') {
+                            continue;
+                        }
+                        $aboutLinks[] = [
+                            'name' => $aboutLinkName,
+                            'url' => $aboutLinkUrl,
+                            'description' => trim((string)($aboutLink['description'] ?? '')),
+                        ];
+                    }
+                    $settings['links'] = $aboutLinks;
                 }
                 if ($type === 'github-profile') {
                     $settings['avatar'] = $cleanModuleUrl($settings['avatar'] ?? '');
@@ -178,6 +212,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $commentIds = array_values(array_unique(array_filter(array_map('intval', (array)($settings['comment_ids'] ?? [])))));
                     $settings['comment_ids'] = $commentIds;
                 }
+                if ($type === 'comment-scroll') {
+                    $settings['title'] = trim((string)($settings['title'] ?? ''));
+                    $settings['comment_ids'] = array_values(array_unique(array_filter(array_map('intval', (array)($settings['comment_ids'] ?? [])))));
+                    $settings['direction'] = (($settings['direction'] ?? 'ltr') === 'rtl') ? 'rtl' : 'ltr';
+                    $settings['speed'] = max(10, min(300, (int)($settings['speed'] ?? 65)));
+                    $settings['font_size'] = max(12, min(40, (int)($settings['font_size'] ?? 18)));
+                    $scrollCustom = str_replace(["\r\n", "\r"], "\n", (string)($settings['custom_text'] ?? ''));
+                    $scrollLines = [];
+                    foreach (explode("\n", $scrollCustom) as $scrollLine) {
+                        $scrollLine = trim($scrollLine);
+                        if ($scrollLine === '') {
+                            continue;
+                        }
+                        $scrollLines[] = mb_substr($scrollLine, 0, 120);
+                        if (count($scrollLines) >= 80) {
+                            break;
+                        }
+                    }
+                    $settings['custom_text'] = implode("\n", $scrollLines);
+                }
                 $clean[] = [
                     'id'       => !empty($m['id']) ? (string)$m['id'] : ($type . '-' . substr(md5(uniqid('', true)), 0, 6)),
                     'type'     => $type,
@@ -201,9 +255,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'theme_' . $slug . '_gray_mode' => isset($_POST['gray_mode']) ? '1' : '0',
             ];
             if ($slug === 'qingyue') {
-                $colorSettings['theme_qingyue_color_header_text'] = normalize_hex_color($_POST['color_header_text'] ?? '', '#5c7168');
-                $colorSettings['theme_qingyue_color_footer_text'] = normalize_hex_color($_POST['color_footer_text'] ?? '', '#5c7168');
-                $colorSettings['theme_qingyue_color_post_title'] = normalize_hex_color($_POST['color_post_title'] ?? '', '#16241f');
+                $colorSettings['theme_qingyue_color_header_text'] = normalize_hex_color($_POST['color_header_text'] ?? '', '#506555');
+                $colorSettings['theme_qingyue_color_footer_text'] = normalize_hex_color($_POST['color_footer_text'] ?? '', '#506555');
+                $colorSettings['theme_qingyue_color_post_title'] = normalize_hex_color($_POST['color_post_title'] ?? '', '#232f27');
             }
             Setting::save($colorSettings);
             flash('success', '颜色设置已保存。');
