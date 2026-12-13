@@ -5,6 +5,16 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.22.1] - 2026-12-13
+
+### 变更（Changed）
+- 迁移页来源选择改为表头菜单：菜单栏灰底、选中项白底，点击 WordPress / Halo / Hexo / Typecho / RSS 进入对应迁移视图
+- 每个来源新增独立说明、文件类型提示与三步导出教程；RSS 来源支持直接填写地址抓取
+- 新增「迁移说明」卡片，集中说明合并规则、评论去重与图片处理方式
+
+### 文档（Docs）
+- 新增 `docs/admin-ui.md`，约定后台表头菜单统一复用 `.theme-tabs` / `.theme-tab`（灰底菜单栏 + 白色选中项）
+
 ## [1.22.0] - 2026-12-13
 
 ### 新增（Added）

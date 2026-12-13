@@ -41,6 +41,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'upload') {
         $source = (string)($_POST['source'] ?? 'auto');
+        if (!isset(Migrator::SOURCES[$source])) {
+            $source = 'auto';
+        }
+        $backUrl = 'admin/index.php?page=migrate' . ($source !== 'auto' ? '&source=' . rawurlencode($source) : '');
         $rssUrl = trim((string)($_POST['rss_url'] ?? ''));
         $file = $_FILES['backup'] ?? null;
         $hasFile = is_array($file) && (int)($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
@@ -58,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($error !== '') {
             flash('error', $error);
-            redirect('admin/index.php?page=migrate');
+            redirect($backUrl);
         }
 
         $res = Migrator::begin(
@@ -130,15 +134,81 @@ if (!is_array($preview) || empty($preview['token']) || !isset($tokens[$preview['
 $result = $_SESSION['migrate_result'] ?? null;
 unset($_SESSION['migrate_result']);
 
-$formSource = is_array($preview) ? (string)($preview['source'] ?? 'auto') : 'auto';
-$sourceNotes = [
-    'auto'      => '不确定格式时选它，自动检测备份类型',
-    'wordpress' => 'WordPress 后台「工具 → 导出」的 XML',
-    'halo'      => 'Halo 导出的 JSON 或 Markdown 压缩包',
-    'hexo'      => 'source/_posts 打包成 zip',
-    'typecho'   => 'Typecho 后台备份的 XML 文件',
-    'rss'       => '填写 RSS 地址，或上传 .xml / .rss',
+$selectedSource = (string)($_GET['source'] ?? 'auto');
+if (!isset(Migrator::SOURCES[$selectedSource])) {
+    $selectedSource = 'auto';
+}
+
+$maxMb = Migrator::maxUploadMb();
+$sourceMeta = [
+    'auto' => [
+        'title'  => '自动识别备份格式',
+        'desc'   => '不确定原博客用的是什么程序时选这里。上传 zip、XML 或 JSON，系统会自动判断是 WordPress、Halo、Hexo、Typecho 还是 RSS。',
+        'accept' => '.zip,.xml,.json,.rss,.md,.txt',
+        'hint'   => '支持整站 zip、WXR XML、Halo JSON、Markdown 目录包和 RSS XML，最大 ' . $maxMb . 'MB。',
+        'steps'  => [
+            ['准备备份', '从原博客导出 XML / JSON / Markdown，或直接打包整站文件'],
+            ['上传解析', '系统自动识别格式，并统计文章、分类、评论与图片数量'],
+            ['预览导入', '核对预览后选择是否覆盖同名、是否导入评论和图片'],
+        ],
+    ],
+    'wordpress' => [
+        'title'  => '从 WordPress 迁移',
+        'desc'   => '读取 WordPress 导出的 WXR XML，导入文章、页面、分类、标签与已审核评论。',
+        'accept' => '.xml,.zip',
+        'hint'   => '上传导出的 .xml；如需迁移图片，把 XML 与 wp-content/uploads 目录一起打成 zip。最大 ' . $maxMb . 'MB。',
+        'steps'  => [
+            ['导出内容', '原站后台进入「工具 → 导出」，选择「所有内容」并下载 XML'],
+            ['可选：带上图片', '把 XML 与 wp-content/uploads 放在同一文件夹后压缩为 zip'],
+            ['上传导入', '上传后核对文章、页面与评论数量，再确认导入'],
+        ],
+    ],
+    'halo' => [
+        'title'  => '从 Halo 迁移',
+        'desc'   => '支持 Halo 导出的 JSON 备份，或包含 Markdown 文章的压缩包。Halo 的 .db 数据库备份无法直接读取。',
+        'accept' => '.zip,.json,.md',
+        'hint'   => '上传 Halo 导出的 .json 或 Markdown 压缩包；如果只有 .db，请先在 Halo 后台导出 Markdown 或 JSON。',
+        'steps'  => [
+            ['导出数据', 'Halo 后台进入「迁移 / 备份」，导出 JSON 或 Markdown'],
+            ['打包上传', '可直接上传 JSON，或把 Markdown 文章目录压缩为 zip'],
+            ['上传导入', '确认文章、分类与标签数量后导入'],
+        ],
+    ],
+    'hexo' => [
+        'title'  => '从 Hexo 迁移',
+        'desc'   => '读取 Hexo 的 Markdown 文章（source/_posts），解析 front matter 中的标题、日期、分类、标签与封面。',
+        'accept' => '.zip,.md',
+        'hint'   => '把 source/_posts 目录（可连同 source/images）打包成 zip 上传。',
+        'steps'  => [
+            ['整理目录', '找到 Hexo 站点的 source/_posts，可一并带上 source/images'],
+            ['压缩打包', '把上述目录压缩成 zip（保留目录结构）'],
+            ['上传导入', '预览确认文章与分类标签后导入'],
+        ],
+    ],
+    'typecho' => [
+        'title'  => '从 Typecho 迁移',
+        'desc'   => '读取 Typecho 后台备份的 XML，导入文章、分类与标签。',
+        'accept' => '.xml,.zip',
+        'hint'   => '上传 Typecho 后台「备份」导出的 XML 文件。',
+        'steps'  => [
+            ['导出备份', 'Typecho 后台进入「备份」，下载 XML 备份文件'],
+            ['上传解析', '上传 XML，系统会解析文章、分类与标签'],
+            ['预览导入', '核对预览后确认导入'],
+        ],
+    ],
+    'rss' => [
+        'title'  => '通过 RSS / Atom 迁移',
+        'desc'   => '直接填写旧站 RSS 地址，或上传 RSS XML。适合只搬运文章与分类标签，不含评论与图片。',
+        'accept' => '.xml,.rss',
+        'hint'   => '填写 RSS 地址即可在线抓取；也可以上传导出的 .xml / .rss 文件。',
+        'steps'  => [
+            ['找到 RSS', '在旧站页脚或浏览器地址栏找到 /feed、/rss 等地址'],
+            ['填写或上传', '粘贴地址后点击上传并解析，或上传 RSS XML 文件'],
+            ['预览导入', '确认文章列表后导入，正文中的外链图片会保留'],
+        ],
+    ],
 ];
+$sourceInfo = $sourceMeta[$selectedSource];
 
 $countLabels = [
     'posts'      => '文章',
@@ -152,14 +222,12 @@ $countLabels = [
 ob_start();
 ?>
 <style>
-#migrate-page .migrate-sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-bottom: 6px; }
-#migrate-page .migrate-source { position: relative; display: block; padding: 12px 14px; border: 1px solid var(--cf-border); border-radius: 6px; background: var(--cf-surface); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
-#migrate-page .migrate-source input { position: absolute; opacity: 0; pointer-events: none; }
-#migrate-page .migrate-source:hover { border-color: #b9b9b9; }
-#migrate-page .migrate-source.active { border-color: var(--cf-primary); box-shadow: 0 0 0 1px var(--cf-primary) inset; }
-#migrate-page .migrate-source-name { display: block; font-weight: 600; font-size: 14px; margin-bottom: 2px; }
-#migrate-page .migrate-source-desc { display: block; font-size: 12px; color: var(--cf-text-muted); line-height: 1.5; }
-#migrate-page .migrate-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 4px 0 18px; }
+#migrate-page .migrate-source-title { font-size: 17px; margin: 0 0 4px; }
+#migrate-page .migrate-source-desc { font-size: 13px; color: var(--cf-text-muted); line-height: 1.7; margin-bottom: 18px; max-width: 820px; }
+#migrate-page .migrate-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 0; }
+#migrate-page .migrate-notes { margin: 0 0 0 18px; color: var(--cf-text-muted); font-size: 13px; line-height: 1.8; }
+#migrate-page .migrate-notes li { margin-bottom: 4px; }
+#migrate-page .migrate-notes b { color: var(--cf-text); }
 #migrate-page .migrate-step { padding: 12px 14px; border: 1px dashed var(--cf-border); border-radius: 6px; }
 #migrate-page .migrate-step b { display: block; font-size: 13px; margin-bottom: 2px; }
 #migrate-page .migrate-step span { font-size: 12px; color: var(--cf-text-muted); }
@@ -272,86 +340,63 @@ html.dark-mode #migrate-page .migrate-warn { background: #2d2616; border-color: 
 
     <?php if (!is_array($preview)): ?>
         <div class="card">
-            <div class="card-header"><span class="card-title">从其他博客迁移</span></div>
-            <p style="color:var(--cf-text-muted); font-size:13px; margin-bottom:16px;">
-                上传原博客的备份包，系统会先解析并预览，再合并到当前站点。文章、页面、分类、标签会自动去重；
-                图片与评论是否导入可在预览后选择。
-            </p>
-            <div class="migrate-steps">
-                <div class="migrate-step"><b>1. 上传备份</b><span>选择来源并上传 zip / xml / json</span></div>
-                <div class="migrate-step"><b>2. 核对预览</b><span>确认文章、分类、评论等数量</span></div>
-                <div class="migrate-step"><b>3. 合并导入</b><span>写入当前站点，同名内容按选项处理</span></div>
+            <div class="theme-tabs">
+                <?php foreach (Migrator::SOURCES as $key => $label): ?>
+                    <a href="<?php echo url('admin/index.php?page=migrate&source=' . $key); ?>" class="theme-tab <?php echo $selectedSource === $key ? 'active' : ''; ?>"><?php echo e($label); ?></a>
+                <?php endforeach; ?>
             </div>
+
+            <h2 class="migrate-source-title"><?php echo e($sourceInfo['title']); ?></h2>
+            <p class="migrate-source-desc"><?php echo e($sourceInfo['desc']); ?></p>
 
             <form method="post" action="" enctype="multipart/form-data" id="migrate-upload-form">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="upload">
+                <input type="hidden" name="source" value="<?php echo e($selectedSource); ?>">
 
-                <div class="form-group">
-                    <label>备份来源</label>
-                    <div class="migrate-sources">
-                        <?php foreach (Migrator::SOURCES as $key => $label): ?>
-                            <label class="migrate-source <?php echo $formSource === $key ? 'active' : ''; ?>">
-                                <input type="radio" name="source" value="<?php echo e($key); ?>" <?php echo $formSource === $key ? 'checked' : ''; ?>>
-                                <span class="migrate-source-name"><?php echo e($label); ?></span>
-                                <span class="migrate-source-desc"><?php echo e($sourceNotes[$key] ?? ''); ?></span>
-                            </label>
-                        <?php endforeach; ?>
+                <?php if ($selectedSource === 'rss'): ?>
+                    <div class="form-group">
+                        <label for="migrate-rss-url">RSS / Atom 地址</label>
+                        <input type="url" id="migrate-rss-url" name="rss_url" placeholder="https://旧站点.com/feed" autocomplete="off">
+                        <div class="hint">填写地址后无需再上传文件，系统会实时抓取该源；仅导入文章与分类标签。</div>
                     </div>
-                </div>
+                <?php endif; ?>
 
                 <div class="form-group">
-                    <label for="migrate-file">备份文件</label>
-                    <input type="file" id="migrate-file" name="backup" accept=".zip,.xml,.json,.rss,.md,.txt">
+                    <label for="migrate-file"><?php echo $selectedSource === 'rss' ? '或上传 RSS 文件' : '备份文件'; ?></label>
+                    <input type="file" id="migrate-file" name="backup" accept="<?php echo e($sourceInfo['accept']); ?>">
                     <div class="migrate-file-name" id="migrate-file-name"></div>
-                    <div class="hint">支持 .zip 压缩包（可包含图片）、WordPress WXR XML、Halo JSON、Hexo / Halo Markdown、Typecho XML、RSS / Atom。最大 <?php echo Migrator::maxUploadMb(); ?>MB。</div>
-                </div>
-
-                <div class="form-group">
-                    <label for="migrate-rss-url">或填写 RSS 地址</label>
-                    <input type="url" id="migrate-rss-url" name="rss_url" placeholder="https://旧站点.com/feed" autocomplete="off">
-                    <div class="hint">适合只想搬运文章的场景：系统会直接抓取该 RSS / Atom 源，仅导入文章与分类标签，不含评论与图片。</div>
+                    <div class="hint"><?php echo e($sourceInfo['hint']); ?></div>
                 </div>
 
                 <button type="submit" class="btn btn-primary">上传并解析</button>
+                <?php if ($selectedSource !== 'rss'): ?>
+                    <p class="hint" style="margin-top:10px;">没有备份文件？切换到「RSS / Atom」，可以直接填写旧站 RSS 地址迁移文章。</p>
+                <?php endif; ?>
             </form>
+
+            <div class="migrate-subcard" style="margin-top:20px; margin-bottom:0;">
+                <h3>导出步骤</h3>
+                <div class="migrate-steps">
+                    <?php foreach ($sourceInfo['steps'] as $index => $step): ?>
+                        <div class="migrate-step">
+                            <b><?php echo $index + 1; ?>. <?php echo e($step[0]); ?></b>
+                            <span><?php echo e($step[1]); ?></span>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
         </div>
 
         <div class="card">
-            <div class="card-header"><span class="card-title">各来源怎么导出</span></div>
-            <div class="table-wrap">
-                <table class="data-table">
-                    <thead><tr><th style="width:130px;">来源</th><th>在原站点操作</th><th>上传什么</th></tr></thead>
-                    <tbody>
-                        <tr>
-                            <td><b>WordPress</b></td>
-                            <td>后台「工具 → 导出 → 所有内容」下载 XML</td>
-                            <td><code>.xml</code>（含评论、分类、标签）</td>
-                        </tr>
-                        <tr>
-                            <td><b>Halo</b></td>
-                            <td>后台「迁移 / 备份」导出 JSON，或导出 Markdown</td>
-                            <td><code>.zip</code> / <code>.json</code> / <code>.md</code></td>
-                        </tr>
-                        <tr>
-                            <td><b>Hexo</b></td>
-                            <td>把 <code>source/_posts</code>（可含 images）打包为 zip</td>
-                            <td><code>.zip</code></td>
-                        </tr>
-                        <tr>
-                            <td><b>Typecho</b></td>
-                            <td>后台「备份」导出 XML</td>
-                            <td><code>.xml</code></td>
-                        </tr>
-                        <tr>
-                            <td><b>RSS</b></td>
-                            <td>复制旧站点 RSS / Atom 地址，或另存 XML</td>
-                            <td><code>.xml</code> 或 RSS 地址</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-            <p class="hint" style="margin-top:12px;">Halo 的 <code>.db</code> 数据库文件、WordPress 的 SQL 备份无法直接读取，请先从原后台导出上面的格式。导入完成后建议在「备份」中为当前站点创建一次备份。</p>
+            <div class="card-header"><span class="card-title">迁移说明</span></div>
+            <ul class="migrate-notes">
+                <li><b>合并规则：</b>分类与标签按 slug 合并；文章与页面按 slug 去重，默认跳过同名，可在预览时勾选覆盖。</li>
+                <li><b>评论：</b>仅导入已审核评论，按作者、时间和内容去重。</li>
+                <li><b>图片：</b>只迁移压缩包内的本地图片，复制到 uploads/import 后替换正文链接；外链图片保持原样。</li>
+                <li><b>不会导入：</b>Halo 的 .db、WordPress 的 SQL 备份、用户账号与站点设置。</li>
+                <li><b>建议：</b>导入前先在「备份」中为当前站点创建一次备份，确认内容无误后再继续整理。</li>
+            </ul>
         </div>
     <?php endif; ?>
 </div>
@@ -360,15 +405,6 @@ html.dark-mode #migrate-page .migrate-warn { background: #2d2616; border-color: 
 (function () {
     var page = document.getElementById('migrate-page');
     if (!page) { return; }
-
-    page.querySelectorAll('.migrate-source input[type="radio"]').forEach(function (input) {
-        input.addEventListener('change', function () {
-            page.querySelectorAll('.migrate-source').forEach(function (el) {
-                el.classList.remove('active');
-            });
-            input.closest('.migrate-source').classList.add('active');
-        });
-    });
 
     var file = document.getElementById('migrate-file');
     var name = document.getElementById('migrate-file-name');
