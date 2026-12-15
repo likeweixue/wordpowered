@@ -101,7 +101,10 @@ function admin_icon(string $name): string
             </a>
         </div>
 
-        <nav class="sidebar-nav">
+        <?php $navUser = \App\Core\Auth::user() ?: []; ?>
+        <nav class="sidebar-nav"
+             data-nav-storage="wp_admin_nav_order:<?php echo e(($navUser['id'] ?? 0) . ':' . ($navUser['role'] ?? '') . (!empty($selfMode) ? ':self' : ':full')); ?>"
+             title="拖拽菜单可调整顺序；双击分组名恢复默认顺序">
             <?php
             // 个人中心态：显示「我的」「仪表盘」「文章」「商店」；其他页显示完整菜单
             $renderNav = $nav;
@@ -122,7 +125,9 @@ function admin_icon(string $name): string
                 $renderNav = $filtered;
             }
             foreach ($renderNav as $group => $items): ?>
-                <div class="nav-group"><?php echo e($group); ?></div>
+                <div class="nav-section" data-nav-group="<?php echo e($group); ?>">
+                    <div class="nav-group" title="双击恢复默认菜单顺序"><?php echo e($group); ?></div>
+                    <div class="nav-items">
                 <?php foreach ($items as $key => $item): ?>
                     <?php
                     if ($key === 'profile_store') {
@@ -139,19 +144,19 @@ function admin_icon(string $name): string
                     }
                     ?>
                     <a href="<?php echo url($link); ?>"
-                       class="nav-item <?php echo $active ? 'active' : ''; ?>">
+                       class="nav-item <?php echo $active ? 'active' : ''; ?>"
+                       data-nav-key="<?php echo e($key); ?>" draggable="true">
                         <span class="nav-icon"><?php echo admin_icon($item[1]); ?></span>
                         <span><?php echo e($item[0]); ?></span>
                     </a>
                 <?php endforeach; ?>
+                    </div>
+                </div>
             <?php endforeach; ?>
         </nav>
 
         <div class="sidebar-footer">
-            <?php
-            $navUser = \App\Core\Auth::user() ?: [];
-            $navAvatar = (string)($navUser['avatar'] ?? '');
-            ?>
+            <?php $navAvatar = (string)($navUser['avatar'] ?? ''); ?>
             <div class="sidebar-user">
                 <button type="button" class="user-chip" onclick="wp_toggle_user_menu(event)">
                     <span class="avatar-circle<?php echo $navAvatar !== '' ? ' has-image' : ''; ?>">

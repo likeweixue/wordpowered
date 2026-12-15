@@ -292,7 +292,7 @@ ob_start();
                                 <button type="button" class="col-cover-dots" onclick="wp_posts_cover_menu(event, this)" title="封面操作" aria-label="封面操作">
                                     <svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg>
                                 </button>
-                                <button type="button" class="col-cover-empty" onclick="wp_posts_cover_menu(event, this)" title="选择封面">+</button>
+                                <button type="button" class="col-cover-empty" onclick="wp_posts_cover_menu(event, this)" title="选择封面" aria-label="选择封面"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12S6.477 2 12 2m0 5a1 1 0 0 0-1 1v3H8a1 1 0 1 0 0 2h3v3a1 1 0 1 0 2 0v-3h3a1 1 0 1 0 0-2h-3V8a1 1 0 0 0-1-1"/></svg></button>
                                 <div class="dropdown-menu col-cover-menu">
                                     <button type="button" class="dropdown-item" onclick="wp_posts_cover_action('upload', <?php echo $p['id']; ?>)">上传</button>
                                     <button type="button" class="dropdown-item" onclick="wp_posts_cover_action('library', <?php echo $p['id']; ?>)">附件库</button>
@@ -300,6 +300,9 @@ ob_start();
                                     <button type="button" class="dropdown-item danger" data-cover-delete onclick="wp_posts_cover_action('delete', <?php echo $p['id']; ?>)">删除</button>
                                 </div>
                             </div>
+                            <?php if (!empty($p['cover'])): ?>
+                                <div class="theme-cover-preview" aria-hidden="true"><img src="<?php echo e(url($p['cover'])); ?>" alt="" loading="lazy"></div>
+                            <?php endif; ?>
                         </td>
                         <td>
                             <?php

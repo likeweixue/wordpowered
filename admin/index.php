@@ -39,11 +39,11 @@ $adminNav = [
     ],
     '内容' => [
         'posts'      => ['文章', 'article'],
+        'categories' => ['分类', 'folder'],
+        'tags'       => ['标签', 'tag'],
         'comments'   => ['评论', 'comment'],
         'says'       => ['说说', 'comment'],
         'messages'   => ['留言板', 'comment'],
-        'categories' => ['分类', 'folder'],
-        'tags'       => ['标签', 'tag'],
         'pages'      => ['页面', 'file'],
         'media'      => ['附件', 'image'],
         'medals'     => ['勋章', 'medal'],

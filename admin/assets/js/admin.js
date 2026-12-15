@@ -229,6 +229,12 @@ function wp_color_sync_trigger(field) {
     var label = field.value === '' ? '留空（透明）' : field.value;
     trigger.setAttribute('aria-label', '选择颜色，当前 ' + label);
     trigger.title = '当前颜色：' + label;
+    if (trigger.classList.contains('wp-color-trigger')) {
+        var parsed = wp_parse_hex_color(field.value);
+        var empty = !parsed.valid || parsed.empty || parsed.alpha === 0;
+        trigger.style.setProperty('--wp-current-color', parsed.valid && !parsed.empty ? parsed.normalized : 'transparent');
+        trigger.classList.toggle('is-empty', empty);
+    }
 }
 
 function wp_color_commit(value, eventType) {
@@ -543,11 +549,13 @@ function wp_init_color_fields(scope) {
             trigger = document.createElement('button');
             trigger.type = 'button';
             trigger.className = 'wp-color-trigger';
-            trigger.textContent = '•••';
+            trigger.textContent = '';
             field.parentNode.insertBefore(trigger, field);
         }
         field._wpColorTrigger = trigger;
         wp_color_sync_trigger(field);
+        field.addEventListener('input', function () { wp_color_sync_trigger(field); });
+        field.addEventListener('change', function () { wp_color_sync_trigger(field); });
         trigger.addEventListener('click', function (e) {
             e.preventDefault();
             e.stopPropagation();
@@ -557,6 +565,144 @@ function wp_init_color_fields(scope) {
 }
 
 document.addEventListener('DOMContentLoaded', function () { wp_init_color_fields(); });
+
+// 侧栏菜单拖拽排序：按账号与视图保存到本机，不改变实际页面权限
+document.addEventListener('DOMContentLoaded', function () {
+    var nav = document.querySelector('.sidebar-nav[data-nav-storage]');
+    if (!nav) { return; }
+    var storageKey = nav.getAttribute('data-nav-storage');
+    var dragged = null;
+    var dropTarget = null;
+    var justDropped = false;
+
+    function sections() {
+        return Array.prototype.slice.call(nav.querySelectorAll('.nav-section[data-nav-group]'));
+    }
+    function findSection(group) {
+        var found = null;
+        sections().some(function (section) {
+            if (section.getAttribute('data-nav-group') === group) { found = section; return true; }
+            return false;
+        });
+        return found;
+    }
+    function clearDropTarget() {
+        nav.querySelectorAll('.nav-drop-before, .nav-drop-after').forEach(function (item) {
+            item.classList.remove('nav-drop-before', 'nav-drop-after');
+        });
+        dropTarget = null;
+    }
+    function saveOrder() {
+        var data = {};
+        sections().forEach(function (section) {
+            data[section.getAttribute('data-nav-group')] = Array.prototype.map.call(
+                section.querySelectorAll('.nav-item[data-nav-key]'),
+                function (item) { return item.getAttribute('data-nav-key'); }
+            );
+        });
+        try { localStorage.setItem(storageKey, JSON.stringify(data)); } catch (e) {}
+    }
+
+    // 恢复保存过的顺序；新菜单或当前视图没有的菜单不会被误删或凭空添加
+    try {
+        var saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+        if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+            var current = {};
+            var originalOrder = [];
+            nav.querySelectorAll('.nav-item[data-nav-key]').forEach(function (item) {
+                var key = item.getAttribute('data-nav-key');
+                current[key] = { item: item, section: item.closest('.nav-section') };
+                originalOrder.push(key);
+            });
+            var handled = {};
+            Object.keys(saved).forEach(function (group) {
+                var section = findSection(group);
+                if (!section || !Array.isArray(saved[group])) { return; }
+                var container = section.querySelector('.nav-items');
+                saved[group].forEach(function (key) {
+                    if (current[key] && !handled[key]) {
+                        container.appendChild(current[key].item);
+                        handled[key] = true;
+                    }
+                });
+            });
+            originalOrder.forEach(function (key) {
+                if (!handled[key] && current[key].section) {
+                    current[key].section.querySelector('.nav-items').appendChild(current[key].item);
+                }
+            });
+        }
+    } catch (e) {}
+
+    nav.addEventListener('dragstart', function (e) {
+        var item = e.target.closest('.nav-item[data-nav-key]');
+        if (!item || !nav.contains(item)) { return; }
+        dragged = item;
+        item.classList.add('nav-dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', item.getAttribute('data-nav-key'));
+    });
+    nav.addEventListener('dragover', function (e) {
+        if (!dragged) { return; }
+        var item = e.target.closest('.nav-item[data-nav-key]');
+        var section = (item || e.target).closest('.nav-section');
+        if (!section) { return; }
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (item === dragged) { clearDropTarget(); return; }
+
+        var position = 'after';
+        if (item) {
+            var rect = item.getBoundingClientRect();
+            var horizontal = document.documentElement.classList.contains('sidebar-top') || document.documentElement.classList.contains('sidebar-bottom');
+            position = (horizontal ? e.clientX < rect.left + rect.width / 2 : e.clientY < rect.top + rect.height / 2) ? 'before' : 'after';
+        }
+        var signature = (item ? item.getAttribute('data-nav-key') : 'end:' + section.getAttribute('data-nav-group')) + ':' + position;
+        if (dropTarget && dropTarget.signature === signature) { return; }
+        clearDropTarget();
+        if (item) { item.classList.add('nav-drop-' + position); }
+        dropTarget = { item: item, section: section, position: position, signature: signature };
+    });
+    nav.addEventListener('drop', function (e) {
+        if (!dragged) { return; }
+        e.preventDefault();
+        if (dropTarget) {
+            var container = dropTarget.section.querySelector('.nav-items');
+            var reference = dropTarget.item
+                ? (dropTarget.position === 'before' ? dropTarget.item : dropTarget.item.nextSibling)
+                : null;
+            if (reference !== dragged) {
+                container.insertBefore(dragged, reference);
+                saveOrder();
+            }
+            justDropped = true;
+            setTimeout(function () { justDropped = false; }, 150);
+        }
+        if (dragged) { dragged.classList.remove('nav-dragging'); }
+        dragged = null;
+        clearDropTarget();
+    });
+    nav.addEventListener('dragend', function () {
+        if (dragged) { dragged.classList.remove('nav-dragging'); }
+        dragged = null;
+        clearDropTarget();
+    });
+    nav.addEventListener('dragleave', function (e) {
+        if (!e.relatedTarget || !nav.contains(e.relatedTarget)) { clearDropTarget(); }
+    });
+    nav.addEventListener('click', function (e) {
+        if (!justDropped) { return; }
+        var item = e.target.closest('.nav-item');
+        if (item) { e.preventDefault(); e.stopPropagation(); }
+        justDropped = false;
+    }, true);
+    nav.addEventListener('dblclick', function (e) {
+        if (!e.target.closest('.nav-group')) { return; }
+        e.preventDefault();
+        try { localStorage.removeItem(storageKey); } catch (err) {}
+        window.location.reload();
+    });
+});
 
 // 侧边栏滚动位置记忆：菜单较多时切换页面不再跳回顶部
 document.addEventListener('DOMContentLoaded', function () {
@@ -4274,6 +4420,7 @@ var wp_modules = [];
 var wp_editing_index = -1;
 var wp_editing_snapshot = null;
 var wp_dragged_id = null;
+var wp_module_drop_target = null;
 
 var WP_MODULE_TYPE_LABELS = {
     topbar: '顶栏', cover: '封面图 / 轮播图', heatmap: '热力图', latest: '最新文章',
@@ -4392,6 +4539,7 @@ function wp_module_summary(mod) {
 function wp_render_module_list() {
     var list = document.getElementById('module-list');
     if (!list) { return; }
+    wp_bind_module_list_drag(list);
     list.innerHTML = '';
     wp_modules.forEach(function (mod) {
         var row = document.createElement('div');
@@ -4415,20 +4563,87 @@ function wp_render_module_list() {
               '<button type="button" class="btn btn-sm btn-danger" onclick="wp_remove_module(\'' + safeId + '\')">删除</button>' +
             '</span>';
         row.addEventListener('dragstart', function (e) {
-            wp_dragged_id = mod.id; row.classList.add('dragging');
+            wp_dragged_id = mod.id;
+            row.classList.add('dragging');
             e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(mod.id));
         });
-        row.addEventListener('dragend', function () { row.classList.remove('dragging'); });
-        row.addEventListener('dragover', function (e) { e.preventDefault(); });
-        row.addEventListener('drop', function (e) {
-            e.preventDefault();
-            if (!wp_dragged_id || wp_dragged_id === mod.id) { return; }
-            wp_reorder_modules(wp_dragged_id, mod.id);
+        row.addEventListener('dragend', function () {
+            row.classList.remove('dragging');
             wp_dragged_id = null;
+            wp_clear_module_drop_indicator();
         });
         list.appendChild(row);
     });
     wp_sync_modules_input();
+}
+
+function wp_bind_module_list_drag(list) {
+    if (list.dataset.dragBound === '1') { return; }
+    list.dataset.dragBound = '1';
+
+    list.addEventListener('dragover', function (e) {
+        if (!wp_dragged_id) { return; }
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        wp_update_module_drop_target(list, e.clientY);
+    });
+    list.addEventListener('drop', function (e) {
+        if (!wp_dragged_id) { return; }
+        e.preventDefault();
+        var target = wp_module_drop_target;
+        if (!target) { wp_update_module_drop_target(list, e.clientY); target = wp_module_drop_target; }
+        if (target) { wp_reorder_modules(wp_dragged_id, target.id, target.position); }
+        wp_dragged_id = null;
+        wp_clear_module_drop_indicator();
+    });
+    list.addEventListener('dragleave', function (e) {
+        if (!e.relatedTarget || !list.contains(e.relatedTarget)) {
+            wp_clear_module_drop_indicator();
+        }
+    });
+}
+
+function wp_update_module_drop_target(list, clientY) {
+    var rows = Array.prototype.slice.call(list.querySelectorAll('.module-row:not(.dragging)'));
+    if (!rows.length) {
+        wp_clear_module_drop_indicator();
+        return;
+    }
+    var target = null;
+    rows.some(function (row) {
+        var rect = row.getBoundingClientRect();
+        if (clientY < rect.top) {
+            target = { row: row, position: 'before' };
+            return true;
+        }
+        if (clientY <= rect.bottom) {
+            target = { row: row, position: clientY < rect.top + rect.height / 2 ? 'before' : 'after' };
+            return true;
+        }
+        return false;
+    });
+    if (!target) {
+        target = { row: rows[rows.length - 1], position: 'after' };
+    }
+    wp_set_module_drop_target(target.row, target.position);
+}
+
+function wp_set_module_drop_target(row, position) {
+    var id = row.getAttribute('data-id');
+    if (wp_module_drop_target && wp_module_drop_target.id === id && wp_module_drop_target.position === position) {
+        return;
+    }
+    wp_clear_module_drop_indicator();
+    row.classList.add('drop-' + position);
+    wp_module_drop_target = { id: id, position: position };
+}
+
+function wp_clear_module_drop_indicator() {
+    document.querySelectorAll('#module-list .module-row.drop-before, #module-list .module-row.drop-after').forEach(function (row) {
+        row.classList.remove('drop-before', 'drop-after');
+    });
+    wp_module_drop_target = null;
 }
 
 function wp_toggle_module_visibility(id) {
@@ -4441,12 +4656,15 @@ function wp_toggle_module_visibility(id) {
     wp_render_module_list();
 }
 
-function wp_reorder_modules(draggedId, targetId) {
-    var from = -1, to = -1;
-    wp_modules.forEach(function (m, i) { if (m.id === draggedId) { from = i; } if (m.id === targetId) { to = i; } });
-    if (from < 0 || to < 0 || from === to) { return; }
+function wp_reorder_modules(draggedId, targetId, position) {
+    var from = -1;
+    wp_modules.forEach(function (m, i) { if (m.id === draggedId) { from = i; } });
+    if (from < 0 || draggedId === targetId) { return; }
     var item = wp_modules.splice(from, 1)[0];
-    wp_modules.splice(to, 0, item);
+    var targetIndex = -1;
+    wp_modules.forEach(function (m, i) { if (m.id === targetId) { targetIndex = i; } });
+    if (targetIndex < 0) { wp_modules.splice(from, 0, item); return; }
+    wp_modules.splice(targetIndex + (position === 'after' ? 1 : 0), 0, item);
     wp_render_module_list();
 }
 
@@ -4508,7 +4726,12 @@ function wp_open_module_picker() {
         ? Object.keys(WP_MODULE_TYPES)
         : ['topbar', 'cover', 'latest', 'category', 'waterfall', 'comments', 'tags', 'timeline', 'footer'];
     body.innerHTML = types.map(function (t) {
-        return '<button type="button" class="module-pick-item" onclick="wp_add_module(\'' + t + '\')">' + wp_esc_html(WP_MODULE_TYPE_LABELS[t] || t) + '</button>';
+        var label = WP_MODULE_TYPE_LABELS[t] || t;
+        var count = wp_modules.filter(function (mod) { return mod.type === t; }).length;
+        return '<button type="button" class="module-pick-item' + (count ? ' is-added' : '') + '"' +
+            ' onclick="wp_add_module(\'' + t + '\')"' +
+            ' title="' + (count ? '已添加 ' + count + ' 个，点击可再次添加' : '点击添加') + '"' +
+            ' aria-label="' + wp_esc_html(label) + (count ? '，已添加' : '') + '">' + wp_esc_html(label) + '</button>';
     }).join('');
     document.getElementById('module-picker-modal').style.display = 'flex';
 }

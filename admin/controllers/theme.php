@@ -749,7 +749,7 @@ if ($currentTheme):
                 <button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_module_picker()">+ 添加模块</button>
             </div>
             <div class="module-list" id="module-list"></div>
-            <p class="hint" style="margin:10px 0;">拖拽左侧 ⠿ 调整顺序；点击模块名称或「设置」编辑；点击眼睛可隐藏模块并保留配置，再次点击即可恢复。所有修改保存后生效，前台按此顺序与显隐渲染。</p>
+            <p class="hint" style="margin:10px 0;">拖拽模块时，发光提示线会标明松手后的插入位置；添加面板右上角的绿点表示该类型已添加。点击模块名称或「设置」编辑；点击眼睛可隐藏模块并保留配置。所有修改保存后生效。</p>
             <button type="submit" class="btn btn-primary">保存设置</button>
         </div>
     </form>
