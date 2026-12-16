@@ -58,7 +58,7 @@ a:hover { color: var(--primary-hover); }
     padding: 8px 14px; border-radius: 8px; color: var(--text-muted);
     font-size: 14px; font-weight: 500; transition: all .15s;
 }
-.main-nav > a:hover { background: #f3f4f6; color: var(--text); }
+.main-nav > a:hover { background: transparent; color: var(--text); }
 
 /* 撑满顶栏高度，让悬停区域与下方整宽面板无缝衔接，鼠标移向子菜单时不会中断 */
 .nav-dropdown { position: relative; display: flex; align-items: center; height: 64px; }
@@ -66,15 +66,17 @@ a:hover { color: var(--primary-hover); }
     display: block; padding: 8px 14px; border-radius: 8px; color: var(--text-muted);
     font-size: 14px; font-weight: 500;
 }
-.nav-dropdown:hover > a { background: #f3f4f6; color: var(--text); }
-/* Mega Menu 面板：从导航栏下方整宽展开 */
+.nav-dropdown:hover > a { background: transparent; color: var(--text); }
+/* Mega Menu 面板：与顶栏使用同一背景，展开时取消分界线与阴影 */
 .dropdown-menu {
     position: fixed; top: 64px; left: 0; right: 0;
-    background: var(--surface); border-bottom: 1px solid var(--border);
-    box-shadow: 0 12px 28px rgba(0,0,0,.08);
+    background: var(--header-bg, var(--surface)); border-bottom: none;
+    box-shadow: none;
     padding: 28px 0 32px; display: none; z-index: 100;
 }
+.site-header:has(.nav-dropdown:hover) { border-bottom-color: transparent; box-shadow: none; }
 .nav-dropdown:hover .dropdown-menu { display: block; }
+.main-nav.submenu-horizontal .dropdown-menu .container { display: flex; flex-flow: row wrap; gap: 8px 32px; }
 .dropdown-menu a {
     display: block; padding: 10px 0; color: var(--text);
     font-size: 15px; font-weight: 600; text-decoration: none;

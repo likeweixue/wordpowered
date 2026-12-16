@@ -7,8 +7,11 @@ use App\Models\Menu;
 $settings = isset($module) && is_array($module) ? ($module['settings'] ?? []) : [];
 $menuId = !empty($settings['menu_id']) ? (int)$settings['menu_id'] : 0;
 $customBg = !empty($settings['bg']) ? trim((string)$settings['bg']) : '';
-$navItems = $menuId > 0 ? wp_menu_tree($menuId) : Menu::byLocation('primary');
-$headerStyle = $customBg !== '' ? 'background:' . e($customBg) . ';' : '';
+$effectiveMenu = $menuId > 0 ? Menu::find($menuId) : Menu::findByLocation('primary');
+$effectiveMenuId = (int)($effectiveMenu['id'] ?? 0);
+$navItems = $menuId > 0 ? wp_menu_tree($menuId, true) : Menu::byLocation('primary');
+$submenuLayout = setting('menu_submenu_layout_' . $effectiveMenuId, 'vertical') === 'horizontal' ? 'horizontal' : 'vertical';
+$headerStyle = $customBg !== '' ? '--header-bg:' . e($customBg) . ';' : '';
 $currentSiteName = setting('site_name', 'Wordpowered');
 ?>
 <header class="site-header" style="<?php echo $headerStyle; ?>">
@@ -30,13 +33,7 @@ $currentSiteName = setting('site_name', 'Wordpowered');
             <span class="brand-text"><?php echo e($currentSiteName); ?></span>
             <?php endif; ?>
         </a>
-        <nav class="main-nav" id="main-nav">
-            <?php if (setting('store_show_nav', '1') === '1'): ?>
-                <a href="<?php echo url('store'); ?>">商店</a>
-            <?php endif; ?>
-            <?php if (setting('links_show_nav', '1') === '1'): ?>
-                <a href="<?php echo url('links'); ?>">友情链接</a>
-            <?php endif; ?>
+        <nav class="main-nav submenu-<?php echo $submenuLayout; ?>" id="main-nav">
             <?php foreach ($navItems as $item): ?>
                 <?php if (empty($item['children'])): ?>
                     <a href="<?php echo e($item['url']); ?>" target="<?php echo e($item['target']); ?>"><?php echo e($item['title']); ?></a>

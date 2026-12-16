@@ -451,9 +451,12 @@ if (!function_exists('wp_theme_module_types')) {
 
 if (!function_exists('wp_menu_tree')) {
     /** 根据菜单 ID 构建带 children 的层级树（顶栏 / 底栏模块选择具体菜单时使用） */
-    function wp_menu_tree(int $menuId): array
+    function wp_menu_tree(int $menuId, bool $includeSystem = false): array
     {
-        $items = \App\Models\Menu::items($menuId);
+        if ($includeSystem) {
+            \App\Models\MenuItem::ensureSystemItems($menuId);
+        }
+        $items = \App\Models\MenuItem::filterVisible(\App\Models\Menu::items($menuId));
         $build = function (array $items, int $parentId) use (&$build): array {
             $tree = [];
             foreach ($items as $it) {

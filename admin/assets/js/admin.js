@@ -1099,6 +1099,31 @@ function wp_update_bulk_bar() {
     if (bar) bar.style.display = checked > 0 ? 'flex' : 'none';
     if (count) count.textContent = '已选 ' + checked + ' 项';
 }
+function wp_posts_has_bulk_selection() {
+    if (document.querySelectorAll('#bulk-posts-form .row-checkbox:checked').length > 0) return true;
+    wp_alert('请先选择文章。');
+    return false;
+}
+function wp_posts_open_bulk_category() {
+    if (!wp_posts_has_bulk_selection()) return;
+    wp_open_modal('bulk-category-modal');
+}
+function wp_posts_open_bulk_tags() {
+    if (!wp_posts_has_bulk_selection()) return;
+    wp_open_modal('bulk-tags-modal');
+    setTimeout(function () {
+        var input = document.getElementById('bulk-tag-names');
+        if (input) input.focus();
+    }, 50);
+}
+function wp_posts_validate_bulk_tags() {
+    if (!wp_posts_has_bulk_selection()) return false;
+    var input = document.getElementById('bulk-tag-names');
+    if (input && input.value.trim() !== '') return true;
+    wp_alert('请输入至少一个标签。');
+    if (input) input.focus();
+    return false;
+}
 
 document.addEventListener('change', function (e) {
     if (e.target && e.target.id === 'select-all') {
@@ -1638,6 +1663,7 @@ function wp_apply_publish_settings() {
     var sel = document.getElementById('publish-category');
     var cat = document.getElementById('post-category');
     if (sel && cat) cat.value = sel.value;
+    wp_build_archive();
 
     // 摘要
     var exText = document.getElementById('publish-excerpt');
@@ -2078,6 +2104,18 @@ function wp_build_archive() {
         if (src) text = src.value || '';
     }
     if (wordsEl) wordsEl.textContent = text.replace(/\s+/g, '').length + ' 字';
+    var archiveCategory = document.getElementById('archive-category');
+    var categoryInput = document.getElementById('post-category');
+    var categorySelect = document.getElementById('publish-category');
+    if (archiveCategory) {
+        var categoryName = '—';
+        var categoryId = categoryInput ? categoryInput.value : '';
+        if (categorySelect && categoryId && categoryId !== '0') {
+            var option = Array.prototype.find.call(categorySelect.options, function (item) { return item.value === categoryId; });
+            if (option) categoryName = option.textContent;
+        }
+        archiveCategory.textContent = categoryName;
+    }
 }
 
 // 预览：标题、封面与当前正文，输入时实时更新
@@ -5818,7 +5856,10 @@ function wp_posts_open_settings(id) {
     if (ex) ex.value = meta.excerpt || '';
 
     var pa = document.getElementById('publish-published-at');
-    if (pa) pa.value = meta.published_at || '';
+    if (pa) {
+        pa.value = meta.published_at || '';
+        if (typeof window.wp_sync_datetime === 'function') window.wp_sync_datetime(pa);
+    }
 
     // 标签：清空后回填
     var box = document.getElementById('publish-tags');
@@ -5909,3 +5950,199 @@ function wp_posts_save_settings() {
         doSave(coverHidden ? coverHidden.value : '');
     }
 }
+
+/* 统一日期时间选择器：原 datetime-local 保留提交值，自定义界面只负责编辑 */
+(function () {
+    'use strict';
+    var overlay = null;
+    var activeInput = null;
+    var selected = null;
+    var viewDate = new Date();
+    var lastFocus = null;
+    var icons = {
+        calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg>',
+        clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
+        left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>',
+        right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>'
+    };
+
+    function pad(value) { return String(value).padStart(2, '0'); }
+    function sameDay(a, b) {
+        return a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    }
+    function dayKey(date) { return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()); }
+    function parseValue(value) {
+        var match = /^(\d{4})-(\d{2})-(\d{2})(?:T|\s)(\d{2}):(\d{2})/.exec(value || '');
+        if (!match) return null;
+        var date = new Date(+match[1], +match[2] - 1, +match[3], +match[4], +match[5], 0, 0);
+        if (date.getFullYear() !== +match[1] || date.getMonth() !== +match[2] - 1 || date.getDate() !== +match[3] || date.getHours() !== +match[4] || date.getMinutes() !== +match[5]) return null;
+        return date;
+    }
+    function formatValue(date) {
+        return dayKey(date) + 'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+    }
+    function syncInput(input) {
+        if (!input || !input._wpDatetimeTrigger) return;
+        var text = input.value ? input.value.replace('T', ' ').slice(0, 16) : '选择日期时间';
+        var value = input._wpDatetimeTrigger.querySelector('.wp-datetime-value');
+        value.textContent = text;
+        input._wpDatetimeTrigger.classList.toggle('is-empty', !input.value);
+        input._wpDatetimeTrigger.setAttribute('aria-label', input.value ? '修改日期时间，当前 ' + text : '选择日期时间');
+    }
+    function enhance(input) {
+        if (!input || input.dataset.wpDatetimeReady === '1' || input.type !== 'datetime-local') return;
+        input.dataset.wpDatetimeReady = '1';
+        input.classList.add('wp-datetime-source');
+        input.setAttribute('aria-hidden', 'true');
+        input.tabIndex = -1;
+        var trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'wp-datetime-trigger';
+        trigger.setAttribute('aria-haspopup', 'dialog');
+        trigger.innerHTML = '<span class="wp-datetime-value"></span><span class="wp-datetime-icons">' + icons.calendar + icons.clock + '</span>';
+        input.insertAdjacentElement('afterend', trigger);
+        input._wpDatetimeTrigger = trigger;
+        trigger.addEventListener('click', function () { open(input); });
+        input.addEventListener('input', function () { syncInput(input); });
+        input.addEventListener('change', function () { syncInput(input); });
+        syncInput(input);
+    }
+    function enhanceAll(root) {
+        if (root && root.nodeType === 1 && root.matches('input[type="datetime-local"]')) enhance(root);
+        if (!root || !root.querySelectorAll) return;
+        Array.prototype.forEach.call(root.querySelectorAll('input[type="datetime-local"]'), enhance);
+    }
+    window.wp_sync_datetime = function (input) { enhance(input); syncInput(input); };
+
+    function ensurePicker() {
+        if (overlay) return;
+        overlay = document.createElement('div');
+        overlay.className = 'wp-datetime-overlay';
+        overlay.innerHTML = '<div class="wp-datetime-dialog" role="dialog" aria-modal="true" aria-labelledby="wp-datetime-title">'
+            + '<div class="wp-datetime-header"><span class="wp-datetime-title" id="wp-datetime-title">' + icons.calendar + '选择日期时间</span><button type="button" class="wp-datetime-close" data-action="close" aria-label="关闭">×</button></div>'
+            + '<div class="wp-datetime-body"><div class="wp-datetime-calendar"><div class="wp-datetime-month"><button type="button" class="wp-datetime-month-nav" data-action="prev" aria-label="上个月">' + icons.left + '</button><span class="wp-datetime-month-label"></span><button type="button" class="wp-datetime-month-nav" data-action="next" aria-label="下个月">' + icons.right + '</button></div><div class="wp-datetime-weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div><div class="wp-datetime-days"></div></div>'
+            + '<div class="wp-datetime-time-card"><div class="wp-datetime-time-title">' + icons.clock + '时间</div><div class="wp-datetime-time-row"><div class="wp-datetime-time-field"><label for="wp-dt-hour">时</label><input id="wp-dt-hour" type="number" min="0" max="23" step="1" inputmode="numeric"></div><span class="wp-datetime-colon">:</span><div class="wp-datetime-time-field"><label for="wp-dt-minute">分</label><input id="wp-dt-minute" type="number" min="0" max="59" step="1" inputmode="numeric"></div></div><p class="wp-datetime-time-hint">小时 00–23，分钟 00–59</p></div></div>'
+            + '<div class="wp-datetime-footer"><span class="wp-datetime-format">格式：YYYY-MM-DD HH:mm（24 小时制）</span><div class="wp-datetime-actions"><button type="button" class="btn btn-sm btn-secondary" data-action="now">此刻</button><button type="button" class="btn btn-sm btn-secondary" data-action="clear">清空</button><button type="button" class="btn btn-sm btn-primary" data-action="confirm">确定</button></div></div></div>';
+        document.body.appendChild(overlay);
+        overlay.addEventListener('click', function (event) {
+            if (event.target === overlay) { close(); return; }
+            var button = event.target.closest('button');
+            if (!button) return;
+            var action = button.dataset.action;
+            if (action === 'close') close();
+            else if (action === 'prev' || action === 'next') {
+                captureTime();
+                viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() + (action === 'next' ? 1 : -1), 1);
+                render();
+            } else if (action === 'now') {
+                selected = new Date();
+                selected.setSeconds(0, 0);
+                viewDate = new Date(selected.getFullYear(), selected.getMonth(), 1);
+                render();
+            } else if (action === 'clear') commit('');
+            else if (action === 'confirm') { captureTime(); commit(formatValue(selected)); }
+            else if (button.dataset.day) {
+                captureTime();
+                var next = parseValue(button.dataset.day + 'T00:00');
+                next.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
+                selected = next;
+                render();
+            }
+        });
+        overlay.addEventListener('change', function (event) {
+            if (event.target.id === 'wp-dt-hour' || event.target.id === 'wp-dt-minute') {
+                var max = event.target.id === 'wp-dt-hour' ? 23 : 59;
+                var value = parseInt(event.target.value, 10);
+                if (isNaN(value)) value = 0;
+                event.target.value = pad(Math.max(0, Math.min(max, value)));
+                captureTime();
+            }
+        });
+        overlay.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' && (event.target.id === 'wp-dt-hour' || event.target.id === 'wp-dt-minute')) {
+                event.preventDefault();
+                captureTime();
+                commit(formatValue(selected));
+            }
+        });
+    }
+    function captureTime() {
+        if (!selected || !overlay) return;
+        var hour = parseInt(overlay.querySelector('#wp-dt-hour').value, 10);
+        var minute = parseInt(overlay.querySelector('#wp-dt-minute').value, 10);
+        if (isNaN(hour)) hour = 0;
+        if (isNaN(minute)) minute = 0;
+        selected.setHours(Math.max(0, Math.min(23, hour)), Math.max(0, Math.min(59, minute)), 0, 0);
+    }
+    function render() {
+        if (!overlay || !selected) return;
+        overlay.querySelector('.wp-datetime-month-label').textContent = viewDate.getFullYear() + '年' + (viewDate.getMonth() + 1) + '月';
+        overlay.querySelector('#wp-dt-hour').value = pad(selected.getHours());
+        overlay.querySelector('#wp-dt-minute').value = pad(selected.getMinutes());
+        var first = new Date(viewDate.getFullYear(), viewDate.getMonth(), 1);
+        var offset = (first.getDay() + 6) % 7;
+        var start = new Date(first);
+        start.setDate(first.getDate() - offset);
+        var today = new Date();
+        var html = '';
+        for (var i = 0; i < 42; i++) {
+            var date = new Date(start);
+            date.setDate(start.getDate() + i);
+            var classes = ['wp-datetime-day'];
+            if (date.getMonth() !== viewDate.getMonth()) classes.push('is-outside');
+            if (sameDay(date, today)) classes.push('is-today');
+            if (sameDay(date, selected)) classes.push('is-selected');
+            html += '<button type="button" class="' + classes.join(' ') + '" data-day="' + dayKey(date) + '" aria-label="' + dayKey(date) + '">' + date.getDate() + '</button>';
+        }
+        overlay.querySelector('.wp-datetime-days').innerHTML = html;
+    }
+    function open(input) {
+        ensurePicker();
+        activeInput = input;
+        selected = parseValue(input.value) || new Date();
+        selected.setSeconds(0, 0);
+        viewDate = new Date(selected.getFullYear(), selected.getMonth(), 1);
+        lastFocus = document.activeElement;
+        render();
+        overlay.classList.add('is-open');
+        document.body.classList.add('wp-datetime-open');
+        var current = overlay.querySelector('.wp-datetime-day.is-selected');
+        if (current) current.focus();
+    }
+    function close() {
+        if (!overlay) return;
+        overlay.classList.remove('is-open');
+        document.body.classList.remove('wp-datetime-open');
+        activeInput = null;
+        if (lastFocus && lastFocus.isConnected) lastFocus.focus();
+    }
+    function commit(value) {
+        if (!activeInput) return;
+        var input = activeInput;
+        input.value = value;
+        syncInput(input);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        close();
+    }
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && overlay && overlay.classList.contains('is-open')) {
+            event.preventDefault();
+            close();
+        }
+    });
+    document.addEventListener('reset', function (event) {
+        setTimeout(function () { enhanceAll(event.target); }, 0);
+    });
+    document.addEventListener('DOMContentLoaded', function () { enhanceAll(document); });
+    if (document.readyState !== 'loading') enhanceAll(document);
+    var observer = new MutationObserver(function (records) {
+        records.forEach(function (record) {
+            if (record.type === 'attributes') enhance(record.target);
+            Array.prototype.forEach.call(record.addedNodes, function (node) {
+                if (node.nodeType === 1) enhanceAll(node);
+            });
+        });
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['type'] });
+})();

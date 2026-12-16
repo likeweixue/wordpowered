@@ -40,6 +40,88 @@ class MenuItem
         return Database::execute('UPDATE menu_items SET ' . implode(', ', $sets) . ' WHERE id = ?', $params);
     }
 
+    public static function find(int $id): ?array
+    {
+        return Database::fetch('SELECT * FROM menu_items WHERE id = ? LIMIT 1', [$id]);
+    }
+
+    /** 将旧的顶栏系统入口迁移为主导航中的真实菜单项，可参与排序与显隐管理 */
+    public static function ensureSystemItems(int $menuId): void
+    {
+        if ($menuId <= 0) {
+            return;
+        }
+        $db = Database::getInstance();
+        $ownTransaction = !$db->inTransaction();
+        if ($ownTransaction) {
+            $db->beginTransaction();
+        }
+        try {
+            $menu = Database::fetch('SELECT id, slug FROM menus WHERE id = ? FOR UPDATE', [$menuId]);
+            if (!$menu || $menu['slug'] !== 'primary') {
+                if ($ownTransaction) {
+                    $db->commit();
+                }
+                return;
+            }
+            $existing = Database::fetchAll('SELECT type FROM menu_items WHERE menu_id = ?', [$menuId]);
+            $types = array_column($existing, 'type');
+            $defaults = [
+                ['title' => '商店', 'url' => \url('store'), 'type' => 'store'],
+                ['title' => '友情链接', 'url' => \url('links'), 'type' => 'links'],
+            ];
+            $missing = array_values(array_filter($defaults, fn($item) => !in_array($item['type'], $types, true)));
+            if ($missing) {
+                Database::execute('UPDATE menu_items SET sort_order = sort_order + ? WHERE menu_id = ?', [count($missing), $menuId]);
+                foreach ($missing as $index => $item) {
+                    self::create([
+                        'menu_id' => $menuId,
+                        'parent_id' => 0,
+                        'title' => $item['title'],
+                        'url' => $item['url'],
+                        'type' => $item['type'],
+                        'target' => '_self',
+                        'sort_order' => $index,
+                    ]);
+                }
+            }
+            if ($ownTransaction) {
+                $db->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($ownTransaction && $db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /** 附加用户显隐与系统开关状态，不改变保存的菜单结构 */
+    public static function withVisibility(array $items): array
+    {
+        $hidden = json_decode((string)\setting('menu_hidden_items', '{}'), true);
+        if (!is_array($hidden)) {
+            $hidden = [];
+        }
+        $storeEnabled = \setting('store_enabled', '0') === '1';
+        $storeNav = \setting('store_show_nav', '1') === '1';
+        $linksNav = \setting('links_show_nav', '1') === '1';
+        foreach ($items as &$item) {
+            $type = (string)($item['type'] ?? 'custom');
+            $item['hidden_by_user'] = !empty($hidden[(int)$item['id']]);
+            $item['hidden_by_system'] = ($type === 'store' && (!$storeEnabled || !$storeNav))
+                || ($type === 'links' && !$linksNav);
+            $item['is_visible'] = !$item['hidden_by_user'] && !$item['hidden_by_system'];
+        }
+        unset($item);
+        return $items;
+    }
+
+    public static function filterVisible(array $items): array
+    {
+        return array_values(array_filter(self::withVisibility($items), fn($item) => !empty($item['is_visible'])));
+    }
+
     public static function delete(int $id): int
     {
         // 删除子项

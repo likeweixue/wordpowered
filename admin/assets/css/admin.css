@@ -818,12 +818,12 @@ html.dark-mode .module-pick-item.is-added::after { border-color: #262830; }
 .editor-mode-menu .editor-tab.active { background: #1c1c1e; color: #fff; font-weight: 600; }
 
 /* 侧边栏大纲按钮 */
-.outline-toggle {
+.toolbar .outline-toggle {
     display: flex; align-items: center; justify-content: center;
     width: 32px; height: 32px; border-radius: 2px;
-    border: 1px solid transparent; background: #fff; cursor: pointer;
+    border: 1px solid transparent; background: var(--cf-surface); cursor: pointer;
     color: var(--cf-text-muted); margin-left: 4px;
-    position: sticky; right: 0; z-index: 6; box-shadow: -10px 0 10px #fff;
+    position: sticky; right: 0; z-index: 6; box-shadow: -10px 0 10px var(--cf-surface);
 }
 .outline-toggle:hover { background: #f3f4f6; color: var(--cf-text); }
 
@@ -957,6 +957,9 @@ html.dark-mode .archive-field { border-bottom-color: var(--cf-border); }
     transition: background .12s;
 }
 .outline-item:hover { background: #eee; text-decoration: none; }
+html.dark-mode .outline-item:hover,
+html.dark-mode .outline-item:active,
+html.dark-mode .outline-item.active { background: #2f313a; color: var(--cf-text); text-decoration: none; }
 .outline-lv1 { font-weight: 700; font-size: 14px; }
 .outline-lv2 { font-weight: 600; padding-left: 24px; }
 .outline-lv3 { padding-left: 36px; color: var(--cf-text-muted); }
@@ -1347,7 +1350,8 @@ html.dark-mode .img-pick-plus { color: #555; }
 
 /* ===== 菜单管理（横向菜单标签 + 拖拽） ===== */
 .menu-manager { display: flex; flex-direction: column; }
-.menu-tab-bar { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+.menu-tab-bar { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.menu-tab-bar::-webkit-scrollbar { display: none; }
 .menu-tab-divider { width: 1px; height: 16px; background: #dcdcdc; margin: 0 4px; flex-shrink: 0; }
 .menu-tab {
     display: inline-flex; align-items: center;
@@ -1376,7 +1380,21 @@ html.dark-mode .img-pick-plus { color: #555; }
 .drag-handle { color: #ccc; font-size: 16px; cursor: grab; user-select: none; flex-shrink: 0; }
 .menu-item-title { font-weight: 600; font-size: 14px; }
 .menu-item-url { font-size: 12px; color: #999; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
-.menu-item-actions { position: relative; margin-left: auto; flex-shrink: 0; }
+.menu-item-actions { position: relative; margin-left: auto; flex-shrink: 0; display: flex; align-items: center; gap: 2px; }
+.item-visibility-form { display: inline-flex; margin: 0; }
+.item-visibility-btn {
+    display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+    padding: 0; border: none; border-radius: 4px; background: transparent; color: var(--cf-text-muted); cursor: pointer;
+}
+.item-visibility-btn svg { width: 16px; height: 16px; }
+.item-visibility-btn:hover { background: #f2f2f2; color: var(--cf-primary); }
+.item-visibility-btn:disabled { opacity: .45; cursor: not-allowed; }
+.menu-item-row.is-hidden .menu-item-title,
+.menu-item-row.is-hidden .menu-item-url { opacity: .5; }
+.item-menu-note { display: block; padding: 8px 10px; color: var(--cf-text-muted); font-size: 12px; white-space: nowrap; }
+.menu-settings-form { padding: 4px 0 8px; }
+.menu-settings-title { margin: 0 0 18px; font-size: 16px; }
+html.dark-mode .item-visibility-btn:hover { background: #2b2d35; }
 .item-dots-btn {
     display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
     padding: 0; border: none; border-radius: 4px; background: transparent; color: #999; cursor: pointer;
@@ -1548,7 +1566,7 @@ html.dark-mode .item-dots-btn:hover { background: #2b2d35; color: #e5e7eb; }
 /* 文章状态圆点 */
 .status-dot {
     display: inline-block; width: 8px; height: 8px; border-radius: 50%;
-    margin-right: 6px; vertical-align: middle; cursor: help; position: relative;
+    margin: 0 6px 0 18px; vertical-align: middle; cursor: help; position: relative;
 }
 .status-dot.dot-green { background: #22c55e; box-shadow: 0 0 0 2px rgba(34,197,94,.18); }
 .status-dot.dot-red { background: #ef4444; box-shadow: 0 0 0 2px rgba(239,68,68,.18); }
@@ -1891,6 +1909,46 @@ html.dark-mode #wp-audio-menu .audio-menu-check { color: var(--cf-text); }
 html.dark-mode #wp-audio-menu .audio-menu-separator { background: var(--cf-border); }
 html.dark-mode #wp-audio-menu .audio-menu-item.audio-menu-danger:hover { background: #4a1f1f; }
 html.dark-mode #rich-editor audio.wp-audio-selected { outline-color: #6ea3f9; }
+
+/* 文章编辑器暗色：工具栏、正文与二级面板保持同一套背景 */
+html.dark-mode .draft-banner { background: rgba(59, 130, 246, .12); border-color: #274b81; color: #bfdbfe; }
+html.dark-mode .toolbar,
+html.dark-mode .editor-body-wrap .toolbar { background: var(--cf-surface); border-color: var(--cf-border); }
+html.dark-mode .toolbar button:hover,
+html.dark-mode .outline-toggle:hover,
+html.dark-mode .preview-toggle:hover { background: #2f313a; color: var(--cf-text); }
+html.dark-mode .editor-pane .rich-editor,
+html.dark-mode .editor-pane .markdown-editor,
+html.dark-mode .source-editor,
+html.dark-mode .source-preview { background: var(--cf-surface); color: var(--cf-text); }
+html.dark-mode .outline-sidebar,
+html.dark-mode .insert-panel,
+html.dark-mode .emoji-panel,
+html.dark-mode .heading-panel,
+html.dark-mode .color-panel,
+html.dark-mode .size-panel { background: var(--cf-surface); border-color: var(--cf-border); }
+html.dark-mode .size-item,
+html.dark-mode .color-clear,
+html.dark-mode .color-swatch-custom { background: #262830; color: var(--cf-text); border-color: var(--cf-border); }
+html.dark-mode .size-item:hover,
+html.dark-mode .color-clear:hover { background: #2f313a; }
+html.dark-mode .wp-code-block,
+html.dark-mode .wp-code-block__bar,
+html.dark-mode .wp-code-block pre,
+html.dark-mode .wp-code-block pre code:focus,
+html.dark-mode .wp-fold-block { background: var(--cf-surface); border-color: var(--cf-border); }
+html.dark-mode .wp-code-block pre code { color: var(--cf-text); }
+html.dark-mode .wp-code-action { color: var(--cf-text-muted); }
+html.dark-mode .wp-code-action:hover,
+html.dark-mode .wp-code-action.copied { background: #2f313a; color: var(--cf-text); }
+html.dark-mode .wp-fold-content { border-top-color: var(--cf-border); }
+html.dark-mode .wp-select-dropdown { background: var(--cf-surface); border-color: var(--cf-border); }
+html.dark-mode .wp-select-search { border-bottom-color: var(--cf-border); }
+html.dark-mode .wp-select-option:hover { background: #2f313a; }
+html.dark-mode .wp-select-option.selected { background: #343741; }
+html.dark-mode #wp-img-menu { background: var(--cf-surface); border-color: var(--cf-border); }
+html.dark-mode #wp-img-menu button { color: var(--cf-text); }
+html.dark-mode #wp-img-menu button:hover { background: var(--cf-sidebar-active); }
 
 /* 分类/标签名称旁的前台跳转箭头 */
 .go-front { display: inline-flex; align-items: center; color: #aaa; vertical-align: middle; margin-left: 4px; }
@@ -2279,3 +2337,82 @@ html.dark-mode #backup-page .backup-panel { background: var(--cf-bg); }
 html.dark-mode #backup-page .backup-status { background: var(--cf-surface); }
 html.dark-mode #backup-page .backup-tab:hover { background: rgba(255, 255, 255, .06); }
 html.dark-mode #backup-page .backup-tab.active { background: var(--cf-surface); }
+
+.bulk-tag-mode { display: flex; align-items: center; gap: 22px; }
+.bulk-tag-mode label { display: inline-flex; align-items: center; gap: 7px; margin: 0; cursor: pointer; }
+.bulk-tag-mode input { width: auto; margin: 0; }
+
+/* 统一日期时间选择器 */
+.wp-datetime-source { display: none !important; }
+.wp-datetime-trigger {
+    width: 100%; min-height: 38px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 8px 11px; border: 1px solid var(--cf-border); border-radius: 6px;
+    background: #fafafa; color: var(--cf-text); font-size: 13px; text-align: left; cursor: pointer;
+}
+.wp-datetime-trigger:hover { border-color: #b9bdc7; }
+.wp-datetime-trigger:focus { outline: none; border-color: var(--cf-primary); box-shadow: 0 0 0 3px rgba(100, 102, 241, .16); }
+.wp-datetime-trigger.is-empty .wp-datetime-value { color: var(--cf-text-muted); }
+.wp-datetime-value { flex: 1; min-width: 0; }
+.wp-datetime-icons { display: inline-flex; align-items: center; gap: 7px; color: var(--cf-text-muted); flex-shrink: 0; }
+.wp-datetime-icons svg { width: 16px; height: 16px; }
+html.dark-mode .wp-datetime-trigger { background: var(--cf-surface); }
+html.dark-mode .wp-datetime-trigger:hover { border-color: #51545f; }
+body.wp-datetime-open { overflow: hidden; }
+.wp-datetime-overlay {
+    position: fixed; inset: 0; z-index: 12000; display: none; align-items: center; justify-content: center;
+    padding: 16px; background: rgba(20, 22, 28, .46); backdrop-filter: blur(2px);
+}
+.wp-datetime-overlay.is-open { display: flex; }
+.wp-datetime-dialog {
+    width: min(760px, 100%); max-height: calc(100vh - 32px); overflow: auto;
+    background: var(--cf-surface); color: var(--cf-text); border: 1px solid var(--cf-border);
+    border-radius: 4px; box-shadow: 0 24px 70px rgba(0, 0, 0, .24);
+}
+.wp-datetime-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid var(--cf-border); }
+.wp-datetime-title { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 600; }
+.wp-datetime-title svg { width: 19px; height: 19px; color: var(--cf-text-muted); }
+.wp-datetime-close { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--cf-text-muted); font-size: 23px; line-height: 1; cursor: pointer; }
+.wp-datetime-close:hover { background: rgba(127, 127, 127, .12); color: var(--cf-text); }
+.wp-datetime-body { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; padding: 18px 20px; }
+.wp-datetime-calendar { min-width: 0; }
+.wp-datetime-month { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.wp-datetime-month-label { font-size: 15px; font-weight: 600; }
+.wp-datetime-month-nav { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--cf-text-muted); cursor: pointer; }
+.wp-datetime-month-nav:hover { background: rgba(127, 127, 127, .12); color: var(--cf-text); }
+.wp-datetime-month-nav svg { width: 17px; height: 17px; vertical-align: middle; }
+.wp-datetime-weekdays,
+.wp-datetime-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.wp-datetime-weekdays { margin-bottom: 5px; }
+.wp-datetime-weekdays span { padding: 4px 0; color: var(--cf-text-muted); font-size: 12px; text-align: center; }
+.wp-datetime-day {
+    height: 40px; padding: 0; border: 1px solid transparent; border-radius: 7px;
+    background: transparent; color: var(--cf-text); font-size: 13px; cursor: pointer;
+}
+.wp-datetime-day:hover { background: rgba(100, 102, 241, .1); }
+.wp-datetime-day.is-outside { color: var(--cf-text-muted); opacity: .48; }
+.wp-datetime-day.is-today { border-color: var(--cf-primary); color: var(--cf-primary); }
+.wp-datetime-day.is-selected { border-color: var(--cf-primary); background: var(--cf-primary); color: #fff; opacity: 1; }
+.wp-datetime-time-card { align-self: start; padding: 16px; border: 1px solid var(--cf-border); border-radius: 9px; background: #fafbfc; }
+.wp-datetime-time-title { display: flex; align-items: center; gap: 7px; margin-bottom: 16px; font-size: 14px; font-weight: 600; }
+.wp-datetime-time-title svg { width: 17px; height: 17px; color: var(--cf-text-muted); }
+.wp-datetime-time-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 8px; }
+.wp-datetime-time-field label { display: block; margin-bottom: 6px; color: var(--cf-text-muted); font-size: 12px; }
+.wp-datetime-time-field input { width: 100%; height: 40px; padding: 6px 8px; text-align: center; font-size: 15px; background: var(--cf-surface); }
+.wp-datetime-colon { padding-bottom: 10px; color: var(--cf-text-muted); font-size: 18px; }
+.wp-datetime-time-hint { margin: 12px 0 0; color: var(--cf-text-muted); font-size: 12px; line-height: 1.5; }
+.wp-datetime-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 20px; border-top: 1px solid var(--cf-border); }
+.wp-datetime-format { color: var(--cf-text-muted); font-size: 12px; }
+.wp-datetime-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+html.dark-mode .wp-datetime-time-card { background: #1b1c22; }
+html.dark-mode .wp-datetime-dialog { box-shadow: 0 24px 70px rgba(0, 0, 0, .5); }
+@media (max-width: 640px) {
+    .wp-datetime-body { grid-template-columns: 1fr; }
+    .wp-datetime-footer { align-items: flex-start; flex-direction: column; }
+    .wp-datetime-actions { width: 100%; justify-content: flex-end; }
+}
+@media (max-width: 420px) {
+    .wp-datetime-overlay { padding: 8px; }
+    .wp-datetime-header, .wp-datetime-body, .wp-datetime-footer { padding-left: 14px; padding-right: 14px; }
+    .wp-datetime-day { height: 36px; }
+    .wp-datetime-format { font-size: 11px; }
+}

@@ -54,18 +54,26 @@ class Menu
         );
     }
 
-    /** 按位置获取菜单（含层级结构） */
+    public static function findByLocation(string $location): ?array
+    {
+        return Database::fetch('SELECT * FROM menus WHERE location = ? LIMIT 1', [$location]);
+    }
+
+    /** 按位置获取菜单（含层级结构），只返回当前可见的菜单项 */
     public static function byLocation(string $location): array
     {
-        $menu = Database::fetch('SELECT * FROM menus WHERE location = ? LIMIT 1', [$location]);
+        $menu = self::findByLocation($location);
         if ($menu === null) {
             return [];
+        }
+        if ($location === 'primary') {
+            MenuItem::ensureSystemItems((int)$menu['id']);
         }
         $items = Database::fetchAll(
             'SELECT * FROM menu_items WHERE menu_id = ? ORDER BY sort_order ASC, id ASC',
             [$menu['id']]
         );
-        return self::buildTree($items);
+        return self::buildTree(MenuItem::filterVisible($items));
     }
 
     private static function buildTree(array $items, int $parentId = 0): array

@@ -85,6 +85,7 @@ a:hover { color: var(--primary-hover); }
     padding: 28px 0 32px; display: none; z-index: 100;
 }
 .nav-dropdown:hover .dropdown-menu { display: block; }
+.main-nav.submenu-horizontal .dropdown-menu .container { display: flex; flex-flow: row wrap; gap: 8px 32px; }
 .dropdown-menu a {
     display: block; padding: 10px 0; color: var(--text);
     font-size: 15px; font-weight: 600; text-decoration: none;

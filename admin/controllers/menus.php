@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Models\Menu;
 use App\Models\MenuItem;
+use App\Models\Setting;
 use App\Models\Category;
 use App\Models\Page;
 use App\Core\Csrf;
@@ -50,6 +51,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'delete_menu') {
             Menu::delete((int)($_POST['menu_id'] ?? 0));
             flash('success', '菜单已删除。');
+        } elseif ($action === 'save_menu_settings') {
+            $menuId = (int)($_POST['menu_id'] ?? 0);
+            $layout = ($_POST['submenu_layout'] ?? 'vertical') === 'horizontal' ? 'horizontal' : 'vertical';
+            Setting::save(['menu_submenu_layout_' . $menuId => $layout]);
+            flash('success', '菜单设置已保存。');
+            redirect('admin/index.php?page=menus&menu=' . $menuId . '&settings=1');
+        } elseif ($action === 'toggle_item_visibility') {
+            $itemId = (int)($_POST['item_id'] ?? 0);
+            $item = MenuItem::find($itemId);
+            if ($item) {
+                $hidden = json_decode((string)setting('menu_hidden_items', '{}'), true);
+                if (!is_array($hidden)) {
+                    $hidden = [];
+                }
+                $willHide = empty($hidden[$itemId]);
+                if ($willHide) {
+                    $hidden[$itemId] = 1;
+                } else {
+                    unset($hidden[$itemId]);
+                }
+                $data = ['menu_hidden_items' => $hidden];
+                if ($item['type'] === 'store') {
+                    $data['store_show_nav'] = $willHide ? '0' : '1';
+                } elseif ($item['type'] === 'links') {
+                    $data['links_show_nav'] = $willHide ? '0' : '1';
+                }
+                Setting::save($data);
+                flash('success', $willHide ? '菜单项已隐藏，配置仍保留。' : '菜单项已显示。');
+            }
         } elseif ($action === 'add_item') {
             $menuId = (int)($_POST['menu_id'] ?? 0);
             $title = trim($_POST['title'] ?? '');
@@ -78,8 +108,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('success', '菜单项已更新。');
             }
         } elseif ($action === 'delete_item') {
-            MenuItem::delete((int)($_POST['item_id'] ?? 0));
-            flash('success', '菜单项已删除。');
+            $item = MenuItem::find((int)($_POST['item_id'] ?? 0));
+            if ($item && in_array($item['type'], ['store', 'links'], true)) {
+                flash('error', '系统菜单不可删除，可使用左侧眼睛将其隐藏。');
+            } else {
+                MenuItem::delete((int)($_POST['item_id'] ?? 0));
+                flash('success', '菜单项已删除。');
+            }
         }
     }
     if (!isset($_POST['action']) || $_POST['action'] !== 'reorder') {
@@ -89,7 +124,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $menus = Menu::all();
 $currentMenuId = isset($_GET['menu']) ? (int)$_GET['menu'] : ($menus[0]['id'] ?? 0);
-$items = $currentMenuId ? MenuItem::tree($currentMenuId) : [];
+$currentMenu = $currentMenuId ? Menu::find($currentMenuId) : null;
+if ($currentMenu) {
+    MenuItem::ensureSystemItems($currentMenuId);
+}
+$items = $currentMenuId ? MenuItem::withVisibility(MenuItem::tree($currentMenuId)) : [];
+$showSettings = $currentMenuId > 0 && (($_GET['settings'] ?? '') === '1');
+$submenuLayout = setting('menu_submenu_layout_' . $currentMenuId, 'vertical') === 'horizontal' ? 'horizontal' : 'vertical';
 $categories = Category::all();
 $pages = Page::all('published');
 
@@ -124,13 +165,17 @@ ob_start();
                     <span class="menu-tab-divider"></span>
                     <?php foreach ($menus as $m): ?>
                         <a href="<?php echo url('admin/index.php?page=menus&menu=' . $m['id']); ?>"
-                           class="menu-tab <?php echo $currentMenuId === (int)$m['id'] ? 'active' : ''; ?>">
+                           class="menu-tab <?php echo !$showSettings && $currentMenuId === (int)$m['id'] ? 'active' : ''; ?>">
                             <?php echo e($m['name']); ?>
                         </a>
                     <?php endforeach; ?>
+                    <a href="<?php echo url('admin/index.php?page=menus&menu=' . $currentMenuId . '&settings=1'); ?>"
+                       class="menu-tab <?php echo $showSettings ? 'active' : ''; ?>">设置</a>
                 </div>
                 <div class="header-actions">
-                    <button type="button" class="btn btn-sm btn-secondary" onclick="wp_toggle_card('add-item-card')">+ 添加菜单项</button>
+                    <?php if (!$showSettings): ?>
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="wp_toggle_card('add-item-card')">+ 添加菜单项</button>
+                    <?php endif; ?>
                     <form method="post" action="" style="display:inline;" onsubmit="return wp_confirm('删除菜单将同时删除其下所有菜单项，确定？')">
                         <?php echo csrf_field(); ?>
                         <input type="hidden" name="action" value="delete_menu">
@@ -139,6 +184,24 @@ ob_start();
                     </form>
                 </div>
             </div>
+
+                <?php if ($showSettings): ?>
+                    <form method="post" action="" class="menu-settings-form">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="action" value="save_menu_settings">
+                        <input type="hidden" name="menu_id" value="<?php echo $currentMenuId; ?>">
+                        <h3 class="menu-settings-title">菜单设置</h3>
+                        <div class="form-group" style="max-width:360px;">
+                            <label>子菜单排列方式</label>
+                            <select name="submenu_layout">
+                                <option value="vertical" <?php echo $submenuLayout === 'vertical' ? 'selected' : ''; ?>>纵向排列（默认）</option>
+                                <option value="horizontal" <?php echo $submenuLayout === 'horizontal' ? 'selected' : ''; ?>>横向排列（从左到右）</option>
+                            </select>
+                            <p class="hint">仅影响当前菜单的前台二级菜单，主菜单顺序保持不变。</p>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm">保存设置</button>
+                    </form>
+                <?php else: ?>
 
                 <!-- 添加菜单项表单（默认隐藏） -->
                 <div id="add-item-card" style="display:none; margin-bottom:16px; padding:16px; border:1px solid #eee; border-radius:8px; background:#fafafa;">
@@ -184,22 +247,45 @@ ob_start();
                 </div>
 
                 <!-- 菜单项拖拽排序列表 -->
-                <p class="hint" style="margin-bottom:12px;">拖拽菜单项可调整顺序；拖到另一项上可将其变为子菜单。</p>
+                <p class="hint" style="margin-bottom:12px;">拖拽可调整顺序或设为子菜单；眼睛用于临时隐藏且保留配置。商店关闭或系统导航开关关闭时会自动隐藏。</p>
                 <div class="menu-items-sortable" id="menu-items-sortable">
                     <?php if ($items): ?>
                         <?php foreach ($items as $it): ?>
-                            <div class="menu-item-row<?php echo $it['depth'] > 0 ? ' is-child' : ''; ?>" data-id="<?php echo $it['id']; ?>" data-parent="<?php echo $it['parent_id']; ?>" data-title="<?php echo e($it['title']); ?>" data-url="<?php echo e($it['url']); ?>" data-target="<?php echo e($it['target']); ?>" draggable="true" style="margin-left:<?php echo (int)$it['depth'] * 26; ?>px;">
+                            <?php
+                            $isSystemItem = in_array($it['type'], ['store', 'links'], true);
+                            $storeDisabled = $it['type'] === 'store' && setting('store_enabled', '0') !== '1';
+                            $eyeTitle = $storeDisabled ? '商店功能已关闭，开启后才会显示' : (!empty($it['is_visible']) ? '隐藏菜单' : '显示菜单');
+                            ?>
+                            <div class="menu-item-row<?php echo $it['depth'] > 0 ? ' is-child' : ''; ?><?php echo empty($it['is_visible']) ? ' is-hidden' : ''; ?>" data-id="<?php echo $it['id']; ?>" data-parent="<?php echo $it['parent_id']; ?>" data-title="<?php echo e($it['title']); ?>" data-url="<?php echo e($it['url']); ?>" data-target="<?php echo e($it['target']); ?>" draggable="true" style="margin-left:<?php echo (int)$it['depth'] * 26; ?>px;">
                                 <span class="drag-handle">⠿</span>
                                 <span class="menu-item-title"><?php echo e($it['title']); ?></span>
                                 <code class="menu-item-url"><?php echo e($it['url']); ?></code>
                                 <span class="badge badge-gray"><?php echo e($it['type']); ?></span>
+                                <?php if (empty($it['is_visible'])): ?><span class="badge badge-gray">已隐藏</span><?php endif; ?>
                                 <div class="menu-item-actions">
+                                    <form method="post" action="" class="item-visibility-form">
+                                        <?php echo csrf_field(); ?>
+                                        <input type="hidden" name="action" value="toggle_item_visibility">
+                                        <input type="hidden" name="menu_id" value="<?php echo $currentMenuId; ?>">
+                                        <input type="hidden" name="item_id" value="<?php echo (int)$it['id']; ?>">
+                                        <button type="submit" class="item-visibility-btn" title="<?php echo e($eyeTitle); ?>" aria-label="<?php echo e($eyeTitle); ?>" aria-pressed="<?php echo !empty($it['is_visible']) ? 'true' : 'false'; ?>" <?php echo $storeDisabled ? 'disabled' : ''; ?>>
+                                            <?php if (!empty($it['is_visible'])): ?>
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                            <?php else: ?>
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18"></path><path d="M10.6 5.2A10.8 10.8 0 0 1 12 5c7 0 10 7 10 7a16.2 16.2 0 0 1-3.1 3.8M6.6 6.6C3.8 8.5 2 12 2 12s3 7 10 7a10.7 10.7 0 0 0 5.4-1.5"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>
+                                            <?php endif; ?>
+                                        </button>
+                                    </form>
                                     <button type="button" class="item-dots-btn" onclick="wp_toggle_item_menu(event, <?php echo (int)$it['id']; ?>)" title="更多操作" aria-label="更多操作">
                                         <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"></path></svg>
                                     </button>
                                     <div class="item-menu" id="item-menu-<?php echo (int)$it['id']; ?>" style="display:none;">
                                         <button type="button" onclick="wp_edit_menu_item(<?php echo (int)$it['id']; ?>)">编辑</button>
-                                        <button type="button" class="danger" onclick="wp_delete_menu_item(<?php echo (int)$it['id']; ?>)">删除</button>
+                                        <?php if ($isSystemItem): ?>
+                                            <span class="item-menu-note">系统菜单不可删除</span>
+                                        <?php else: ?>
+                                            <button type="button" class="danger" onclick="wp_delete_menu_item(<?php echo (int)$it['id']; ?>)">删除</button>
+                                        <?php endif; ?>
                                     </div>
                                     <form method="post" action="" id="item-delete-form-<?php echo (int)$it['id']; ?>" style="display:none;">
                                         <?php echo csrf_field(); ?>
@@ -214,6 +300,7 @@ ob_start();
                         <div class="empty"><p>该菜单还没有菜单项，点击「添加菜单项」开始。</p></div>
                     <?php endif; ?>
                 </div>
+                <?php endif; ?>
             </div>
         <?php else: ?>
             <div class="card">

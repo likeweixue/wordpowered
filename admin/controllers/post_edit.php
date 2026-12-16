@@ -198,16 +198,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('admin/index.php?page=post_edit' . ($id ? '&id=' . $id : '') . $selfSuffix);
     }
 
-    // 生成 slug（按设置的链接后缀风格）
+    // 自动保存产生的内部草稿后缀不视为用户自定义后缀，正式发布时仍需按设置生成
+    if ($post && $post['status'] !== 'published' && preg_match('/^draft-\d+-\d+$/', $slug)) {
+        $slug = '';
+    }
+
+    // 生成 slug（按设置的链接后缀风格）；自动保存过的未发布草稿也适用
     $urlStyle = setting('post_url_style', 'slug');
+    $isUnpublished = !$post || $post['status'] !== 'published';
     if ($slug === '') {
-        if ($urlStyle === 'id' && !$post) {
-            // 顺序数字：新文章用下一个 ID（近似：当前最大 ID + 1）
+        if ($urlStyle === 'id' && $isUnpublished) {
+            // 已有自动草稿直接使用自身 ID，全新文章使用下一个 ID
             $maxId = (int)(\App\Core\Database::fetch('SELECT MAX(id) AS m FROM posts')['m'] ?? 0);
-            $slug = (string)($maxId + 1);
-        } elseif ($urlStyle === 'timestamp' && !$post) {
+            $slug = $post ? (string)$post['id'] : (string)($maxId + 1);
+        } elseif ($urlStyle === 'timestamp' && $isUnpublished) {
             $slug = (string)time();
-        } elseif ($urlStyle === 'datetime' && !$post) {
+        } elseif ($urlStyle === 'datetime' && $isUnpublished) {
             $baseSlug = date('YmdHis');
             $slug = $baseSlug;
             $suffix = 2;
@@ -610,6 +616,10 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
             <div class="archive-field">
                 <span class="archive-label">作者</span>
                 <span class="archive-value"><?php echo e($archiveAuthor ?: '—'); ?></span>
+            </div>
+            <div class="archive-field">
+                <span class="archive-label">分类</span>
+                <span class="archive-value" id="archive-category"><?php echo e($post['category_name'] ?? '—'); ?></span>
             </div>
         </div>
         <div class="outline-body preview-body" id="preview-body" style="display:none;">

@@ -7,7 +7,9 @@ declare(strict_types=1);
 
 use App\Models\Post;
 use App\Models\Category;
+use App\Models\Tag;
 use App\Core\Auth;
+use App\Core\Database;
 use App\Core\Csrf;
 
 $pageTitle = '文章';
@@ -142,14 +144,112 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         // ===== 传统表单提交（保留兼容，非 AJAX）=====
+        $wpBulkIds = static function () use ($selfMode): array {
+            $ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [])))));
+            if (!$ids) {
+                return [];
+            }
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $sql = 'SELECT id FROM posts WHERE id IN (' . $placeholders . ')';
+            $params = $ids;
+            if ($selfMode) {
+                $sql .= ' AND author_id = ?';
+                $params[] = Auth::id();
+            }
+            return array_map(static fn($row) => (int)$row['id'], Database::fetchAll($sql, $params));
+        };
+
         if ($action === 'delete' && !empty($_POST['id'])) {
             Post::delete((int)$_POST['id']);
             flash('success', '文章已删除。');
         } elseif ($action === 'bulk_delete' && !empty($_POST['ids'])) {
-            foreach ($_POST['ids'] as $id) {
-                Post::delete((int)$id);
+            $ids = $wpBulkIds();
+            foreach ($ids as $id) {
+                Post::delete($id);
             }
             flash('success', '已批量删除所选文章。');
+        } elseif ($action === 'bulk_move_category') {
+            $ids = $wpBulkIds();
+            $categoryId = (int)($_POST['category_id'] ?? 0);
+            $category = $categoryId > 0 ? Category::find($categoryId) : null;
+            if (!$ids) {
+                flash('error', '请先选择要移动的文章。');
+            } elseif ($categoryId > 0 && !$category) {
+                flash('error', '所选分类不存在。');
+            } else {
+                $db = Database::getInstance();
+                $db->beginTransaction();
+                try {
+                    foreach ($ids as $id) {
+                        Post::update($id, ['category_id' => $categoryId > 0 ? $categoryId : null]);
+                    }
+                    $db->commit();
+                    flash('success', '已将 ' . count($ids) . ' 篇文章移动到' . ($category ? '「' . $category['name'] . '」' : '未分类') . '。');
+                } catch (Throwable $e) {
+                    if ($db->inTransaction()) $db->rollBack();
+                    flash('error', '批量移动分类失败：' . $e->getMessage());
+                }
+            }
+        } elseif ($action === 'bulk_edit_tags') {
+            $ids = $wpBulkIds();
+            $mode = ($_POST['tag_mode'] ?? 'add') === 'remove' ? 'remove' : 'add';
+            $parts = preg_split('/[,，、\n]+/u', (string)($_POST['tag_names'] ?? '')) ?: [];
+            $names = [];
+            foreach ($parts as $name) {
+                $name = trim($name);
+                if ($name !== '') $names[mb_strtolower($name)] = $name;
+            }
+            $tooLong = array_filter($names, static fn($name) => mb_strlen($name) > 120);
+            if (!$ids) {
+                flash('error', '请先选择要编辑标签的文章。');
+            } elseif (!$names) {
+                flash('error', '请输入至少一个标签。');
+            } elseif ($tooLong) {
+                flash('error', '单个标签名不能超过 120 个字符。');
+            } else {
+                $tagByName = [];
+                foreach (Tag::all() as $tag) {
+                    $tagByName[mb_strtolower($tag['name'])] = $tag;
+                }
+                $db = Database::getInstance();
+                $db->beginTransaction();
+                try {
+                    $tagIds = [];
+                    foreach ($names as $key => $name) {
+                        if (isset($tagByName[$key])) {
+                            $tagIds[] = (int)$tagByName[$key]['id'];
+                            continue;
+                        }
+                        if ($mode === 'remove') continue;
+                        $baseSlug = trim((string)preg_replace('/[^a-zA-Z0-9\x{4e00}-\x{9fa5}-]+/u', '-', $name), '-') ?: 'tag-' . time();
+                        $slug = $baseSlug;
+                        $suffix = 2;
+                        while (Tag::findBySlug($slug)) {
+                            $slug = $baseSlug . '-' . $suffix++;
+                        }
+                        $tagIds[] = Tag::create(['name' => $name, 'slug' => $slug]);
+                    }
+                    $tagIds = array_values(array_unique($tagIds));
+                    if (!$tagIds) {
+                        throw new RuntimeException('没有找到可移除的已有标签。');
+                    }
+                    foreach ($ids as $id) {
+                        if ($mode === 'add') {
+                            foreach ($tagIds as $tagId) {
+                                Database::execute('INSERT IGNORE INTO post_tag (post_id, tag_id) VALUES (?, ?)', [$id, $tagId]);
+                            }
+                        } else {
+                            $placeholders = implode(',', array_fill(0, count($tagIds), '?'));
+                            Database::execute('DELETE FROM post_tag WHERE post_id = ? AND tag_id IN (' . $placeholders . ')', array_merge([$id], $tagIds));
+                        }
+                    }
+                    $db->commit();
+                    flash('success', ($mode === 'add' ? '已为 ' : '已从 ') . count($ids) . ' 篇文章' . ($mode === 'add' ? '添加 ' : '移除 ') . count($tagIds) . ' 个标签。');
+                } catch (Throwable $e) {
+                    if ($db->inTransaction()) $db->rollBack();
+                    flash('error', '批量编辑标签失败：' . $e->getMessage());
+                }
+            }
         } elseif ($action === 'toggle_visibility' && !empty($_POST['id'])) {
             $p = Post::find((int)$_POST['id']);
             if ($p) {
@@ -258,12 +358,13 @@ ob_start();
     </div>
 
     <?php if ($posts): ?>
-    <form method="post" action="">
+    <form method="post" action="" id="bulk-posts-form">
         <?php echo csrf_field(); ?>
-        <input type="hidden" name="action" value="bulk_delete">
         <div class="bulk-bar" id="bulk-bar" style="display:none;">
             <span id="bulk-count">已选 0 项</span>
-            <button type="submit" onclick="return wp_confirm('确定删除所选文章吗？')" class="btn btn-sm btn-danger">批量删除</button>
+            <button type="submit" name="action" value="bulk_delete" onclick="return wp_confirm('确定删除所选文章吗？')" class="btn btn-sm btn-danger">批量删除</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="wp_posts_open_bulk_category()">批量移动分类</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="wp_posts_open_bulk_tags()">批量编辑标签</button>
         </div>
         <div class="table-wrap">
             <table class="data-table posts-table">
@@ -366,6 +467,60 @@ ob_start();
     <?php else: ?>
         <div class="empty"><p>没有找到文章。</p></div>
     <?php endif; ?>
+</div>
+
+<!-- 批量移动分类 -->
+<div class="modal-overlay" id="bulk-category-modal" style="display:none;">
+    <div class="modal" style="width:440px;">
+        <div class="modal-header">
+            <span class="card-title">批量移动分类</span>
+            <button type="button" class="modal-close" onclick="wp_close_modal('bulk-category-modal')">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>目标分类</label>
+                <select name="category_id" id="bulk-category-id" form="bulk-posts-form">
+                    <option value="0">未分类</option>
+                    <?php foreach ($allCategories as $c): ?>
+                        <option value="<?php echo $c['id']; ?>"><?php echo e($c['name']); ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <span class="hint">所选文章将统一移动到该分类，原有分类会被替换。</span>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="wp_close_modal('bulk-category-modal')">取消</button>
+            <button type="submit" form="bulk-posts-form" name="action" value="bulk_move_category" class="btn btn-primary" onclick="return wp_posts_has_bulk_selection()">确认移动</button>
+        </div>
+    </div>
+</div>
+
+<!-- 批量编辑标签 -->
+<div class="modal-overlay" id="bulk-tags-modal" style="display:none;">
+    <div class="modal" style="width:460px;">
+        <div class="modal-header">
+            <span class="card-title">批量编辑标签</span>
+            <button type="button" class="modal-close" onclick="wp_close_modal('bulk-tags-modal')">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>操作方式</label>
+                <div class="bulk-tag-mode">
+                    <label><input type="radio" name="tag_mode" value="add" form="bulk-posts-form" checked> 添加标签</label>
+                    <label><input type="radio" name="tag_mode" value="remove" form="bulk-posts-form"> 移除标签</label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>标签名称</label>
+                <input type="text" id="bulk-tag-names" name="tag_names" form="bulk-posts-form" placeholder="例如：WordPress, 迁移, 教程" autocomplete="off">
+                <span class="hint">多个标签用逗号、顿号或换行分隔。添加时不存在会自动创建；移除只解除文章关联，不删除标签本身。</span>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="wp_close_modal('bulk-tags-modal')">取消</button>
+            <button type="submit" form="bulk-posts-form" name="action" value="bulk_edit_tags" class="btn btn-primary" onclick="return wp_posts_validate_bulk_tags()">确认执行</button>
+        </div>
+    </div>
 </div>
 
 <!-- 文章「设定」弹窗：复用 post_edit 的发布设置结构与已有 JS -->
