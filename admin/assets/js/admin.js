@@ -3680,6 +3680,36 @@ function wp_toggle_media_menu(e, name) {
     var willShow = menu.style.display !== 'block';
     wp_close_all_media_menus();
     menu.style.display = willShow ? 'block' : 'none';
+    if (willShow) {
+        var trans = menu.querySelector('.media-transload');
+        if (trans) {
+            var previewEl = name === 'cover'
+                ? document.getElementById('publish-cover-preview')
+                : document.getElementById('media-preview-' + name);
+            trans.style.display = wp_is_external_image(previewEl ? previewEl.getAttribute('src') : '') ? '' : 'none';
+        }
+    }
+}
+
+// 转存当前图片（封面或设置页媒体字段）
+function wp_media_transload(name) {
+    wp_close_all_media_menus();
+    if (name === 'cover') {
+        var coverPreview = document.getElementById('publish-cover-preview');
+        var coverInput = document.getElementById('cover-url-input');
+        var coverSrc = coverPreview ? coverPreview.getAttribute('src') : (coverInput ? coverInput.value : '');
+        wp_transload_image(coverSrc, function (url) {
+            if (coverInput) coverInput.value = url;
+            wp_apply_cover_url();
+        });
+        return;
+    }
+    var input = document.getElementById(name + '-input');
+    var preview = document.getElementById('media-preview-' + name);
+    var src = preview && preview.getAttribute('src') ? preview.getAttribute('src') : (input ? input.value : '');
+    wp_transload_image(src, function (url) {
+        wp_apply_media_url(name, name + '-input', 'media-preview-' + name, url);
+    });
 }
 
 function wp_media_upload(name) {
@@ -3995,6 +4025,7 @@ function wp_ensure_img_overlay() {
         '<button type="button" data-act="link">替换链接</button>' +
         '<button type="button" data-act="upload">上传新照片</button>' +
         '<button type="button" data-act="library">从附件库选择</button>' +
+        '<button type="button" data-act="transload">转存到附件库</button>' +
         '<button type="button" data-act="delete" class="danger">删除图片</button>';
     document.body.appendChild(wp_img_menu);
     wp_img_menu.addEventListener('click', function (e) {
@@ -4064,9 +4095,77 @@ function wp_img_start_resize(e, dir) {
     document.addEventListener('mouseup', onUp);
 }
 
+// 附件库：转存保存位置设置
+function wp_open_transload_settings() {
+    var modal = document.getElementById('transload-settings-modal');
+    if (modal) modal.style.display = 'flex';
+}
+function wp_close_transload_settings() {
+    var modal = document.getElementById('transload-settings-modal');
+    if (modal) modal.style.display = 'none';
+}
+
+// 图床图片转存：下载远程图片到附件库
+function wp_is_external_image(url) {
+    if (!url || !/^https?:\/\//i.test(url)) return false;
+    try {
+        return new URL(url, window.location.href).host !== window.location.host;
+    } catch (e) {
+        return false;
+    }
+}
+function wp_transload_notice(text, sticky) {
+    var el = document.getElementById('wp-transload-toast');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'wp-transload-toast';
+        el.className = 'wp-transload-toast';
+        document.body.appendChild(el);
+    }
+    clearTimeout(el._hideTimer);
+    el.textContent = text;
+    el.classList.add('is-show');
+    if (!sticky) {
+        el._hideTimer = setTimeout(function () { el.classList.remove('is-show'); }, 2800);
+    }
+}
+function wp_transload_image(url, onDone) {
+    if (!wp_is_external_image(url)) {
+        wp_alert('该图片不是外部图床链接，无需转存。');
+        return;
+    }
+    var token = document.querySelector('input[name="_token"]');
+    var fd = new FormData();
+    fd.append('url', url);
+    if (token) fd.append('_token', token.value);
+    var endpoint = window.WP_TRANSLOAD_URL || 'transload.php';
+    wp_transload_notice('正在转存图片，请稍候…', true);
+    fetch(endpoint, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) {
+            return r.json().catch(function () {
+                return { ok: false, error: '接口返回异常，请稍后重试。' };
+            });
+        })
+        .then(function (res) {
+            if (!res.ok) {
+                wp_transload_notice(res.error || '转存失败', false);
+                return;
+            }
+            wp_transload_notice('已转存到附件库', false);
+            if (typeof onDone === 'function') onDone(res.url, res);
+        })
+        .catch(function () {
+            wp_transload_notice('转存失败，请检查网络后重试', false);
+        });
+}
+
 function wp_toggle_img_menu() {
     if (!wp_img_menu) return;
     var showing = wp_img_menu.style.display !== 'none';
+    if (!showing && wp_active_img) {
+        var trans = wp_img_menu.querySelector('[data-act="transload"]');
+        if (trans) trans.style.display = wp_is_external_image(wp_active_img.getAttribute('src')) ? '' : 'none';
+    }
     wp_img_menu.style.display = showing ? 'none' : 'block';
     wp_position_img_overlay();
 }
@@ -4085,6 +4184,12 @@ function wp_img_menu_action(act) {
     } else if (act === 'library') {
         wp_open_media_picker(function (url) {
             if (wp_active_img) { wp_active_img.src = url; wp_position_img_overlay(); }
+        });
+    } else if (act === 'transload') {
+        wp_transload_image(img.getAttribute('src'), function (url) {
+            img.src = url;
+            wp_position_img_overlay();
+            wp_remember_editor_selection();
         });
     }
 }
@@ -5727,6 +5832,13 @@ function wp_posts_cover_menu(e, btn) {
     wp_posts_close_dropdowns();
     if (!willShow) return;
 
+    // 只有外部图床封面才显示「转存」
+    var transBtn = menu.querySelector('.cover-transload');
+    if (transBtn) {
+        var coverImg = box.querySelector('img');
+        transBtn.style.display = wp_is_external_image(coverImg ? coverImg.getAttribute('src') : '') ? '' : 'none';
+    }
+
     menu.classList.add('show');
     menu.style.display = 'block';
     menu.style.position = 'fixed';
@@ -5750,6 +5862,33 @@ function wp_posts_close_cover_menus() {
 document.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('.col-cover-box')) return;
     wp_posts_close_cover_menus();
+});
+
+// 封面预览避让：居中的大图预览容易盖住封面右上角的「更多」按钮，
+// 把预览摆到按钮右侧，并收窄宽度保证完整显示
+function wp_sync_cover_preview_offset(box) {
+    var preview = box.nextElementSibling;
+    if (!preview || !preview.classList.contains('theme-cover-preview')) return;
+    var dots = box.querySelector('.col-cover-dots');
+    if (!dots) return;
+    var left = Math.ceil(dots.getBoundingClientRect().right) + 12;
+    left = Math.min(left, Math.max(24, window.innerWidth - 24 - 320));
+    preview.style.setProperty('--cover-preview-left', left + 'px');
+}
+document.addEventListener('mouseover', function (e) {
+    if (!e.target.closest) return;
+    var box = e.target.closest('.col-cover-box');
+    if (box && !box.classList.contains('is-empty')) wp_sync_cover_preview_offset(box);
+});
+window.addEventListener('load', function () {
+    document.querySelectorAll('.col-cover-box:not(.is-empty)').forEach(function (box) {
+        wp_sync_cover_preview_offset(box);
+    });
+});
+window.addEventListener('resize', function () {
+    document.querySelectorAll('.col-cover-box:not(.is-empty)').forEach(function (box) {
+        wp_sync_cover_preview_offset(box);
+    });
 });
 
 // 根据封面状态同步列表缩略图（有图/无图）
@@ -5776,6 +5915,12 @@ function wp_posts_cover_action(type, id) {
         wp_upload_media_file(function (url) { wp_posts_set_cover(id, url); }, 'image/*');
     } else if (type === 'library') {
         wp_open_media_picker(function (url) { wp_posts_set_cover(id, url); });
+    } else if (type === 'transload') {
+        var row = wp_posts_row(id);
+        var coverImg = row ? row.querySelector('.col-cover-box img') : null;
+        wp_transload_image(coverImg ? coverImg.getAttribute('src') : '', function (url) {
+            wp_posts_set_cover(id, url);
+        });
     } else if (type === 'link') {
         var url = window.prompt('请输入封面图链接 (https://...)');
         if (url) { url = String(url).trim(); if (url) wp_posts_set_cover(id, url); }
@@ -5789,6 +5934,12 @@ function wp_category_cover_action(type, id) {
         wp_upload_media_file(function (url) { wp_category_set_cover(id, url); }, 'image/*');
     } else if (type === 'library') {
         wp_open_media_picker(function (url) { wp_category_set_cover(id, url); });
+    } else if (type === 'transload') {
+        var row = document.querySelector('tr[data-category-id="' + id + '"]');
+        var coverImg = row ? row.querySelector('.col-cover-box img') : null;
+        wp_transload_image(coverImg ? coverImg.getAttribute('src') : '', function (url) {
+            wp_category_set_cover(id, url);
+        });
     } else if (type === 'link') {
         var url = window.prompt('请输入封面图链接 (https://...)');
         if (url) { url = String(url).trim(); if (url) wp_category_set_cover(id, url); }

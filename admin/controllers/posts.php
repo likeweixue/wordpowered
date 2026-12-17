@@ -397,6 +397,7 @@ ob_start();
                                 <div class="dropdown-menu col-cover-menu">
                                     <button type="button" class="dropdown-item" onclick="wp_posts_cover_action('upload', <?php echo $p['id']; ?>)">上传</button>
                                     <button type="button" class="dropdown-item" onclick="wp_posts_cover_action('library', <?php echo $p['id']; ?>)">附件库</button>
+                                    <button type="button" class="dropdown-item cover-transload" style="display:none;" onclick="wp_posts_cover_action('transload', <?php echo $p['id']; ?>)">转存</button>
                                     <button type="button" class="dropdown-item" onclick="wp_posts_cover_action('link', <?php echo $p['id']; ?>)">链接</button>
                                     <button type="button" class="dropdown-item danger" data-cover-delete onclick="wp_posts_cover_action('delete', <?php echo $p['id']; ?>)">删除</button>
                                 </div>
@@ -566,6 +567,7 @@ ob_start();
                         <div class="media-dots-menu" id="media-menu-cover" style="display:none;">
                             <button type="button" onclick="wp_media_upload_cover()">上传</button>
                             <button type="button" onclick="wp_open_attachment_library('cover')">从附件库选择</button>
+                            <button type="button" class="media-transload" style="display:none;" onclick="wp_media_transload('cover')">转存</button>
                             <button type="button" onclick="wp_media_link('cover')">图床链接</button>
                             <button type="button" class="danger" onclick="wp_clear_cover()">删除</button>
                         </div>

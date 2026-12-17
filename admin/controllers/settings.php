@@ -46,6 +46,7 @@ function settings_media_field(string $name, string $value, string $text = '选�
             <div class="media-dots-menu" id="media-menu-<?php echo e($name); ?>" style="display:none;">
                 <button type="button" onclick="wp_media_upload('<?php echo e($name); ?>')">上传</button>
                 <button type="button" onclick="wp_open_attachment_library('<?php echo e($name); ?>')">从附件库选择</button>
+                <button type="button" class="media-transload" style="display:none;" onclick="wp_media_transload('<?php echo e($name); ?>')">转存</button>
                 <button type="button" onclick="wp_media_link('<?php echo e($name); ?>')">图床链接</button>
                 <button type="button" class="danger" onclick="wp_media_delete('<?php echo e($name); ?>')">删除</button>
             </div>

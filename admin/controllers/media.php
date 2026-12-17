@@ -99,6 +99,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     redirect('admin/index.php?page=media' . $pickerSuffix);
 }
 
+// 保存转存文件位置
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'save_transload_folder') {
+    if (!Csrf::verify($_POST['_token'] ?? '')) {
+        flash('error', 'CSRF 校验失败。');
+    } else {
+        $targetFolderId = max(0, (int)($_POST['transload_folder_id'] ?? 0));
+        $folderExists = $targetFolderId > 0
+            ? \App\Core\Database::fetch('SELECT id FROM attachment_folders WHERE id = ?', [$targetFolderId])
+            : null;
+        if ($targetFolderId > 0 && !$folderExists) {
+            flash('error', '所选文件夹不存在。');
+        } else {
+            \App\Models\Setting::save(['transload_folder_id' => $targetFolderId]);
+            flash('success', $targetFolderId > 0 ? '转存保存位置已更新。' : '转存时将自动使用「转存文件」文件夹。');
+        }
+    }
+    redirect('admin/index.php?page=media' . $pickerSuffix);
+}
+
 $pageNum = max(1, (int)($_GET['p'] ?? 1));
 $folderId = (int)($_GET['folder'] ?? 0);
 $view = $_GET['view'] ?? 'grid'; // grid 网格 / list 列表
@@ -109,6 +128,15 @@ $totalPages = max(1, (int)ceil($total / 24));
 
 // 文件夹列表
 $folders = \App\Core\Database::fetchAll('SELECT * FROM attachment_folders ORDER BY created_at DESC');
+
+// 转存保存位置（0 表示自动使用「转存文件」）
+$transloadFolderId = (int)setting('transload_folder_id', 0);
+if ($transloadFolderId > 0) {
+    $transloadFolderExists = \App\Core\Database::fetch('SELECT id FROM attachment_folders WHERE id = ?', [$transloadFolderId]);
+    if (!$transloadFolderExists) {
+        $transloadFolderId = 0;
+    }
+}
 
 // 判断是否为图片
 function is_image(string $path): bool
@@ -136,6 +164,9 @@ ob_start();
             <?php endforeach; ?>
             <button type="button" class="btn btn-sm btn-secondary" onclick="wp_create_folder()">+ 新建文件夹</button>
             <span style="width:1px; height:20px; background:#d9d9d9; display:inline-block;"></span>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_transload_settings()" title="转存设置" aria-label="转存设置">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"></path></svg>
+            </button>
             <a href="<?php echo url('admin/index.php?page=media&folder=' . $folderId . '&view=grid' . $pickerSuffix); ?>" class="btn btn-sm <?php echo $view === 'grid' ? 'btn-primary' : 'btn-secondary'; ?>" title="网格视图">▦</a>
             <a href="<?php echo url('admin/index.php?page=media&folder=' . $folderId . '&view=list' . $pickerSuffix); ?>" class="btn btn-sm <?php echo $view === 'list' ? 'btn-primary' : 'btn-secondary'; ?>" title="列表视图">☰</a>
         </div>
@@ -236,6 +267,36 @@ ob_start();
             <button type="button" class="btn btn-secondary" onclick="wp_close_attachment()">关闭</button>
             <button type="button" class="btn btn-danger" id="att-delete-btn" onclick="return false;">删除</button>
         </div>
+    </div>
+</div>
+
+<!-- 转存设置面板 -->
+<div class="modal-overlay" id="transload-settings-modal" style="display:none;">
+    <div class="modal" style="width:460px;">
+        <div class="modal-header">
+            <span class="card-title">转存设置</span>
+            <button type="button" class="modal-close" onclick="wp_close_transload_settings()">×</button>
+        </div>
+        <form method="post" action="">
+            <div class="modal-body">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="save_transload_folder">
+                <div class="form-group">
+                    <label>转存文件的保存位置</label>
+                    <select name="transload_folder_id">
+                        <option value="0" <?php echo $transloadFolderId === 0 ? 'selected' : ''; ?>>自动使用「转存文件」文件夹</option>
+                        <?php foreach ($folders as $f): ?>
+                            <option value="<?php echo (int)$f['id']; ?>" <?php echo $transloadFolderId === (int)$f['id'] ? 'selected' : ''; ?>><?php echo e($f['name']); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <span class="hint">文章、封面或编辑器里的图床图片点击「转存」后，会下载到这里。未设置或文件夹被删除时，会自动创建并使用「转存文件」文件夹。</span>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="wp_close_transload_settings()">取消</button>
+                <button type="submit" class="btn btn-primary">保存设置</button>
+            </div>
+        </form>
     </div>
 </div>
 

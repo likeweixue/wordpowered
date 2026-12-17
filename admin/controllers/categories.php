@@ -139,6 +139,7 @@ ob_start();
                             <div class="dropdown-menu col-cover-menu">
                                 <button type="button" class="dropdown-item" onclick="wp_category_cover_action('upload', <?php echo $c['id']; ?>)">上传</button>
                                 <button type="button" class="dropdown-item" onclick="wp_category_cover_action('library', <?php echo $c['id']; ?>)">附件库</button>
+                                <button type="button" class="dropdown-item cover-transload" style="display:none;" onclick="wp_category_cover_action('transload', <?php echo $c['id']; ?>)">转存</button>
                                 <button type="button" class="dropdown-item" onclick="wp_category_cover_action('link', <?php echo $c['id']; ?>)">链接</button>
                                 <button type="button" class="dropdown-item danger" data-cover-delete onclick="wp_category_cover_action('delete', <?php echo $c['id']; ?>)">删除</button>
                             </div>

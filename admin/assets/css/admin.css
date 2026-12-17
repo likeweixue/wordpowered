@@ -1196,9 +1196,19 @@ html.dark-mode .revision-diff-row.del { background: #461f24; color: #ffb0b0; }
     display: block; width: 100%; height: auto; max-height: calc(100vh - 50px);
     object-fit: contain;
 }
-.theme-thumb.has-image:hover + .theme-cover-preview,
-.col-cover-box:not(.is-empty):hover + .theme-cover-preview {
+.theme-thumb.has-image:hover + .theme-cover-preview {
     opacity: 1; visibility: visible; transform: translate(-50%, -50%) scale(1);
+}
+/* 列表封面预览：贴在封面右侧显示，避免盖住右上角的三点按钮 */
+.col-cover-box + .theme-cover-preview {
+    left: 0;
+    transform: translate(calc((100vw - 100%) / 2), -48%) scale(.97);
+    transition: opacity .18s ease, visibility .18s;
+}
+.col-cover-box:not(.is-empty):hover + .theme-cover-preview {
+    opacity: 1; visibility: visible;
+    width: min(960px, calc(100vw - var(--cover-preview-left, 24px) - 24px));
+    transform: translate(var(--cover-preview-left, calc((100vw - 100%) / 2)), -50%) scale(1);
 }
 .theme-row-info { flex: 1; min-width: 0; }
 .theme-row-name { font-size: 15px; font-weight: 700; }
@@ -2337,6 +2347,21 @@ html.dark-mode #backup-page .backup-panel { background: var(--cf-bg); }
 html.dark-mode #backup-page .backup-status { background: var(--cf-surface); }
 html.dark-mode #backup-page .backup-tab:hover { background: rgba(255, 255, 255, .06); }
 html.dark-mode #backup-page .backup-tab.active { background: var(--cf-surface); }
+
+/* 转存提示 */
+.wp-transload-toast {
+    position: fixed; left: 50%; bottom: 28px; z-index: 13000;
+    max-width: min(360px, calc(100vw - 32px));
+    padding: 9px 16px; border-radius: 6px;
+    background: rgba(31, 33, 40, .94); color: #fff;
+    font-size: 13px; line-height: 1.5;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .2);
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transform: translate(-50%, 12px);
+    transition: opacity .2s ease, transform .2s ease, visibility .2s;
+}
+.wp-transload-toast.is-show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+html.dark-mode .wp-transload-toast { background: #eceef3; color: #1b1c22; }
 
 .bulk-tag-mode { display: flex; align-items: center; gap: 22px; }
 .bulk-tag-mode label { display: inline-flex; align-items: center; gap: 7px; margin: 0; cursor: pointer; }

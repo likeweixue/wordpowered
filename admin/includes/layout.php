@@ -72,6 +72,7 @@ function admin_icon(string $name): string
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?php echo e($pageTitle ?? '后台'); ?> - <?php echo e(setting('site_name', 'Wordpowered')); ?></title>
 <script>
+window.WP_TRANSLOAD_URL = <?php echo json_encode(url('admin/transload.php'), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?>;
 // 提前应用暗色与侧栏方位，避免刷新时闪烁
 (function () {
     var root = document.documentElement;

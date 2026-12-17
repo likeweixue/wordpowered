@@ -53,6 +53,41 @@ class Upload
         return ['success' => true, 'path' => $relative, 'url' => url($relative)];
     }
 
+    /**
+     * 保存已获取的文件内容（用于远程图片转存）
+     * @return array{success: bool, path?: string, url?: string, error?: string}
+     */
+    public static function contents(string $filename, string $binary): array
+    {
+        $maxMb = (int)setting('upload_max_size', 50);
+        if ($maxMb <= 0) {
+            $maxMb = 50;
+        }
+        if ($binary === '') {
+            return ['success' => false, 'error' => '文件内容为空。'];
+        }
+        if (strlen($binary) > $maxMb * 1024 * 1024) {
+            return ['success' => false, 'error' => '文件大小超过限制（' . $maxMb . 'MB）。'];
+        }
+
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        if ($ext === '' || !in_array($ext, self::allowedExtensions(), true)) {
+            return ['success' => false, 'error' => '不支持的文件类型：.' . $ext];
+        }
+
+        $dir = WP_UPLOADS . '/' . date('Y/m');
+        if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+            return ['success' => false, 'error' => '文件保存失败，请检查 uploads 目录权限。'];
+        }
+        $stored = date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
+        if (file_put_contents($dir . '/' . $stored, $binary) === false) {
+            return ['success' => false, 'error' => '文件保存失败，请检查 uploads 目录权限。'];
+        }
+
+        $relative = 'uploads/' . date('Y/m') . '/' . $stored;
+        return ['success' => true, 'path' => $relative, 'url' => url($relative)];
+    }
+
     private static function allowedExtensions(): array
     {
         $default = [
