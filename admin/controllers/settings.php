@@ -39,7 +39,7 @@ function settings_media_field(string $name, string $value, string $text = '选�
                onchange="wp_media_file_change('<?php echo e($name); ?>', '<?php echo e($name); ?>-input', '<?php echo $previewId; ?>')">
         <div class="hint" id="media-name-<?php echo e($name); ?>" style="margin-left:0;"></div>
         <div class="media-preview-wrap" id="media-wrap-<?php echo e($name); ?>" style="<?php echo $has ? '' : 'display:none;'; ?>">
-            <img id="<?php echo $previewId; ?>" src="<?php echo e($previewSrc); ?>" style="max-height:56px; border-radius:2px; border:1px solid #e5e5e5; display:block;">
+            <img id="<?php echo $previewId; ?>" src="<?php echo e($previewSrc); ?>" style="max-height:56px; border-radius:0; border:1px solid #e5e5e5; display:block;">
             <button type="button" class="media-dots-btn" onclick="wp_toggle_media_menu(event, '<?php echo e($name); ?>')" title="更多操作" aria-label="更多操作">
                 <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"></path></svg>
             </button>

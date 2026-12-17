@@ -182,7 +182,7 @@ ob_start();
             <tr>
                 <td>
                     <?php if (is_image($att['path'])): ?>
-                        <img src="<?php echo url($att['path']); ?>" style="width:44px; height:44px; object-fit:cover; border-radius:3px;">
+                        <img src="<?php echo url($att['path']); ?>" style="width:44px; height:44px; object-fit:cover; border-radius:0;">
                     <?php else: ?>
                         <span class="file-icon">📄</span>
                     <?php endif; ?>

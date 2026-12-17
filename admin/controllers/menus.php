@@ -204,7 +204,7 @@ ob_start();
                 <?php else: ?>
 
                 <!-- 添加菜单项表单（默认隐藏） -->
-                <div id="add-item-card" style="display:none; margin-bottom:16px; padding:16px; border:1px solid #eee; border-radius:8px; background:#fafafa;">
+                <div id="add-item-card" style="display:none; margin-bottom:16px; padding:16px; border:1px solid #eee; border-radius:0; background:#fafafa;">
                     <form method="post" action="">
                         <?php echo csrf_field(); ?>
                         <input type="hidden" name="action" value="add_item">

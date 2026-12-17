@@ -417,7 +417,7 @@ ob_start();
                         无操作自动退出
                         <span class="hint" style="display:block; font-weight:normal; margin-top:2px;">
                             开启后，连续
-                            <input type="number" name="idle_minutes" value="<?php echo (int)$securitySettings['idle_minutes']; ?>" min="5" max="1440" style="width:64px; height:28px; display:inline-block; padding:0 8px; border-radius:2px; border:1px solid #d9d9d9; vertical-align:middle;">
+                            <input type="number" name="idle_minutes" value="<?php echo (int)$securitySettings['idle_minutes']; ?>" min="5" max="1440" style="width:64px; height:28px; display:inline-block; padding:0 8px; border-radius:0; border:1px solid #d9d9d9; vertical-align:middle;">
                             分钟没有任何操作，将自动退出登录。
                         </span>
                     </span>
