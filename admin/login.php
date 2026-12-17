@@ -52,32 +52,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f5f5; display: flex; align-items: center; justify-content: center; min-height: 100vh; color: #1c1c1c; }
-    .card { background: #fff; border: 1px solid #e5e5e5; border-radius: 4px; padding: 36px; width: 360px; box-shadow: 0 4px 12px rgba(0,0,0,.06); }
-    .logo { text-align: center; margin-bottom: 24px; }
-    .logo h1 { font-size: 22px; font-weight: 700; }
-    .logo p { color: #999; font-size: 12px; margin-top: 2px; }
+    .card { background: #fff; border: 1px solid #e5e5e5; border-radius: 0; width: 760px; max-width: calc(100vw - 40px); box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 10px 30px rgba(0,0,0,.07); display: flex; overflow: hidden; }
+    .login-side { flex: 1; min-width: 0; padding: 36px; }
+    .login-title { font-size: 20px; font-weight: 700; margin-bottom: 24px; }
+    .brand-side { width: 280px; flex-shrink: 0; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 36px 24px; }
+    .brand-side img { max-height: 56px; max-width: 180px; display: block; }
+    .brand-site-name { font-size: 20px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
     .field { margin-bottom: 16px; }
     label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
     input { width: 100%; padding: 10px 12px; border: 1px solid #d9d9d9; border-radius: 6px; font-size: 14px; }
-    input:focus { outline: none; border-color: #f6821f; box-shadow: 0 0 0 2px rgba(246,130,31,.15); }
+    input:focus { outline: none; border-color: #1c1c1e; box-shadow: none; }
     .btn { width: 100%; padding: 11px; background: #1c1c1e; color: #fff; border: none; border-radius: 6px; font-size: 15px; font-weight: 600; cursor: pointer; }
     .btn:hover { background: #3a3a3c; }
     .error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 13px; }
     .back { text-align: center; margin-top: 16px; font-size: 13px; }
     .back a { color: #666; text-decoration: none; }
-    .back a:hover { color: #f6821f; }
+    .back a:hover { color: #1c1c1e; }
+    @media (max-width: 640px) {
+        .card { flex-direction: column; }
+        .brand-side { width: 100%; padding: 24px; }
+    }
 </style>
 </head>
 <body<?php if ($loginBgUrl !== ''): ?> style="background-image:url('<?php echo e($loginBgUrl); ?>'); background-size:cover; background-position:center;"<?php endif; ?>>
 <div class="card">
-    <div class="logo">
+    <div class="brand-side">
         <?php if ($loginLogoUrl !== ''): ?>
-            <img src="<?php echo e($loginLogoUrl); ?>" alt="<?php echo e(setting('site_name', 'Wordpowered')); ?>" style="max-height:56px; max-width:200px; display:block; margin:0 auto 8px;">
+            <img src="<?php echo e($loginLogoUrl); ?>" alt="<?php echo e(setting('site_name', 'Wordpowered')); ?>">
         <?php else: ?>
-            <h1>Wordpowered</h1>
+            <img src="<?php echo url('admin/assets/img/logo.svg'); ?>" alt="Wordpowered">
         <?php endif; ?>
-        <p>管理后台登录</p>
+        <div class="brand-site-name"><?php echo e(setting('site_name', 'Wordpowered')); ?></div>
     </div>
+    <div class="login-side">
+        <h1 class="login-title">管理后台登录</h1>
     <?php if ($error): ?><div class="error"><?php echo e($error); ?></div><?php endif; ?>
     <?php if (!empty($flashes['error'])): foreach ($flashes['error'] as $m): ?><div class="error"><?php echo e($m); ?></div><?php endforeach; endif; ?>
     <?php if (!empty($flashes['success'])): foreach ($flashes['success'] as $m): ?><div class="error" style="background:#f0fdf4;border-color:#bbf7d0;color:#166534;"><?php echo e($m); ?></div><?php endforeach; endif; ?>
@@ -92,6 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <button type="submit" class="btn">登 录</button>
     </form>
     <div class="back"><a href="<?php echo url(); ?>">← 返回站点</a></div>
+    </div>
 </div>
 </body>
 </html>
