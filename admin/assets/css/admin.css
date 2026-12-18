@@ -138,10 +138,14 @@ body.sidebar-resizing * { cursor: col-resize !important; }
     top: 0;
     z-index: 50;
 }
-.page-title { font-size: 18px; font-weight: 700; }
-.topbar-right { display: flex; align-items: center; gap: 10px; }
+.page-title { font-size: 18px; font-weight: 700; white-space: nowrap; }
+.topbar-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .topbar-site-btn { color: var(--cf-text-muted); }
-.topbar-left { display: flex; align-items: center; gap: 8px; }
+.topbar-left { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+/* 窄屏时隐藏顶栏标题，避免标题被挤压竖排或溢出（侧栏已有当前页面标识） */
+@media (max-width: 640px) {
+    .topbar .page-title { display: none; }
+}
 
 /* 编辑器保存状态灯：绿色已保存，红色呼吸表示有未保存修改 */
 .save-state-wrap { position: relative; display: inline-flex; }
@@ -745,7 +749,7 @@ html.dark-mode .module-pick-item.is-added::after { border-color: #262830; }
 .toolbar button:hover { background: #eee; }
 .rich-editor { min-height: 300px; padding: 14px; border: 1px solid #d9d9d9; border-radius: 0; outline: none; overflow-y: auto; background: #fff; }
 .rich-editor:focus { border-color: var(--cf-primary); }
-.rich-editor img { max-width: 100%; }
+.rich-editor img { max-width: 100%; height: auto; }
 .markdown-editor {
     min-height: 300px; padding: 14px; border: 1px solid #d9d9d9; border-radius: 0;
     font-family: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
@@ -1121,7 +1125,7 @@ html.dark-mode .revision-diff-row.del { background: #461f24; color: #ffb0b0; }
 .source-preview h1, .source-preview h2, .source-preview h3,
 .source-preview h4, .source-preview h5, .source-preview h6 { margin: 1em 0 .5em; }
 .source-preview p { margin-bottom: .8em; }
-.source-preview img { max-width: 100%; }
+.source-preview img { max-width: 100%; height: auto; }
 .source-preview blockquote { border-left: 3px solid #ddd; padding-left: 12px; color: #666; margin: .8em 0; }
 .source-preview pre { background: #f5f5f5; padding: 12px; border-radius: 0; overflow-x: auto; }
 .source-preview code { background: #f5f5f5; padding: 2px 5px; border-radius: 0; }

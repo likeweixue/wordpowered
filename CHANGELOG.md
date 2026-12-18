@@ -5,6 +5,12 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.27.2] - 2026-12-18
+
+### 修复（Fixed）
+- 文章正文图片在窄窗口与手机上被纵向拉高变形：三个主题的 `.single-content img` 补上 `height: auto`，后台富文本编辑器与 Markdown 预览图片同步修正，图片始终按原始比例缩放
+- 后台顶栏页面标题在窄窗口下被挤压成竖排并溢出：标题改为不换行、两侧按钮禁止压缩，640px 以下隐藏顶栏标题，顶栏高度保持 60px
+
 ## [1.27.1] - 2026-12-18
 
 ### 变更（Changed）

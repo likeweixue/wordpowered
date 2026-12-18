@@ -273,7 +273,7 @@ a:hover { color: var(--primary-hover); }
 .single-content h2 { font-size: 24px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .single-content h3 { font-size: 20px; }
 .single-content p { margin-bottom: 1em; }
-.single-content img { max-width: 100%; border-radius: 4px; }
+.single-content img { max-width: 100%; height: auto; border-radius: 4px; }
 .single-content a { text-decoration: underline; }
 .single-content ul, .single-content ol { margin: 0 0 1em 1.5em; }
 .single-content blockquote {
