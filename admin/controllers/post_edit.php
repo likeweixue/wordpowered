@@ -366,10 +366,21 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
         </div>
         <?php endif; ?>
 
-        <!-- 移动端发布信息：分类、标签由现有发布设置字段移动到这里 -->
-        <div class="mobile-post-meta" id="mobile-post-meta"></div>
-
-        <!-- 正文编辑器（标题 + 工具栏 + 正文，紧贴） -->
+        <!-- 移动端发布信息：点击顶栏「发布」后从顶部滑出，选择分类与标签后点纸飞机发布 -->
+        <div class="mobile-post-meta" id="mobile-post-meta">
+            <div class="mobile-post-meta-bar">
+                <strong>发布设置</strong>
+                <button type="button" class="mobile-post-meta-close" onclick="wp_mobile_meta_close()" aria-label="收起">×</button>
+            </div>
+            <div id="mobile-post-meta-body"></div>
+            <div class="mobile-post-meta-foot">
+                <button type="button" class="mobile-post-meta-send" onclick="wp_mobile_meta_publish()" title="发布" aria-label="发布">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M21 3l-18 9l7 2l2 7l9 -18z"/><path d="M10 14l11 -11"/></svg>
+                </button>
+            </div>
+        </div>
+        <!-- 点击面板外的空白区域收起发布面板 -->
+        <div class="mobile-post-meta-backdrop" onclick="wp_mobile_meta_close()"></div>
         <div class="editor-body-wrap">
             <div class="toolbar">
                 <button type="button" class="insert-toggle" onclick="wp_toggle_insert_panel()" title="插入">
@@ -775,9 +786,10 @@ $editorModeAction .= '</div></div>';
 $topbarAction = '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_large_preview()">预览</button>'
     . $editorModeAction
     . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_revisions()">历史版本</button>'
-    . '<a href="' . url('admin/index.php?page=posts' . $selfSuffix) . '" class="btn btn-sm btn-secondary">返回</a>'
+    . '<a href="' . url('admin/index.php?page=posts' . $selfSuffix) . '" class="btn btn-sm btn-secondary topbar-icon-btn" title="返回列表" aria-label="返回列表">'
+    . '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg></a>'
     . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_save_draft()">保存草稿</button>'
     . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_publish()">设定</button>'
-    . '<span class="save-state-wrap"><button type="button" class="btn btn-sm btn-primary" onclick="wp_publish_now()">发布</button><span class="save-state-dot" id="save-state-dot" title="已保存"></span></span>';
+    . '<span class="save-state-wrap"><button type="button" class="btn btn-sm btn-primary" onclick="wp_mobile_publish()">发布</button><span class="save-state-dot" id="save-state-dot" title="已保存"></span></span>';
 
 admin_render_content($content);

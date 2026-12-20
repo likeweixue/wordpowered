@@ -1634,10 +1634,10 @@ document.addEventListener('DOMContentLoaded', function () {
     if (form) form.addEventListener('submit', function () { wp_set_save_state(false); });
 });
 
-// 移动写作页把同一组分类 / 标签字段移到正文上方，桌面端仍保留在发布设置弹窗
+// 移动写作页把同一组分类 / 标签字段移到顶部滑出的发布面板，桌面端仍保留在发布设置弹窗
 function wp_layout_mobile_post_meta() {
     var fields = document.getElementById('publish-meta-primary');
-    var target = document.getElementById('mobile-post-meta');
+    var target = document.getElementById('mobile-post-meta-body');
     if (!fields || !target) return;
     var marker = document.getElementById('publish-meta-home');
     if (!marker) {
@@ -1651,7 +1651,31 @@ function wp_layout_mobile_post_meta() {
         target.appendChild(fields);
     } else if (!mobile && fields.parentNode !== marker.parentNode) {
         marker.parentNode.insertBefore(fields, marker.nextSibling);
+        var drawer = document.getElementById('mobile-post-meta');
+        if (drawer) { drawer.classList.remove('is-open'); }
     }
+}
+
+// 移动端顶栏「发布」：先滑出分类与标签面板
+function wp_mobile_publish() {
+    var drawer = document.getElementById('mobile-post-meta');
+    if (drawer && document.body.classList.contains('self-mode') && window.matchMedia('(max-width: 767px)').matches) {
+        drawer.classList.add('is-open');
+        return;
+    }
+    wp_publish_now();
+}
+
+function wp_mobile_meta_close() {
+    var drawer = document.getElementById('mobile-post-meta');
+    if (drawer) { drawer.classList.remove('is-open'); }
+}
+
+// 移动端发布面板里的纸飞机：同步分类与标签后正式发布
+function wp_mobile_meta_publish() {
+    wp_apply_publish_settings();
+    wp_mobile_meta_close();
+    wp_publish_now();
 }
 document.addEventListener('DOMContentLoaded', function () {
     wp_layout_mobile_post_meta();
@@ -2449,7 +2473,9 @@ function wp_build_custom_select(sel) {
 
     function syncText() {
         var opt = sel.options[sel.selectedIndex];
-        text.textContent = opt ? opt.textContent : '';
+        // data-short 用于显示更短的文案（如「全部分类」显示为「分类」）
+        var short = opt && opt.dataset ? opt.dataset.short : '';
+        text.textContent = opt ? (short || opt.textContent) : '';
         // 高亮更新
         list.querySelectorAll('.wp-select-option').forEach(function (it) {
             var selected = it.getAttribute('data-value') === String(sel.value);
@@ -2466,13 +2492,91 @@ function wp_build_custom_select(sel) {
         });
     }
 
+    // 面板处于可滚动容器（如移动端筛选条的横向滚动表头）时，祖先的 overflow 会把下拉裁掉，
+    // 这类情况改用固定定位浮层，脱离裁剪后再按显示区位置摆正
+    var floatMode = false;
+
+    function needsFloat(node) {
+        var el = node.parentNode;
+        while (el && el !== document.body) {
+            var cs = window.getComputedStyle(el);
+            if ((cs.overflowX && cs.overflowX !== 'visible') || (cs.overflowY && cs.overflowY !== 'visible')) {
+                return true;
+            }
+            el = el.parentNode;
+        }
+        return false;
+    }
+
+    function placeFloatingDropdown() {
+        if (!floatMode) return;
+        var anchor = display.getBoundingClientRect();
+        var gap = 4;
+        var margin = 8;
+        var below = window.innerHeight - anchor.bottom - gap - margin;
+        var above = anchor.top - gap - margin;
+        var wanted = Math.min(280, dropdown.scrollHeight || 280);
+        var openUp = below < wanted && above > below;
+        var maxH = Math.max(140, Math.min(280, openUp ? above : below));
+        dropdown.style.position = 'fixed';
+        dropdown.style.right = 'auto';
+        dropdown.style.width = 'auto';
+        // 面板至少要比显示区宽一些，保证选项文案单行显示、不被逐字换行
+        dropdown.style.minWidth = Math.max(132, Math.round(anchor.width)) + 'px';
+        dropdown.style.maxWidth = (window.innerWidth - margin * 2) + 'px';
+        dropdown.style.maxHeight = maxH + 'px';
+        dropdown.style.left = Math.round(anchor.left) + 'px';
+        if (openUp) {
+            dropdown.style.top = 'auto';
+            dropdown.style.bottom = (window.innerHeight - anchor.top + gap) + 'px';
+        } else {
+            dropdown.style.bottom = 'auto';
+            dropdown.style.top = (anchor.bottom + gap) + 'px';
+        }
+        // 按实测宽度把面板收进视口内
+        var wide = dropdown.getBoundingClientRect().width;
+        var clamped = Math.min(Math.max(margin, anchor.left), Math.max(margin, window.innerWidth - wide - margin));
+        dropdown.style.left = Math.round(clamped) + 'px';
+    }
+
+    function resetFloatingDropdown() {
+        dropdown.style.position = '';
+        dropdown.style.left = '';
+        dropdown.style.right = '';
+        dropdown.style.top = '';
+        dropdown.style.bottom = '';
+        dropdown.style.width = '';
+        dropdown.style.minWidth = '';
+        dropdown.style.maxWidth = '';
+        dropdown.style.maxHeight = '';
+    }
+
+    // 非浮层场景：面板比显示区宽时靠右对齐，避免右侧超出视口
+    function clampDropdownInViewport() {
+        dropdown.style.left = '';
+        dropdown.style.right = '';
+        if (dropdown.getBoundingClientRect().right > window.innerWidth - 8) {
+            dropdown.style.left = 'auto';
+            dropdown.style.right = '0';
+        }
+    }
+
     function openDropdown() {
         closeAllSelects();
+        floatMode = needsFloat(wrap);
+        resetFloatingDropdown();
         wrap.classList.add('open');
         renderList(searchInput ? searchInput.value : '');
+        if (floatMode) { placeFloatingDropdown(); } else { clampDropdownInViewport(); }
         if (searchInput) { setTimeout(function () { searchInput.focus(); }, 0); }
     }
-    function closeDropdown() { wrap.classList.remove('open'); }
+    function closeDropdown() {
+        wrap.classList.remove('open');
+        resetFloatingDropdown();
+        floatMode = false;
+    }
+    // 页面滚动或容器横向滚动时同步浮层位置
+    wrap.wpPlaceDropdown = placeFloatingDropdown;
 
     display.addEventListener('click', function (e) {
         e.stopPropagation();
@@ -2491,6 +2595,14 @@ function wp_build_custom_select(sel) {
 function closeAllSelects() {
     document.querySelectorAll('.wp-select.open').forEach(function (s) { s.classList.remove('open'); });
 }
+// 固定定位的下拉浮层：页面或筛选条滚动时跟随显示区重新定位
+function wp_reposition_open_selects() {
+    document.querySelectorAll('.wp-select.open').forEach(function (s) {
+        if (typeof s.wpPlaceDropdown === 'function') { s.wpPlaceDropdown(); }
+    });
+}
+document.addEventListener('scroll', wp_reposition_open_selects, true);
+window.addEventListener('resize', wp_reposition_open_selects);
 document.addEventListener('click', closeAllSelects);
 document.addEventListener('click', function (e) {
     if (e.target.closest('.media-dots-menu') || e.target.closest('.media-dots-btn')) return;

@@ -311,7 +311,7 @@ ob_start();
 ?>
 <div class="card">
     <div class="card-header">
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:nowrap; overflow:visible; min-width:0;">
+        <div class="posts-filter-bar" style="display:flex; gap:8px; align-items:center; flex-wrap:nowrap; overflow:visible; min-width:0;">
             <a href="<?php echo url('admin/index.php?page=posts' . $selfSuffix); ?>" class="btn btn-sm <?php echo $status === 'all' ? 'btn-primary' : 'btn-secondary'; ?>">全部</a>
             <a href="<?php echo url('admin/index.php?page=posts&status=published' . $selfSuffix); ?>" class="btn btn-sm <?php echo $status === 'published' ? 'btn-primary' : 'btn-secondary'; ?>">已发布</a>
             <a href="<?php echo url('admin/index.php?page=posts&status=draft' . $selfSuffix); ?>" class="btn btn-sm <?php echo $status === 'draft' ? 'btn-primary' : 'btn-secondary'; ?>">草稿</a>
@@ -322,13 +322,13 @@ ob_start();
                 <input type="hidden" name="status" value="<?php echo e($status); ?>">
                 <?php if ($selfMode): ?><input type="hidden" name="self" value="1"><?php endif; ?>
                 <select name="category" class="search-input-sm" style="width:auto;" onchange="this.form.submit()">
-                    <option value="0">全部分类</option>
+                    <option value="0" data-short="分类">全部分类</option>
                     <?php foreach ($allCategories as $c): ?>
                         <option value="<?php echo $c['id']; ?>" <?php echo $filterCategory === (int)$c['id'] ? 'selected' : ''; ?>><?php echo e($c['name']); ?></option>
                     <?php endforeach; ?>
                 </select>
                 <select name="tag" class="search-input-sm" style="width:auto;" onchange="this.form.submit()">
-                    <option value="0">全部标签</option>
+                    <option value="0" data-short="标签">全部标签</option>
                     <?php foreach ($allTags as $t): ?>
                         <option value="<?php echo $t['id']; ?>" <?php echo $filterTag === (int)$t['id'] ? 'selected' : ''; ?>><?php echo e($t['name']); ?></option>
                     <?php endforeach; ?>
@@ -342,7 +342,7 @@ ob_start();
                 </select>
                 <?php endif; ?>
                 <select name="visibility" class="search-input-sm" style="width:auto;" onchange="this.form.submit()">
-                    <option value="">全部可见性</option>
+                    <option value="" data-short="可见性">全部可见性</option>
                     <option value="published" <?php echo $filterVisibility === 'published' ? 'selected' : ''; ?>>公开</option>
                     <option value="draft" <?php echo $filterVisibility === 'draft' ? 'selected' : ''; ?>>私密</option>
                 </select>
