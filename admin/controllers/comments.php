@@ -78,10 +78,10 @@ ob_start();
             <tbody>
             <?php foreach ($comments as $cm): ?>
                 <tr>
-                    <td><?php echo e($cm['author_name']); ?><br><small style="color:#999;"><?php echo e($cm['email']); ?></small></td>
-                    <td style="max-width:320px;"><?php echo e($cm['content']); ?></td>
-                    <td><a href="<?php echo url('admin/index.php?page=posts'); ?>" style="color:#666;"><?php echo e($cm['post_title'] ?? '—'); ?></a></td>
-                    <td>
+                    <td data-label="作者"><?php echo e($cm['author_name']); ?><br><small style="color:#999;"><?php echo e($cm['email']); ?></small></td>
+                    <td data-label="评论内容" style="max-width:320px;"><?php echo e($cm['content']); ?></td>
+                    <td data-label="所属文章"><a href="<?php echo url('admin/index.php?page=posts'); ?>" style="color:#666;"><?php echo e($cm['post_title'] ?? '—'); ?></a></td>
+                    <td data-label="状态">
                         <?php
                         echo match ($cm['status']) {
                             'approved' => '<span class="badge badge-green">已通过</span>',
@@ -90,8 +90,8 @@ ob_start();
                         };
                         ?>
                     </td>
-                    <td><?php echo e($cm['created_at']); ?></td>
-                    <td class="actions">
+                    <td data-label="时间"><?php echo e($cm['created_at']); ?></td>
+                    <td class="actions" data-label="操作">
                         <?php if (!$selfMode): ?>
                             <?php if ($cm['status'] !== 'approved'): ?>
                             <form method="post" action="" style="display:inline;">

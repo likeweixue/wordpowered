@@ -34,6 +34,7 @@ function admin_icon(string $name): string
         'cart'     => 'shopping-cart',
         'gift'     => 'gift',
         'gear'     => 'settings',
+        'send'     => 'send',
     ];
     return wp_icon_svg($icons[$name] ?? 'file', 18);
 }
@@ -86,7 +87,7 @@ window.WP_TRANSLOAD_URL = <?php echo json_encode(url('admin/transload.php'), JSO
 </script>
 <link rel="stylesheet" href="<?php echo url('admin/assets/css/admin.css'); ?>?v=<?php echo (int)(@filemtime(WP_ADMIN . '/assets/css/admin.css') ?: time()); ?>">
 </head>
-<body>
+<body class="<?php echo !empty($selfMode) ? 'self-mode ' : ''; ?>page-<?php echo e($activePage ?? ''); ?>">
 <div class="admin-shell">
     <!-- 侧边栏 -->
     <aside class="sidebar">
@@ -215,6 +216,11 @@ window.WP_TRANSLOAD_URL = <?php echo json_encode(url('admin/transload.php'), JSO
                 <?php if (!empty($topbarAction)): ?>
                     <?php echo $topbarAction; ?>
                 <?php endif; ?>
+                <?php if (!empty($selfMode) && ($activePage ?? '') === 'posts'): ?>
+                    <a href="<?php echo url('admin/index.php?page=post_edit&self=1'); ?>" class="mobile-compose-btn" title="写文章" aria-label="写文章"><?php echo wp_icon_svg('send', 20); ?></a>
+                <?php elseif (!empty($selfMode) && ($activePage ?? '') === 'says'): ?>
+                    <button type="button" class="mobile-compose-btn" onclick="wp_mobile_say_action(this)" title="写说说" aria-label="写说说"><?php echo wp_icon_svg('send', 20); ?></button>
+                <?php endif; ?>
             </div>
         </header>
 
@@ -234,6 +240,25 @@ window.WP_TRANSLOAD_URL = <?php echo json_encode(url('admin/transload.php'), JSO
         </main>
     </div>
 </div>
+<?php if (!empty($selfMode)): ?>
+<nav class="mobile-self-nav" aria-label="个人中心导航">
+    <?php
+    $mobileActivePage = ($activePage ?? '') === 'post_edit' ? 'posts' : ($activePage ?? '');
+    $mobileNavItems = [
+        'posts' => ['文章', 'article', 'admin/index.php?page=posts&self=1'],
+        'says' => ['说说', 'quote', 'admin/index.php?page=says&self=1'],
+        'comments' => ['评论', 'comment', 'admin/index.php?page=comments&self=1'],
+        'profile' => ['我的', 'user', 'admin/index.php?page=profile'],
+    ];
+    ?>
+    <?php foreach ($mobileNavItems as $key => $item): ?>
+        <a href="<?php echo url($item[2]); ?>" class="mobile-self-nav-item<?php echo $mobileActivePage === $key ? ' active' : ''; ?>"<?php echo $mobileActivePage === $key ? ' aria-current="page"' : ''; ?>>
+            <span class="mobile-self-nav-icon"><?php echo admin_icon($item[1]); ?></span>
+            <span><?php echo e($item[0]); ?></span>
+        </a>
+    <?php endforeach; ?>
+</nav>
+<?php endif; ?>
 <script src="<?php echo url('admin/assets/js/admin.js'); ?>?v=<?php echo (int)(@filemtime(WP_ADMIN . '/assets/js/admin.js') ?: time()); ?>"></script>
 </body>
 </html>

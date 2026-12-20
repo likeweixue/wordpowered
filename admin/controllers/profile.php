@@ -22,6 +22,19 @@ $isStoreView = ($view === 'store');
 
 $user = User::find(Auth::id()) ?: Auth::user();
 
+// 移动端「我的」顶部仪表盘摘要，仅统计当前用户内容
+$mobileDashboardStats = null;
+if (!$isStoreView) {
+    $mobileDashboardStats = Database::fetch(
+        'SELECT COUNT(*) AS posts, COALESCE(SUM(status = \'published\'), 0) AS published, COALESCE(SUM(status = \'draft\'), 0) AS drafts, COALESCE(SUM(views), 0) AS views FROM posts WHERE author_id = ?',
+        [(int)$user['id']]
+    ) ?: [];
+    $mobileDashboardStats['comments'] = (int)(Database::fetch(
+        'SELECT COUNT(*) AS c FROM comments WHERE post_id IN (SELECT id FROM posts WHERE author_id = ?)',
+        [(int)$user['id']]
+    )['c'] ?? 0);
+}
+
 // 顶栏按钮：商店视图用「新建地址 / 新建工单」，其余用「写文章」
 if ($isStoreView) {
     $topbarAction = '<button type="button" class="btn btn-sm btn-primary" id="store-new-address-btn" style="display:none;" onclick="wp_open_modal(\'address-modal\')">新建地址</button>'
@@ -268,6 +281,24 @@ try {
 
 ob_start();
 ?>
+<?php if (is_array($mobileDashboardStats)): ?>
+<section class="mobile-profile-dashboard" aria-label="我的仪表盘">
+    <div class="mobile-dashboard-heading">
+        <div>
+            <h2>我的仪表盘</h2>
+            <p><?php echo e($user['nickname'] ?: $user['username']); ?>，欢迎回来</p>
+        </div>
+        <a href="<?php echo url('admin/index.php?page=dashboard&self=1'); ?>">全部</a>
+    </div>
+    <div class="mobile-dashboard-stats">
+        <a href="<?php echo url('admin/index.php?page=posts&self=1'); ?>"><strong><?php echo (int)($mobileDashboardStats['posts'] ?? 0); ?></strong><span>文章</span></a>
+        <a href="<?php echo url('admin/index.php?page=posts&status=published&self=1'); ?>"><strong><?php echo (int)($mobileDashboardStats['published'] ?? 0); ?></strong><span>已发布</span></a>
+        <a href="<?php echo url('admin/index.php?page=posts&status=draft&self=1'); ?>"><strong><?php echo (int)($mobileDashboardStats['drafts'] ?? 0); ?></strong><span>草稿</span></a>
+        <a href="<?php echo url('admin/index.php?page=comments&self=1'); ?>"><strong><?php echo (int)($mobileDashboardStats['comments'] ?? 0); ?></strong><span>评论</span></a>
+        <a href="<?php echo url('admin/index.php?page=dashboard&self=1'); ?>"><strong><?php echo number_format((int)($mobileDashboardStats['views'] ?? 0)); ?></strong><span>浏览量</span></a>
+    </div>
+</section>
+<?php endif; ?>
 <div class="card">
     <div class="theme-tabs profile-tabs">
         <?php if ($isStoreView): ?>

@@ -73,9 +73,30 @@ function wp_toggle_panel(id) {
     if (!el) { return; }
     var hidden = el.style.display === 'none';
     el.style.display = hidden ? '' : 'none';
+    if (id === 'say-compose') {
+        document.body.classList.toggle('say-composing', hidden);
+    }
     if (hidden) {
         var focusable = el.querySelector('textarea, input[type="text"]');
         if (focusable) { focusable.focus(); }
+    }
+}
+
+// 移动端说说：首次点击纸飞机打开写作面板，写作中再次点击直接发布
+function wp_mobile_say_action(btn) {
+    var compose = document.getElementById('say-compose');
+    if (!compose) return;
+    if (compose.style.display === 'none') {
+        wp_toggle_panel('say-compose');
+        if (btn) {
+            btn.title = '发布说说';
+            btn.setAttribute('aria-label', '发布说说');
+        }
+        return;
+    }
+    var form = compose.querySelector('form');
+    if (form && form.reportValidity()) {
+        form.submit();
     }
 }
 
@@ -1583,6 +1604,9 @@ function wp_open_large_preview() {
 
 // 直接发布（不弹设置面板，分类/摘要/标签沿用当前已保存的值）
 function wp_publish_now() {
+    if (document.querySelector('#mobile-post-meta #publish-meta-primary')) {
+        wp_apply_publish_settings();
+    }
     wp_sync_content();
     var status = document.getElementById('post-status');
     if (status) status.value = 'published';
@@ -1608,6 +1632,30 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     var form = document.getElementById('post-form');
     if (form) form.addEventListener('submit', function () { wp_set_save_state(false); });
+});
+
+// 移动写作页把同一组分类 / 标签字段移到正文上方，桌面端仍保留在发布设置弹窗
+function wp_layout_mobile_post_meta() {
+    var fields = document.getElementById('publish-meta-primary');
+    var target = document.getElementById('mobile-post-meta');
+    if (!fields || !target) return;
+    var marker = document.getElementById('publish-meta-home');
+    if (!marker) {
+        marker = document.createElement('span');
+        marker.id = 'publish-meta-home';
+        marker.hidden = true;
+        fields.parentNode.insertBefore(marker, fields);
+    }
+    var mobile = document.body.classList.contains('self-mode') && window.matchMedia('(max-width: 767px)').matches;
+    if (mobile && fields.parentNode !== target) {
+        target.appendChild(fields);
+    } else if (!mobile && fields.parentNode !== marker.parentNode) {
+        marker.parentNode.insertBefore(fields, marker.nextSibling);
+    }
+}
+document.addEventListener('DOMContentLoaded', function () {
+    wp_layout_mobile_post_meta();
+    window.addEventListener('resize', wp_layout_mobile_post_meta);
 });
 
 // 打开发布设置弹窗
@@ -1649,6 +1697,9 @@ function wp_close_publish() {
 
 // 保存草稿
 function wp_save_draft() {
+    if (document.querySelector('#mobile-post-meta #publish-meta-primary')) {
+        wp_apply_publish_settings();
+    }
     wp_sync_content();
     var status = document.getElementById('post-status');
     if (status) status.value = 'draft';

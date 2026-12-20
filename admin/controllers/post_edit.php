@@ -366,6 +366,9 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
         </div>
         <?php endif; ?>
 
+        <!-- 移动端发布信息：分类、标签由现有发布设置字段移动到这里 -->
+        <div class="mobile-post-meta" id="mobile-post-meta"></div>
+
         <!-- 正文编辑器（标题 + 工具栏 + 正文，紧贴） -->
         <div class="editor-body-wrap">
             <div class="toolbar">
@@ -667,6 +670,7 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
             <button type="button" class="modal-close" onclick="wp_close_publish()">×</button>
         </div>
         <div class="modal-body">
+            <div id="publish-meta-primary">
             <div class="form-group">
                 <label>分类</label>
                 <select id="publish-category">
@@ -691,6 +695,7 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
             )), JSON_UNESCAPED_UNICODE); ?>;
             window.WP_SELECTED_TAG_IDS = <?php echo json_encode(array_values(array_map('intval', $selectedTags)), JSON_UNESCAPED_UNICODE); ?>;
             </script>
+            </div>
             <div class="form-group">
                 <label>摘要（可选）</label>
                 <textarea id="publish-excerpt" rows="3" placeholder="文章摘要，留空则自动截取"></textarea>

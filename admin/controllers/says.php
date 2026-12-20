@@ -75,7 +75,7 @@ ob_start();
     </form>
 </div>
 
-<div class="card">
+<div class="card" id="say-list-panel">
     <div class="card-header">
         <span class="card-title"><?php echo $isAdminUser ? '全站说说' : '我的说说'; ?>（<?php echo $total; ?>）</span>
         <?php if ($isAdminUser): ?>
