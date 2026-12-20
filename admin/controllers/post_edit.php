@@ -783,13 +783,18 @@ foreach ($editorModeLabels as $mode => $label) {
         . ' data-mode="' . e($mode) . '" onclick="wp_choose_editor_mode(\'' . e($mode) . '\')">' . e($label) . '</button>';
 }
 $editorModeAction .= '</div></div>';
-$topbarAction = '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_large_preview()">预览</button>'
+// 移动端管理中心把次要操作收进「更多」面板；桌面端 display:contents 仍按原顺序排成一行
+$editorMoreActions = '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_large_preview()">预览</button>'
     . $editorModeAction
     . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_revisions()">历史版本</button>'
+    . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_save_draft()">保存草稿</button>'
+    . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_publish()">设定</button>';
+$topbarAction = '<div class="topbar-more">'
+    . '<button type="button" class="btn btn-sm btn-secondary topbar-more-toggle" onclick="wp_toggle_topbar_more(event)" title="更多" aria-label="更多">⋯</button>'
+    . '<div class="topbar-more-panel" id="topbar-more-panel">' . $editorMoreActions . '</div>'
+    . '</div>'
     . '<a href="' . url('admin/index.php?page=posts' . $selfSuffix) . '" class="btn btn-sm btn-secondary topbar-icon-btn" title="返回列表" aria-label="返回列表">'
     . '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg></a>'
-    . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_save_draft()">保存草稿</button>'
-    . '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_open_publish()">设定</button>'
     . '<span class="save-state-wrap"><button type="button" class="btn btn-sm btn-primary" onclick="wp_mobile_publish()">发布</button><span class="save-state-dot" id="save-state-dot" title="已保存"></span></span>';
 
 admin_render_content($content);

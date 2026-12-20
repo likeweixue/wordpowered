@@ -201,10 +201,16 @@ window.WP_TRANSLOAD_URL = <?php echo json_encode(url('admin/transload.php'), JSO
         <div class="sidebar-resizer" id="sidebar-resizer" title="拖动调整宽度，双击恢复默认" aria-hidden="true"></div>
     </aside>
 
+    <!-- 移动端菜单抽屉遮罩：点击空白处收起 -->
+    <div class="mobile-nav-backdrop" onclick="wp_mobile_nav_close()"></div>
+
     <!-- 主区域 -->
     <div class="main-area">
         <header class="topbar">
             <div class="topbar-left">
+                <button type="button" class="mobile-nav-toggle" onclick="wp_mobile_nav_toggle()" title="菜单" aria-label="菜单">
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h18v2H3v-2z"/></svg>
+                </button>
                 <?php if (($activePage ?? '') === 'post_edit'): ?>
                     <button type="button" class="sidebar-toggle editor-zen-toggle" onclick="wp_toggle_editor_zen()" title="沉浸写作：隐藏/显示菜单栏">
                         <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"/></svg>

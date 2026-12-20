@@ -67,6 +67,52 @@ function wp_toggle_search(btn) {
     }
 }
 
+// 移动端左侧菜单抽屉：顶栏三条杠开关，遮罩 / Esc 收起
+function wp_mobile_nav_toggle() {
+    document.body.classList.toggle('mobile-nav-open');
+}
+
+function wp_mobile_nav_close() {
+    document.body.classList.remove('mobile-nav-open');
+}
+
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { wp_mobile_nav_close(); }
+});
+window.addEventListener('resize', function () {
+    if (window.matchMedia('(min-width: 768px)').matches) { wp_mobile_nav_close(); }
+});
+
+// 移动端管理中心：顶栏「更多」面板（固定定位，避开顶栏横向滚动造成的裁剪）
+function wp_toggle_topbar_more(e) {
+    if (e) { e.stopPropagation(); }
+    var wrap = document.querySelector('.topbar-more');
+    if (!wrap) return;
+    var panel = wrap.querySelector('.topbar-more-panel');
+    var toggle = wrap.querySelector('.topbar-more-toggle');
+    if (!panel || !toggle) return;
+    var open = wrap.classList.toggle('open');
+    if (!open) {
+        panel.style.left = '';
+        panel.style.top = '';
+        panel.style.width = '';
+        return;
+    }
+    var rect = toggle.getBoundingClientRect();
+    var width = Math.min(200, window.innerWidth - 24);
+    var left = Math.min(Math.max(12, rect.right - width), window.innerWidth - width - 12);
+    panel.style.width = width + 'px';
+    panel.style.left = left + 'px';
+    panel.style.top = (rect.bottom + 8) + 'px';
+}
+
+document.addEventListener('click', function (e) {
+    var wrap = document.querySelector('.topbar-more');
+    if (!wrap || !wrap.classList.contains('open')) return;
+    if (e.target.closest('.topbar-more-toggle')) return;
+    wrap.classList.remove('open');
+});
+
 // 通用面板显隐（写说说、创建备份等）
 function wp_toggle_panel(id) {
     var el = document.getElementById(id);
