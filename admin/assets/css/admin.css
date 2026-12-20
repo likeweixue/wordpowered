@@ -10,6 +10,9 @@
     --cf-sidebar: #ffffff;
     --cf-sidebar-active: #e9e9eb;
     --cf-radius: 0;
+    --cf-control-bg: #e8ecf0;
+    --cf-control-color: #667f99;
+    --cf-control-focus-border: #93a8bb;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -292,6 +295,9 @@ html.dark-mode {
     --cf-primary-hover: #6ea3f9;
     --cf-sidebar: #1b1c21;
     --cf-sidebar-active: #2b2d35;
+    --cf-control-bg: #262c34;
+    --cf-control-color: #9aa7b5;
+    --cf-control-focus-border: #7590a8;
 }
 html.dark-mode .nav-item:hover,
 html.dark-mode .sidebar-toggle:hover,
@@ -312,7 +318,15 @@ html.dark-mode input[type="number"],
 html.dark-mode input[type="url"],
 html.dark-mode input[type="search"],
 html.dark-mode select,
-html.dark-mode textarea { background: #262830; color: var(--cf-text); border-color: var(--cf-border); }
+html.dark-mode textarea { background: var(--cf-control-bg); color: var(--cf-control-color); border-color: transparent; }
+html.dark-mode input[type="text"]:focus,
+html.dark-mode input[type="email"]:focus,
+html.dark-mode input[type="password"]:focus,
+html.dark-mode input[type="number"]:focus,
+html.dark-mode input[type="url"]:focus,
+html.dark-mode input[type="search"]:focus,
+html.dark-mode select:focus,
+html.dark-mode textarea:focus { background: var(--cf-surface); color: var(--cf-text); border-color: var(--cf-control-focus-border); }
 html.dark-mode .data-table th { background: #262830; color: var(--cf-text-muted); }
 html.dark-mode .data-table tr:hover { background: #262830; }
 html.dark-mode .modal { background: var(--cf-surface); }
@@ -488,22 +502,39 @@ table.data-table { width: 100%; border-collapse: collapse; }
 .form-group { margin-bottom: 18px; }
 .form-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .form-group .hint { font-size: 12px; color: #999; margin-top: 4px; }
-input[type=text], input[type=password], input[type=email], input[type=number], input[type=url],
-select, textarea {
+input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="url"], input[type="search"],
+select, textarea, .FormControl {
+    display: block;
     width: 100%;
-    padding: 9px 12px;
-    border: 1px solid #d9d9d9;
-    border-radius: 0;
-    font-size: 14px;
+    height: 36px;
+    padding: 8px 13px;
+    color: var(--cf-control-color);
+    background-color: var(--cf-control-bg);
+    border: 2px solid transparent;
+    border-radius: 4px;
+    font-size: 13px;
+    line-height: 1.5;
     font-family: inherit;
-    background: #fff;
+    transition: border-color .15s, background-color .15s, color .15s;
 }
-input:focus, select:focus, textarea:focus {
+input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="url"], input[type="search"], .FormControl {
+    -webkit-appearance: none;
+    appearance: none;
+}
+input::placeholder, textarea::placeholder { color: var(--cf-control-color); opacity: 1; }
+input:focus, select:focus, textarea:focus, .FormControl:focus {
     outline: none;
-    border-color: var(--cf-primary);
-    box-shadow: 0 0 0 2px rgba(28,28,30,.12);
+    border-color: var(--cf-control-focus-border);
+    background-color: var(--cf-surface);
+    color: var(--cf-text);
+    box-shadow: none;
 }
-textarea { resize: vertical; min-height: 120px; }
+input:disabled, input[readonly], select:disabled, textarea:disabled, textarea[readonly], .FormControl:disabled, .FormControl[readonly] { opacity: .5; }
+input:disabled, select:disabled, textarea:disabled, .FormControl:disabled { cursor: not-allowed; }
+textarea, textarea.FormControl { height: auto; resize: vertical; min-height: 120px; }
+@media (max-width: 767px) {
+    input[type="text"], input[type="password"], input[type="email"], input[type="number"], input[type="url"], input[type="search"], select, textarea, .FormControl { font-size: 16px; }
+}
 .form-row { display: flex; gap: 16px; }
 .form-row .form-group { flex: 1; }
 /* 主题 UI 设置：分节卡片，让零散字段排列更整齐 */
@@ -835,6 +866,7 @@ html.dark-mode .module-pick-item.is-added::after { border-color: #262830; }
 .editor-title-wrap { padding: 24px 40px 0; }
 input.editor-title-input {
     width: 100%;
+    height: auto;
     border: none !important;
     outline: none !important;
     box-shadow: none !important;
@@ -1059,17 +1091,18 @@ html.dark-mode .revision-diff-row.del { background: #461f24; color: #ffb0b0; }
 .tag-pill input { margin-right: 4px; }
 .tag-pill.selected { border-color: var(--cf-primary); background: var(--cf-sidebar-active); color: var(--cf-primary); }
 .tag-create-input {
+    height: auto;
     border: 1px dashed #ccc; border-radius: 20px; padding: 5px 14px;
     font-size: 13px; min-width: 160px; flex: 1; background: transparent;
 }
-.tag-create-input:focus { outline: none; border-color: var(--cf-primary); }
+.tag-create-input:focus { outline: none; border-color: var(--cf-control-focus-border); }
 
 /* 紧凑搜索框 */
 .search-input-sm {
     width: 200px; height: 30px; padding: 0 12px;
     border: 1px solid #d9d9d9; border-radius: 0; font-size: 13px;
 }
-.search-input-sm:focus { outline: none; border-color: var(--cf-primary); box-shadow: 0 0 0 2px rgba(28,28,30,.12); }
+.search-input-sm:focus { outline: none; border-color: var(--cf-control-focus-border); box-shadow: none; }
 .search-btn-sm { height: 30px; padding: 0 14px; white-space: nowrap; }
 
 /* ===== 插入面板（加号二级工具栏） ===== */
@@ -1690,7 +1723,7 @@ html.dark-mode .item-dots-btn:hover { background: #2b2d35; color: #e5e7eb; }
     width: 100%; padding: 6px 10px; border: 1px solid var(--cf-border); border-radius: 0;
     font-size: 13px; outline: none;
 }
-.wp-select-search input:focus { border-color: var(--cf-primary, #3b82f6); }
+.wp-select-search input:focus { border-color: var(--cf-control-focus-border); }
 .wp-select-list { overflow-y: auto; flex: 1; padding: 4px; }
 .wp-select-option {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -2044,7 +2077,7 @@ html.dark-mode #wp-img-menu button:hover { background: var(--cf-sidebar-active);
     transition: border-color .15s ease;
 }
 input.wp-search-input { border-radius: 0; }
-.wp-search-input:focus { border-color: var(--cf-primary); }
+.wp-search-input:focus { border-color: var(--cf-control-focus-border); }
 .theme-tabs .wp-search { padding-right: 6px; }
 .filter-bar .wp-search { margin-left: auto; }
 @media (max-width: 720px) {
@@ -2121,6 +2154,7 @@ input.wp-search-input { border-radius: 0; }
 .tag-chip-remove:hover { opacity: 1; }
 .tag-create-input {
     flex: 1 1 120px; min-width: 120px;
+    height: auto;
     border: 0; outline: none; background: transparent;
     font-size: 14px; padding: 4px 2px;
 }

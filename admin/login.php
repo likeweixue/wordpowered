@@ -60,8 +60,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     .brand-site-name { font-size: 20px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
     .field { margin-bottom: 16px; }
     label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
-    input { width: 100%; padding: 10px 12px; border: 1px solid #d9d9d9; border-radius: 6px; font-size: 14px; }
-    input:focus { outline: none; border-color: #1c1c1e; box-shadow: none; }
+    .FormControl { display: block; width: 100%; height: 36px; padding: 8px 13px; border: 2px solid transparent; border-radius: 4px; background: #e8ecf0; color: #667f99; font-size: 13px; line-height: 1.5; font-family: inherit; -webkit-appearance: none; appearance: none; transition: border-color .15s, background .15s, color .15s; }
+    .FormControl::placeholder { color: #667f99; opacity: 1; }
+    .FormControl:focus { outline: none; border-color: #93a8bb; background: #fff; color: #1c1c1c; box-shadow: none; }
+    .FormControl:disabled, .FormControl[readonly] { opacity: .5; }
+    @media (max-width: 767px) { .FormControl { font-size: 16px; } }
     .btn { width: 100%; padding: 11px; background: #1c1c1e; color: #fff; border: none; border-radius: 6px; font-size: 15px; font-weight: 600; cursor: pointer; }
     .btn:hover { background: #3a3a3c; }
     .error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 13px; }
@@ -92,10 +95,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <form method="post" action="">
         <?php echo csrf_field(); ?>
         <div class="field">
-            <input type="text" name="username" placeholder="用户名" autofocus required>
+            <input class="FormControl" type="text" name="username" placeholder="用户名" autocomplete="username" autofocus required>
         </div>
         <div class="field">
-            <input type="password" name="password" placeholder="密码" required>
+            <input class="FormControl" type="password" name="password" placeholder="密码" autocomplete="current-password" required>
         </div>
         <button type="submit" class="btn">登 录</button>
     </form>
