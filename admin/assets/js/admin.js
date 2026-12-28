@@ -4780,7 +4780,8 @@ var WP_MODULE_TYPE_LABELS = {
     waterfall: '瀑布流', comments: '显示评论',
     tags: '标签滚动', timeline: '时间线', promise: '约定', elapsed: '已过', 'github-profile': 'GitHub 主页',
     seasons: '四季', 'letter-comments': '许愿贴（评论）', 'comment-scroll': '竖排书法评论', about: '关于', veil: '蒙版 / 纱罩', html: 'HTML 自定义', background: '背景',
-    posts: '文章列表（双栏）', 'author-card': '管理员卡片', categories: '分类列表', 'tags-cloud': '标签云', footer: '底栏'
+    posts: '文章列表（双栏）', 'author-card': '管理员卡片', categories: '分类列表', 'tags-cloud': '标签云',
+    calendar: '日历', 'sticky-posts': '置顶文章', 'friend-links': '友情链接', footer: '底栏'
 };
 
 function wp_init_module_builder() {
@@ -5111,6 +5112,7 @@ function wp_open_module_settings(id) {
     document.getElementById('module-settings-modal').style.display = 'flex';
     if (mod.type === 'cover') { wp_render_cover_image_list(); }
     if (mod.type === 'timeline') { wp_render_timeline_rows(); }
+    if (mod.type === 'friend-links') { wp_render_friendlink_rows(); }
     if (mod.type === 'github-profile') { wp_render_github_rows(); }
     if (mod.type === 'seasons') { wp_seasons_toggle_mode(); }
     if (mod.type === 'about') { wp_about_render_links(); wp_about_toggle_links(); }
@@ -5398,6 +5400,33 @@ function wp_module_settings_html(mod) {
             h += txtField('模块标题', 'title', s.title, '标签云');
             h += '<p class="hint">自动显示全站标签，点击可进入对应标签的文章列表。</p>';
             break;
+        case 'calendar':
+            h += txtField('模块标题', 'title', s.title, '日历');
+            h += '<div class="form-group"><label class="switch-field"><span class="switch-field-label">标记有文章的日期</span>' +
+                '<span class="switch"><input type="checkbox" data-module-field data-key="show_post_dots" value="1"' + (s.show_post_dots == null || s.show_post_dots ? ' checked' : '') + '><span class="switch-track"></span></span></label></div>';
+            h += '<p class="hint">显示当月日历，今天高亮；有文章的日期下方显示小圆点。</p>';
+            break;
+        case 'sticky-posts':
+            h += txtField('模块标题', 'title', s.title, '置顶文章');
+            h += '<div class="form-group"><label>选择文章（可多选）</label>' +
+                '<select multiple size="8" data-module-field data-key="post_ids" style="min-height:160px;">';
+            (WP_MODULE_POSTS || []).forEach(function (p) {
+                var picked = (s.post_ids || []).map(String).indexOf(String(p.id)) >= 0;
+                h += '<option value="' + p.id + '"' + (picked ? ' selected' : '') + '>' + esc(p.title) + '</option>';
+            });
+            h += '</select><span class="hint" style="display:block;margin-top:6px;">按住 Ctrl / Command 可多选；展示顺序按列表顺序。</span></div>';
+            h += numField('显示数量', 'count', s.count == null ? 5 : s.count, 1, 20);
+            break;
+        case 'friend-links':
+            h += txtField('模块标题', 'title', s.title, '友情链接');
+            h += '<div class="form-group"><label>链接来源</label><select data-module-field data-key="source">' +
+                '<option value="system"' + ((s.source || 'system') === 'system' ? ' selected' : '') + '>后台友链表（默认）</option>' +
+                '<option value="custom"' + (s.source === 'custom' ? ' selected' : '') + '>模块内自定义链接</option></select></div>';
+            h += numField('显示数量', 'count', s.count == null ? 8 : s.count, 1, 30);
+            h += '<div class="form-group"><label>自定义链接（来源选「自定义」时生效）</label><div id="fl-module-rows"></div>' +
+                '<button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="wp_friendlink_add()">+ 添加链接</button></div>';
+            h += '<p class="hint">默认读取后台「友情链接」中已通过审核的链接；选择「自定义」后可在此模块内单独维护链接。</p>';
+            break;
         case 'tags':
             h += '<p class="hint">自动展示全站标签，左右滚动；点击标签跳转到该标签下的文章列表。</p>';
             break;
@@ -5573,6 +5602,47 @@ function wp_module_timeline_add() {
     if (!Array.isArray(mod.settings.items)) { mod.settings.items = []; }
     mod.settings.items.push({ date: '', title: '', content: '' });
     wp_render_timeline_rows();
+    wp_sync_modules_input();
+}
+
+// ===== 友情链接模块：自定义链接编辑 =====
+function wp_friendlink_item_set(index, key, value) {
+    if (wp_editing_index < 0) { return; }
+    var items = wp_modules[wp_editing_index].settings.links || [];
+    if (!items[index]) { return; }
+    items[index][key] = value;
+    wp_sync_modules_input();
+}
+function wp_render_friendlink_rows() {
+    var list = document.getElementById('fl-module-rows');
+    if (!list || wp_editing_index < 0) { return; }
+    var mod = wp_modules[wp_editing_index];
+    if (!Array.isArray(mod.settings.links)) { mod.settings.links = []; }
+    list.innerHTML = '';
+    mod.settings.links.forEach(function (item, i) {
+        var row = document.createElement('div');
+        row.className = 'tl-row';
+        row.innerHTML = '<input type="text" class="fl-name" placeholder="网站名称" value="' + wp_esc_html(item.name || '') + '">' +
+            '<input type="text" class="fl-url" placeholder="https://example.com" value="' + wp_esc_html(item.url || '') + '">' +
+            '<input type="text" class="fl-avatar" placeholder="头像地址（可选）" value="' + wp_esc_html(item.avatar || '') + '">' +
+            '<button type="button" class="btn btn-sm btn-secondary">删除</button>';
+        row.querySelector('.fl-name').addEventListener('input', function () { wp_friendlink_item_set(i, 'name', this.value); });
+        row.querySelector('.fl-url').addEventListener('input', function () { wp_friendlink_item_set(i, 'url', this.value); });
+        row.querySelector('.fl-avatar').addEventListener('input', function () { wp_friendlink_item_set(i, 'avatar', this.value); });
+        row.querySelector('button').addEventListener('click', function () {
+            mod.settings.links.splice(i, 1);
+            wp_render_friendlink_rows();
+            wp_sync_modules_input();
+        });
+        list.appendChild(row);
+    });
+}
+function wp_friendlink_add() {
+    if (wp_editing_index < 0) { return; }
+    var mod = wp_modules[wp_editing_index];
+    if (!Array.isArray(mod.settings.links)) { mod.settings.links = []; }
+    mod.settings.links.push({ name: '', url: '', avatar: '' });
+    wp_render_friendlink_rows();
     wp_sync_modules_input();
 }
 

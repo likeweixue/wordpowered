@@ -49,6 +49,29 @@
             }
         },
         {
+            "type": "calendar",
+            "settings": {
+                "title": "日历",
+                "show_post_dots": 1
+            }
+        },
+        {
+            "type": "sticky-posts",
+            "settings": {
+                "title": "置顶文章",
+                "post_ids": [],
+                "count": 5
+            }
+        },
+        {
+            "type": "friend-links",
+            "settings": {
+                "title": "友情链接",
+                "source": "system",
+                "count": 8
+            }
+        },
+        {
             "type": "footer",
             "settings": {
                 "menu_id": "",

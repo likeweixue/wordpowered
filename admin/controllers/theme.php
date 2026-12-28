@@ -212,6 +212,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $commentIds = array_values(array_unique(array_filter(array_map('intval', (array)($settings['comment_ids'] ?? [])))));
                     $settings['comment_ids'] = $commentIds;
                 }
+                if ($type === 'calendar') {
+                    $settings['title'] = trim((string)($settings['title'] ?? ''));
+                    $settings['show_post_dots'] = !isset($settings['show_post_dots']) || !empty($settings['show_post_dots']) ? 1 : 0;
+                }
+                if ($type === 'sticky-posts') {
+                    $settings['title'] = trim((string)($settings['title'] ?? ''));
+                    $settings['post_ids'] = array_values(array_unique(array_filter(array_map('intval', (array)($settings['post_ids'] ?? [])))));
+                    $settings['count'] = max(1, min(20, (int)($settings['count'] ?? 5)));
+                }
+                if ($type === 'friend-links') {
+                    $settings['title'] = trim((string)($settings['title'] ?? ''));
+                    $settings['source'] = ($settings['source'] ?? 'system') === 'custom' ? 'custom' : 'system';
+                    $settings['count'] = max(1, min(30, (int)($settings['count'] ?? 8)));
+                    $customLinks = [];
+                    foreach (($settings['links'] ?? []) as $cl) {
+                        if (!is_array($cl)) continue;
+                        $clName = trim((string)($cl['name'] ?? ''));
+                        $clUrl = $cleanModuleUrl($cl['url'] ?? '');
+                        if ($clName === '' || $clUrl === '') continue;
+                        $customLinks[] = [
+                            'name' => $clName,
+                            'url' => $clUrl,
+                            'avatar' => $cleanModuleUrl($cl['avatar'] ?? ''),
+                        ];
+                    }
+                    $settings['links'] = $customLinks;
+                }
                 if ($type === 'comment-scroll') {
                     $settings['title'] = trim((string)($settings['title'] ?? ''));
                     $settings['comment_ids'] = array_values(array_unique(array_filter(array_map('intval', (array)($settings['comment_ids'] ?? [])))));
@@ -267,7 +294,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // 双栏主题专属设置
         if ($action === 'save_twocol_settings') {
             $position = ($_POST['sidebar_position'] ?? 'right') === 'left' ? 'left' : 'right';
-            Setting::save(['theme_twocol_sidebar_position' => $position]);
+            $panelRadius = max(0, min(30, (int)($_POST['panel_radius'] ?? 4)));
+            Setting::save([
+                'theme_twocol_sidebar_position' => $position,
+                'theme_twocol_panel_radius' => (string)$panelRadius,
+            ]);
             flash('success', '双栏设置已保存。');
             redirect('admin/index.php?page=theme&theme=twocol&tab=settings');
         }
@@ -634,6 +665,17 @@ if ($currentTheme):
                 <option value="left" <?php echo $sidebarPosition === 'left' ? 'selected' : ''; ?>>左侧</option>
             </select>
             <p class="hint">设置双栏首页的侧边栏位置；移动端始终显示在文章列表下方。</p>
+        </div>
+        <div class="form-group">
+            <label for="twocol-panel-radius">面板 R 角</label>
+            <div class="form-row" style="align-items:center;gap:12px;">
+                <input type="range" id="twocol-panel-radius" name="panel_radius" min="0" max="30" step="1"
+                       value="<?php echo (int)setting('theme_twocol_panel_radius', '4'); ?>"
+                       oninput="document.getElementById('twocol-radius-value').textContent=this.value+'px'"
+                       style="flex:1;">
+                <span id="twocol-radius-value" style="min-width:36px;text-align:right;font-size:14px;color:var(--cf-text-muted);"><?php echo (int)setting('theme_twocol_panel_radius', '4'); ?>px</span>
+            </div>
+            <p class="hint">控制文章卡片、侧边栏模块、文章页等白色面板的圆角大小；0 为直角。</p>
         </div>
         <button type="submit" class="btn btn-primary">保存设置</button>
     </form>

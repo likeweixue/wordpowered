@@ -37,6 +37,7 @@ $noticeBannerLink = preg_match('#^(https?://|/)#i', $noticeBannerLink) ? $notice
         --header-bg: <?php echo e($colorHeader); ?>;
         --footer-bg: <?php echo e($colorFooter); ?>;
         --bg: <?php echo e($colorBg); ?>;
+        --twocol-panel-radius: <?php echo (int)setting('theme_twocol_panel_radius', '4'); ?>px;
     }
     <?php if ($grayMode): ?>
     html { filter: grayscale(100%); -webkit-filter: grayscale(100%); }

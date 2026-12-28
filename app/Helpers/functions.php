@@ -422,6 +422,9 @@ if (!function_exists('wp_home_module_types')) {
             'author-card' => '管理员卡片',
             'categories' => '分类列表',
             'tags-cloud' => '标签云',
+            'calendar'   => '日历',
+            'sticky-posts' => '置顶文章',
+            'friend-links' => '友情链接',
             'footer'    => '底栏',
         ];
     }

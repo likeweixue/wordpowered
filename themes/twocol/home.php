@@ -15,7 +15,7 @@ foreach ($modules as $homeModule) {
         $topbars[] = $homeModule;
     } elseif ($type === 'posts') {
         $postModules[] = $homeModule;
-    } elseif (in_array($type, ['author-card', 'categories', 'tags-cloud'], true)) {
+    } elseif (in_array($type, ['author-card', 'categories', 'tags-cloud', 'calendar', 'sticky-posts', 'friend-links'], true)) {
         $sidebars[] = $homeModule;
     } elseif ($type === 'footer') {
         $footers[] = $homeModule;
