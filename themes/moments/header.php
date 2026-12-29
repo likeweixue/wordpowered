@@ -47,6 +47,7 @@ $momentsDividerW = setting('theme_moments_divider', '1') === '1' ? '1px' : '0';
 <?php endif; ?>
 <link rel="stylesheet" href="<?php echo url('themes/qingyue/style.css'); ?>?v=<?php echo (int)(@filemtime(WP_THEMES . '/qingyue/style.css') ?: time()); ?>">
 <link rel="stylesheet" href="<?php echo url('themes/moments/style.css'); ?>?v=<?php echo (int)(@filemtime(__DIR__ . '/style.css') ?: time()); ?>">
+<link rel="stylesheet" href="<?php echo url('themes/blocks.css'); ?>?v=<?php echo (int)(@filemtime(WP_THEMES . '/blocks.css') ?: time()); ?>">
 <style>
     :root {
         --header-bg: <?php echo e($colorHeader); ?>;

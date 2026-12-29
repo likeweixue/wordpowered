@@ -89,6 +89,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $wpJson(['ok' => true, 'status' => 'draft']);
             }
             if ($action === 'delete') {
+                // 敏感操作：已开启双重认证的用户需额外校验动态码
+                if (\App\Core\TwoFactor::needsSensitiveVerify(Auth::id())
+                    && !\App\Core\TwoFactor::verifyCode(Auth::id(), (string)($_POST['_otp'] ?? ''))) {
+                    $wpJson(['ok' => false, 'error' => '该操作需要二次验证：请重新删除并输入验证器动态码。']);
+                }
+                \App\Core\TwoFactor::markVerified();
                 Post::delete($p['id']);
                 $wpJson(['ok' => true]);
             }
@@ -159,6 +165,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             return array_map(static fn($row) => (int)$row['id'], Database::fetchAll($sql, $params));
         };
 
+        // 敏感操作（单篇 / 批量删除）：已开启双重认证的用户需额外校验动态码
+        if (in_array($action, ['delete', 'bulk_delete'], true)) {
+            \App\Core\TwoFactor::requireSensitive(Auth::id(), 'admin/index.php?page=posts' . $selfSuffix);
+        }
+
         if ($action === 'delete' && !empty($_POST['id'])) {
             Post::delete((int)$_POST['id']);
             flash('success', '文章已删除。');
@@ -168,6 +179,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 Post::delete($id);
             }
             flash('success', '已批量删除所选文章。');
+        } elseif (in_array($action, ['bulk_publish', 'bulk_unpublish'], true)) {
+            $ids = $wpBulkIds();
+            if (!$ids) {
+                flash('error', '请先选择要操作的文章。');
+            } else {
+                $publish = $action === 'bulk_publish';
+                $now = date('Y-m-d H:i:s');
+                $changed = 0;
+                $db = Database::getInstance();
+                $db->beginTransaction();
+                try {
+                    foreach ($ids as $id) {
+                        $p = Post::find($id);
+                        if (!$p) {
+                            continue;
+                        }
+                        // 只处理状态不一致的文章，其余保持原状
+                        if (($p['status'] === 'published') === $publish) {
+                            continue;
+                        }
+                        $data = ['status' => $publish ? 'published' : 'draft'];
+                        if ($publish) {
+                            // 已发布的文章存在未发布的草稿更新时，一并合并上线并清空草稿
+                            if (!empty($p['draft_content'])) {
+                                $data['title'] = ($p['draft_title'] ?? '') !== '' ? $p['draft_title'] : $p['title'];
+                                $data['content'] = $p['draft_content'];
+                                $data['excerpt'] = $p['draft_excerpt'] ?? $p['excerpt'];
+                                $data['content_type'] = ($p['draft_content_type'] ?? '') !== '' ? $p['draft_content_type'] : $p['content_type'];
+                                $data['draft_title'] = null;
+                                $data['draft_content'] = null;
+                                $data['draft_excerpt'] = null;
+                                $data['draft_content_type'] = null;
+                            }
+                            if (empty($p['published_at'])) {
+                                $data['published_at'] = $now;
+                            }
+                        }
+                        Post::update($id, $data);
+                        $changed++;
+                    }
+                    $db->commit();
+                    if ($changed > 0) {
+                        flash('success', ($publish ? '已发布 ' : '已取消发布 ') . $changed . ' 篇文章，其余所选文章保持原状态。');
+                    } else {
+                        flash('error', $publish ? '所选文章均已是发布状态，无需变更。' : '所选文章均已是私密状态，无需变更。');
+                    }
+                } catch (Throwable $e) {
+                    if ($db->inTransaction()) $db->rollBack();
+                    flash('error', '批量操作失败：' . $e->getMessage());
+                }
+            }
         } elseif ($action === 'bulk_move_category') {
             $ids = $wpBulkIds();
             $categoryId = (int)($_POST['category_id'] ?? 0);
@@ -362,9 +424,12 @@ ob_start();
         <?php echo csrf_field(); ?>
         <div class="bulk-bar" id="bulk-bar" style="display:none;">
             <span id="bulk-count">已选 0 项</span>
-            <button type="submit" name="action" value="bulk_delete" onclick="return wp_confirm('确定删除所选文章吗？')" class="btn btn-sm btn-danger">批量删除</button>
+            <button type="submit" name="action" value="bulk_publish" class="btn btn-sm btn-secondary">批量发布</button>
+            <button type="submit" name="action" value="bulk_unpublish" class="btn btn-sm btn-secondary">取消发布</button>
+            <button type="submit" name="action" value="bulk_delete" data-otp onclick="return wp_confirm('确定删除所选文章吗？')" class="btn btn-sm btn-danger">批量删除</button>
             <button type="button" class="btn btn-sm btn-secondary" onclick="wp_posts_open_bulk_category()">批量移动分类</button>
             <button type="button" class="btn btn-sm btn-secondary" onclick="wp_posts_open_bulk_tags()">批量编辑标签</button>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="wp_bulk_clear()">清空选择</button>
         </div>
         <div class="table-wrap">
             <table class="data-table posts-table">

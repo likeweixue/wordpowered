@@ -252,6 +252,34 @@ if (!function_exists('setting')) {
     }
 }
 
+if (!function_exists('render_post_languages')) {
+    /**
+     * 文章语言切换：原文（简体中文）+ 已有译文
+     *
+     * @param array  $translations PostTranslation::available() 的结果
+     * @param string $currentCode  当前语言代码，空字符串表示中文原文
+     * @param string $slug         文章 slug
+     */
+    function render_post_languages(array $translations, string $currentCode, string $slug): string
+    {
+        if (count($translations) === 0) {
+            return '';
+        }
+        $base = url('article/' . rawurlencode($slug));
+        $items = ['<a class="wp-lang-pill' . ($currentCode === '' ? ' is-active' : '') . '" href="' . e($base) . '">简体中文</a>'];
+        foreach ($translations as $translation) {
+            $code = (string)($translation['language_code'] ?? '');
+            if ($code === '') {
+                continue;
+            }
+            $active = strcasecmp($code, $currentCode) === 0;
+            $items[] = '<a class="wp-lang-pill' . ($active ? ' is-active' : '') . '" href="' . e($base . '?lang=' . rawurlencode($code)) . '">'
+                . e((string)($translation['language_name'] ?? $code)) . '</a>';
+        }
+        return '<div class="wp-lang-switch">' . implode('', $items) . '</div>';
+    }
+}
+
 if (!function_exists('render_content')) {
     /** 根据内容类型渲染正文 */
     function render_content(string $content, string $type = 'html'): string

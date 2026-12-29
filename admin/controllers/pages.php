@@ -17,6 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $action = $_POST['action'] ?? '';
         if ($action === 'delete') {
+            // 敏感操作：删除页面前按需二次验证
+            \App\Core\TwoFactor::requireSensitive(Auth::id(), 'admin/index.php?page=pages');
             Page::delete((int)($_POST['id'] ?? 0));
             flash('success', '页面已删除。');
         }
@@ -60,7 +62,7 @@ ob_start();
                             <div class="dropdown-menu">
                                 <a href="<?php echo url('page/' . e($p['slug'])); ?>" target="_blank" class="dropdown-item">查看</a>
                                 <a href="<?php echo url('admin/index.php?page=page_edit&id=' . $p['id']); ?>" class="dropdown-item">编辑</a>
-                                <form method="post" action="">
+                                <form method="post" action="" data-otp>
                                     <?php echo csrf_field(); ?>
                                     <input type="hidden" name="action" value="delete">
                                     <input type="hidden" name="id" value="<?php echo $p['id']; ?>">

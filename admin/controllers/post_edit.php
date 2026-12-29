@@ -384,7 +384,7 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
         <div class="editor-body-wrap">
             <div class="toolbar">
                 <button type="button" class="insert-toggle" onclick="wp_toggle_insert_panel()" title="插入">
-                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12S6.477 2 12 2m0 5a1 1 0 0 0-1 1v3H8a1 1 0 1 0 0 2h3v3a1 1 0 1 0 2 0v-3h3a1 1 0 1 0 0-2h-3V8a1 1 0 0 0-1-1"/></svg>
+                    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1.2 5h-2.4v3.8H7v2.4h3.8V17h2.4v-3.8H17v-2.4h-3.8V7Z"/></svg>
                 </button>
                 <span class="toolbar-divider"></span>
                 <button type="button" onclick="wp_exec('undo')" title="撤销" aria-label="撤销">
@@ -434,7 +434,7 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                 <button type="button" onclick="wp_exec('formatBlock','<blockquote>')" title="引用" aria-label="引用"><?php echo wp_icon_svg('quote', 17); ?></button>
                 <button type="button" class="heading-toggle" onclick="wp_toggle_text_spacing_panel('line-height')" title="行高" aria-label="行高"><?php echo wp_icon_svg('line-height', 17); ?></button>
                 <button type="button" class="heading-toggle" onclick="wp_toggle_text_spacing_panel('letter-spacing')" title="字间距" aria-label="字间距"><?php echo wp_icon_svg('arrows-horizontal', 17); ?></button>
-                <button type="button" onclick="wp_open_link_panel()" title="链接" aria-label="链接"><?php echo wp_icon_svg('link', 17); ?></button>
+                <button type="button" onclick="wp_toggle_link_panel()" title="链接" aria-label="链接"><?php echo wp_icon_svg('link', 17); ?></button>
                 <button type="button" onclick="wp_open_image_panel()" title="图片" aria-label="图片"><?php echo wp_icon_svg('photo', 17); ?></button>
 
                 <span class="toolbar-spacer"></span>
@@ -498,6 +498,26 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                 <div class="emoji-scroller"></div>
             </div>
 
+            <!-- 链接样式二级面板 -->
+            <div class="link-style-panel" id="link-style-panel" style="display:none;">
+                <button type="button" class="link-style-item" onclick="wp_choose_link_style('plain')">
+                    <span class="link-style-icon"><?php echo wp_icon_svg('link', 17); ?></span>
+                    <span class="link-style-text"><strong>普通链接</strong><small>蓝色文字，随正文排版</small></span>
+                </button>
+                <button type="button" class="link-style-item" onclick="wp_choose_link_style('mini')">
+                    <span class="link-style-icon"><?php echo wp_icon_svg('list', 17); ?></span>
+                    <span class="link-style-text"><strong>小模块</strong><small>一行：图片 + 名称 + 箭头</small></span>
+                </button>
+                <button type="button" class="link-style-item" onclick="wp_choose_link_style('row')">
+                    <span class="link-style-icon"><?php echo wp_icon_svg('file-text', 17); ?></span>
+                    <span class="link-style-text"><strong>大模块</strong><small>加厚一行：图片 + 名称 + 注释</small></span>
+                </button>
+                <button type="button" class="link-style-item" onclick="wp_choose_link_style('grid')">
+                    <span class="link-style-icon"><?php echo wp_icon_svg('category', 17); ?></span>
+                    <span class="link-style-text"><strong>超大模块</strong><small>正方形：上图下文字</small></span>
+                </button>
+            </div>
+
             <!-- 标题 -->
             <div class="editor-title-wrap">
                 <input type="text" name="title" id="post-title-input" class="editor-title-input"
@@ -555,6 +575,45 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="wp_close_url_panel()">取消</button>
                 <button type="button" class="btn btn-primary" onclick="wp_confirm_url_panel()">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 链接块（小 / 大 / 超大模块）设置面板 -->
+    <div class="modal-overlay" id="link-card-panel" style="display:none;">
+        <div class="modal" style="width:460px;">
+            <div class="modal-header">
+                <span class="card-title" id="link-card-title">链接小模块</span>
+                <button type="button" class="modal-close" onclick="wp_close_modal('link-card-panel')">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="link-card-img">图片地址</label>
+                    <input type="text" id="link-card-img" placeholder="https://.../cover.png">
+                </div>
+                <div class="form-group">
+                    <label for="link-card-name">名称</label>
+                    <input type="text" id="link-card-name" placeholder="显示在卡片上的名称">
+                </div>
+                <div class="form-group">
+                    <label for="link-card-desc">注释（可选）</label>
+                    <input type="text" id="link-card-desc" placeholder="一句话说明">
+                </div>
+                <div class="form-group">
+                    <label for="link-card-url">链接地址</label>
+                    <input type="text" id="link-card-url" placeholder="https://...">
+                </div>
+                <div class="form-group">
+                    <label for="link-card-target">打开方式</label>
+                    <select id="link-card-target">
+                        <option value="_blank">新窗口打开</option>
+                        <option value="_self">当前窗口打开</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="wp_close_modal('link-card-panel')">取消</button>
+                <button type="button" class="btn btn-primary" onclick="wp_confirm_link_card()">插入</button>
             </div>
         </div>
     </div>

@@ -456,6 +456,30 @@ if ($path === '/' || $path === '/index.php') {
         Post::incrementViews($post['id']);
     }
     $tags = Post::tags($post['id']);
+    // 文章翻译：?lang=xx 时展示对应译文，并在页头提供语言切换
+    $postTranslations = \App\Models\PostTranslation::available((int)$post['id']);
+    $currentLangCode = '';
+    if ($postTranslations !== []) {
+        $requestedLang = strtolower(trim((string)($_GET['lang'] ?? '')));
+        if ($requestedLang !== '') {
+            foreach ($postTranslations as $translation) {
+                if (strtolower((string)$translation['language_code']) !== $requestedLang) {
+                    continue;
+                }
+                $currentLangCode = (string)$translation['language_code'];
+                if ((string)$translation['title'] !== '') {
+                    $post['title'] = (string)$translation['title'];
+                }
+                if ((string)($translation['excerpt'] ?? '') !== '') {
+                    $post['excerpt'] = (string)$translation['excerpt'];
+                }
+                $post['content'] = (string)$translation['content'];
+                $post['content_type'] = (string)($translation['content_type'] ?? 'markdown');
+                break;
+            }
+        }
+    }
+    $langSwitcher = render_post_languages($postTranslations, $currentLangCode, (string)$post['slug']);
     $commentOpen = !$isArticleFramePreview && $post['comment_status'] === 'open' && setting('comment_enabled', '1') === '1';
     $comments = $commentOpen ? Comment::byPost($post['id']) : [];
 
@@ -490,7 +514,7 @@ if ($path === '/' || $path === '/index.php') {
         'isContentPage' => true,
         'articleHeaderOverlay' => setting('theme', 'default') === 'qingyue' && !empty($post['cover']),
     ]);
-    render_template('single', compact('post', 'tags', 'comments'));
+    render_template('single', compact('post', 'tags', 'comments', 'langSwitcher', 'postTranslations', 'currentLangCode'));
     render_template('footer');
 
 } elseif ($path === '/archive') {

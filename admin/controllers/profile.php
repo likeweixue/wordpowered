@@ -22,6 +22,16 @@ $isStoreView = ($view === 'store');
 
 $user = User::find(Auth::id()) ?: Auth::user();
 
+// 标签页：支持 ?tab=security 等参数直达（安全相关操作完成后回到安全页）
+$wpTabMap = [
+    'info'     => 'panel-info',
+    'notify'   => 'panel-notify',
+    'devices'  => 'panel-devices',
+    'feed'     => 'panel-feed',
+    'security' => 'panel-security',
+];
+$activeTab = $wpTabMap[(string)($_GET['tab'] ?? 'info')] ?? 'panel-info';
+
 // 移动端「我的」顶部仪表盘摘要，仅统计当前用户内容
 $mobileDashboardStats = null;
 if (!$isStoreView) {
@@ -69,6 +79,35 @@ $savedSec = json_decode((string)($user['security_settings'] ?? ''), true);
 if (is_array($savedSec)) {
     $securitySettings = array_merge($securityDefaults, $savedSec);
 }
+
+// 双重认证 / 通行密钥
+$twoFactor = ['enabled' => false, 'sensitive' => true, 'recovery' => 0];
+$passkeys = [];
+$twoFactorSetup = null;
+try {
+    $twoFactor = \App\Core\TwoFactor::settings((int)$user['id']);
+    $passkeys = \App\Models\Passkey::forUser((int)$user['id']);
+    $setupPending = $_SESSION['wp_2fa_setup'] ?? null;
+    if (
+        is_array($setupPending)
+        && (int)($setupPending['user_id'] ?? 0) === (int)$user['id']
+        && time() - (int)($setupPending['ts'] ?? 0) < 1800
+    ) {
+        $setupSecret = (string)($setupPending['secret'] ?? '');
+        $twoFactorSetup = [
+            'secret' => $setupSecret,
+            'uri'    => \App\Core\TwoFactor::otpauthUri(
+                $setupSecret,
+                (string)($user['username'] ?? ''),
+                (string)setting('site_name', 'Wordpowered')
+            ),
+        ];
+    }
+} catch (\Throwable $e) {
+    // 建表未执行时按未开启处理
+}
+$newRecoveryCodes = $_SESSION['wp_2fa_codes'] ?? null;
+unset($_SESSION['wp_2fa_codes']);
 
 // 登录设备列表
 $sessions = [];
@@ -191,6 +230,99 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['user']['security_settings'] = $fresh['security_settings'] ?? null;
             }
             flash('success', '安全设置已保存。');
+        } elseif ($action === '2fa_begin') {
+            $setupInfo = \App\Core\TwoFactor::beginSetup(
+                (int)$user['id'],
+                (string)($user['username'] ?? ''),
+                (string)setting('site_name', 'Wordpowered')
+            );
+            flash('success', '已生成密钥，请用验证器 App 添加后输入动态码完成绑定。');
+            redirect('admin/index.php?page=profile&tab=security');
+        } elseif ($action === '2fa_confirm') {
+            $result2fa = \App\Core\TwoFactor::confirmSetup((int)$user['id'], (string)($_POST['code'] ?? ''));
+            if (!empty($result2fa['ok'])) {
+                $_SESSION['wp_2fa_codes'] = $result2fa['codes'] ?? [];
+                flash('success', '双重认证已开启，请立即保存下面的恢复码。');
+            } else {
+                flash('error', (string)($result2fa['error'] ?? '验证失败。'));
+            }
+            redirect('admin/index.php?page=profile&tab=security');
+        } elseif ($action === '2fa_disable') {
+            if (!\App\Core\TwoFactor::verifyCode((int)$user['id'], (string)($_POST['code'] ?? ''))) {
+                flash('error', '请输入验证器动态码或恢复码后再关闭双重认证。');
+            } else {
+                \App\Core\TwoFactor::disable((int)$user['id']);
+                flash('success', '双重认证已关闭。');
+            }
+            redirect('admin/index.php?page=profile&tab=security');
+        } elseif ($action === '2fa_recovery') {
+            if (!\App\Core\TwoFactor::verifyCode((int)$user['id'], (string)($_POST['code'] ?? ''))) {
+                flash('error', '请输入验证器动态码后再重新生成恢复码。');
+            } else {
+                $_SESSION['wp_2fa_codes'] = \App\Core\TwoFactor::regenerateRecoveryCodes((int)$user['id']);
+                \App\Core\TwoFactor::markVerified();
+                flash('success', '已生成新的恢复码，旧恢复码全部失效。');
+            }
+            redirect('admin/index.php?page=profile&tab=security');
+        } elseif ($action === '2fa_sensitive') {
+            \App\Core\TwoFactor::setSensitiveVerify((int)$user['id'], !empty($_POST['sensitive_verify']));
+            flash('success', '敏感操作验证设置已保存。');
+        } elseif ($action === 'passkey_options') {
+            header('Content-Type: application/json; charset=utf-8');
+            $challenge = \App\Core\WebAuthn::challenge();
+            $_SESSION['wp_passkey_reg'] = ['challenge' => $challenge, 'ts' => time()];
+            $exclude = [];
+            foreach (\App\Models\Passkey::forUser((int)$user['id']) as $pk) {
+                $exclude[] = ['type' => 'public-key', 'id' => (string)$pk['credential_id']];
+            }
+            echo json_encode([
+                'ok'        => true,
+                'challenge' => $challenge,
+                'rpId'      => \App\Core\WebAuthn::rpId(),
+                'timeout'   => 60000,
+                'user'      => [
+                    'id'          => \App\Core\WebAuthn::b64urlEncode(pack('N', (int)$user['id'])),
+                    'name'        => (string)($user['username'] ?? ''),
+                    'displayName' => (string)($user['nickname'] ?? $user['username'] ?? ''),
+                ],
+                'excludeCredentials' => $exclude,
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            exit;
+        } elseif ($action === 'passkey_create') {
+            header('Content-Type: application/json; charset=utf-8');
+            $pendingReg = $_SESSION['wp_passkey_reg'] ?? null;
+            unset($_SESSION['wp_passkey_reg']);
+            if (!is_array($pendingReg) || time() - (int)($pendingReg['ts'] ?? 0) > 180) {
+                echo json_encode(['ok' => false, 'error' => '绑定已超时，请重试。']);
+                exit;
+            }
+            $parsed = \App\Core\WebAuthn::parseRegistration(
+                (string)($_POST['attestation'] ?? ''),
+                (string)($_POST['client_data'] ?? ''),
+                (string)$pendingReg['challenge']
+            );
+            if (empty($parsed['ok'])) {
+                echo json_encode(['ok' => false, 'error' => (string)($parsed['error'] ?? '绑定失败。')]);
+                exit;
+            }
+            if (\App\Models\Passkey::find((string)$parsed['credential_id']) !== null) {
+                echo json_encode(['ok' => false, 'error' => '该通行密钥已绑定。']);
+                exit;
+            }
+            $label = trim((string)($_POST['label'] ?? ''));
+            \App\Models\Passkey::create(
+                (int)$user['id'],
+                (string)$parsed['credential_id'],
+                (string)$parsed['public_key'],
+                (int)$parsed['sign_count'],
+                $label !== '' ? mb_substr($label, 0, 60) : '通行密钥'
+            );
+            echo json_encode(['ok' => true]);
+            exit;
+        } elseif ($action === 'passkey_delete') {
+            \App\Models\Passkey::delete((int)($_POST['id'] ?? 0), (int)$user['id']);
+            flash('success', '通行密钥已解绑。');
+            redirect('admin/index.php?page=profile&tab=security');
         } elseif ($action === 'add_address') {
             $name = trim((string)($_POST['name'] ?? ''));
             if ($name === '') {
@@ -307,11 +439,11 @@ ob_start();
             <button type="button" class="theme-tab" data-panel="panel-addresses" onclick="wp_switch_profile_tab(this)">地址</button>
             <button type="button" class="theme-tab" data-panel="panel-aftersales" onclick="wp_switch_profile_tab(this)">售后</button>
         <?php else: ?>
-            <button type="button" class="theme-tab active" data-panel="panel-info" onclick="wp_switch_profile_tab(this)">个人信息</button>
-            <button type="button" class="theme-tab" data-panel="panel-notify" onclick="wp_switch_profile_tab(this)">通知设置</button>
-            <button type="button" class="theme-tab" data-panel="panel-devices" onclick="wp_switch_profile_tab(this)">登录设备</button>
-            <button type="button" class="theme-tab" data-panel="panel-feed" onclick="wp_switch_profile_tab(this)">通知<?php if ($unreadCount > 0): ?><span class="tab-badge"><?php echo $unreadCount; ?></span><?php endif; ?></button>
-            <button type="button" class="theme-tab" data-panel="panel-security" onclick="wp_switch_profile_tab(this)">安全</button>
+            <button type="button" class="theme-tab<?php echo $activeTab === 'panel-info' ? ' active' : ''; ?>" data-panel="panel-info" onclick="wp_switch_profile_tab(this)">个人信息</button>
+            <button type="button" class="theme-tab<?php echo $activeTab === 'panel-notify' ? ' active' : ''; ?>" data-panel="panel-notify" onclick="wp_switch_profile_tab(this)">通知设置</button>
+            <button type="button" class="theme-tab<?php echo $activeTab === 'panel-devices' ? ' active' : ''; ?>" data-panel="panel-devices" onclick="wp_switch_profile_tab(this)">登录设备</button>
+            <button type="button" class="theme-tab<?php echo $activeTab === 'panel-feed' ? ' active' : ''; ?>" data-panel="panel-feed" onclick="wp_switch_profile_tab(this)">通知<?php if ($unreadCount > 0): ?><span class="tab-badge"><?php echo $unreadCount; ?></span><?php endif; ?></button>
+            <button type="button" class="theme-tab<?php echo $activeTab === 'panel-security' ? ' active' : ''; ?>" data-panel="panel-security" onclick="wp_switch_profile_tab(this)">安全</button>
         <?php endif; ?>
     </div>
     <script>
@@ -438,6 +570,130 @@ ob_start();
 
     <!-- 安全 -->
     <div class="profile-panel" id="panel-security" style="display:none;">
+        <div class="sec-card" id="security">
+            <div class="sec-card-head">
+                <div>
+                    <div class="sec-card-title">双重认证（验证器 App）</div>
+                    <div class="sec-card-desc">开启后登录后台需要额外输入验证器 App 生成的 6 位动态码。</div>
+                </div>
+                <span class="badge <?php echo $twoFactor['enabled'] ? 'badge-green' : 'badge-gray'; ?>"><?php echo $twoFactor['enabled'] ? '已开启' : '未开启'; ?></span>
+            </div>
+            <?php if ($twoFactorSetup !== null && empty($twoFactor['enabled'])): ?>
+                <div class="sec-secret">
+                    <span class="hint" style="margin:0;">密钥</span>
+                    <code><?php echo e(chunk_split($twoFactorSetup['secret'], 4, ' ')); ?></code>
+                    <button type="button" class="btn btn-sm btn-secondary" data-copy="<?php echo e($twoFactorSetup['secret']); ?>" onclick="wp_copy_text(this.getAttribute('data-copy'))">复制</button>
+                </div>
+                <p class="hint" style="margin-top:8px;">在验证器 App 中选择「手动输入密钥」，粘贴上面的密钥（基于时间 / TOTP），再输入 App 显示的 6 位动态码完成绑定。</p>
+                <form method="post" action="" class="sec-inline-form">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="action" value="2fa_confirm">
+                    <input type="text" name="code" placeholder="6 位动态码" inputmode="numeric" autocomplete="one-time-code" required>
+                    <button type="submit" class="btn btn-sm btn-primary">完成绑定</button>
+                </form>
+            <?php elseif ($twoFactor['enabled']): ?>
+                <p class="sec-card-desc">恢复码剩余 <b><?php echo (int)$twoFactor['recovery']; ?></b> 个，每个只能使用一次。</p>
+                <div class="sec-actions">
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="wp_toggle_panel('2fa-recovery-box')">重新生成恢复码</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="wp_toggle_panel('2fa-disable-box')">关闭双重认证</button>
+                </div>
+                <form method="post" action="" class="sec-inline-form" id="2fa-recovery-box" style="display:none;">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="action" value="2fa_recovery">
+                    <input type="text" name="code" placeholder="动态码" inputmode="numeric" autocomplete="one-time-code" required>
+                    <button type="submit" class="btn btn-sm btn-primary" onclick="return wp_confirm('重新生成后旧恢复码将全部失效，确定继续？')">确认生成</button>
+                </form>
+                <form method="post" action="" class="sec-inline-form" id="2fa-disable-box" style="display:none;">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="action" value="2fa_disable">
+                    <input type="text" name="code" placeholder="动态码或恢复码" autocomplete="one-time-code" required>
+                    <button type="submit" class="btn btn-sm btn-danger" onclick="return wp_confirm('关闭后登录将不再需要动态码，确定关闭？')">确认关闭</button>
+                </form>
+            <?php else: ?>
+                <p class="sec-card-desc">推荐使用 1Password、Google 身份验证器、Microsoft Authenticator 等 App。绑定后请妥善保存恢复码，避免设备丢失无法登录。</p>
+                <div class="sec-actions">
+                    <form method="post" action="" style="margin:0;">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="action" value="2fa_begin">
+                        <button type="submit" class="btn btn-sm btn-primary">开始绑定</button>
+                    </form>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <?php if (!empty($newRecoveryCodes) && is_array($newRecoveryCodes)): ?>
+        <div class="sec-card">
+            <div class="sec-card-head">
+                <div class="sec-card-title">备用恢复码</div>
+            </div>
+            <p class="sec-card-desc">请立即抄写或保存到密码管理器。每个恢复码只能使用一次，离开页面后不再显示。</p>
+            <div class="sec-codes">
+                <?php foreach ($newRecoveryCodes as $recoveryCode): ?>
+                    <code><?php echo e($recoveryCode); ?></code>
+                <?php endforeach; ?>
+            </div>
+            <div class="sec-actions">
+                <button type="button" class="btn btn-sm btn-secondary" data-copy="<?php echo e(implode(' ', $newRecoveryCodes)); ?>" onclick="wp_copy_text(this.getAttribute('data-copy'))">复制全部</button>
+            </div>
+        </div>
+        <?php endif; ?>
+
+        <div class="sec-card">
+            <div class="sec-card-head">
+                <div>
+                    <div class="sec-card-title">敏感操作二次验证</div>
+                    <div class="sec-card-desc">删除文章、页面、用户、草稿等操作前需要重新输入动态码，需先开启双重认证。</div>
+                </div>
+                <span class="badge <?php echo $twoFactor['enabled'] && $twoFactor['sensitive'] ? 'badge-green' : 'badge-gray'; ?>"><?php echo $twoFactor['enabled'] && $twoFactor['sensitive'] ? '已开启' : '未开启'; ?></span>
+            </div>
+            <form method="post" action="">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="2fa_sensitive">
+                <label class="notify-row" style="border-bottom:none;">
+                    <span class="notify-label">敏感操作需要动态码验证</span>
+                    <span class="switch">
+                        <input type="checkbox" name="sensitive_verify" value="1" <?php echo $twoFactor['sensitive'] ? 'checked' : ''; ?>>
+                        <span class="switch-track"></span>
+                    </span>
+                </label>
+                <div class="sec-actions" style="margin-top:4px;">
+                    <button type="submit" class="btn btn-sm btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="sec-card">
+            <div class="sec-card-head">
+                <div>
+                    <div class="sec-card-title">通行密钥</div>
+                    <div class="sec-card-desc">用指纹、面容或设备 PIN 直接登录后台，无需输入账号密码；密钥仅保存在本机。</div>
+                </div>
+                <span class="badge <?php echo $passkeys ? 'badge-green' : 'badge-gray'; ?>"><?php echo $passkeys ? count($passkeys) . ' 个' : '未绑定'; ?></span>
+            </div>
+            <?php if ($passkeys): ?>
+            <div class="device-list" style="margin-top:12px;">
+                <?php foreach ($passkeys as $pk): ?>
+                <div class="device-row">
+                    <div>
+                        <div class="device-name"><?php echo e($pk['label'] !== '' ? $pk['label'] : '通行密钥'); ?></div>
+                        <div class="hint" style="margin:2px 0 0;">创建于 <?php echo e((string)$pk['created_at']); ?><?php echo !empty($pk['last_used_at']) ? ' · 最近使用 ' . e((string)$pk['last_used_at']) : ''; ?></div>
+                    </div>
+                    <form method="post" action="" style="margin:0;">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="action" value="passkey_delete">
+                        <input type="hidden" name="id" value="<?php echo (int)$pk['id']; ?>">
+                        <button type="submit" class="btn btn-sm btn-danger" onclick="return wp_confirm('解绑该通行密钥？解绑后只能改用密码登录。')">解绑</button>
+                    </form>
+                </div>
+                <?php endforeach; ?>
+            </div>
+            <?php endif; ?>
+            <div class="sec-actions">
+                <button type="button" class="btn btn-sm btn-primary" onclick="wp_passkey_add(this)">添加通行密钥</button>
+            </div>
+            <p class="hint" id="passkey-hint" style="margin-top:8px; display:none;"></p>
+        </div>
+
         <form method="post" action="">
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="save_security">

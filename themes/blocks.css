@@ -1,0 +1,109 @@
+/* Wordpowered 内容块样式：编辑器「链接块」在前台文章中的展示 */
+/* 所有主题共用，通过主题 header 引入 */
+
+.wp-linkcard {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 18px 0;
+    padding: 12px 14px;
+    background: var(--surface, #fff);
+    border: 1px solid var(--border, #e5e5e5);
+    border-radius: var(--twocol-panel-radius, 6px);
+    color: var(--text, #1c1c1e) !important;
+    text-decoration: none !important;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+.wp-linkcard:hover {
+    border-color: var(--primary, #0f9d76);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .06);
+    text-decoration: none !important;
+}
+.wp-linkcard-media {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #f2f4f6;
+}
+.wp-linkcard-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    margin: 0;
+}
+.wp-linkcard-name { font-weight: 600; }
+.wp-linkcard-arrow { flex-shrink: 0; opacity: .45; margin-left: auto; }
+
+/* 小模块：一行，左图 + 名称 + 右侧箭头 */
+.wp-linkcard-mini { padding: 10px 14px; }
+.wp-linkcard-mini .wp-linkcard-media { width: 32px; height: 32px; }
+.wp-linkcard-mini .wp-linkcard-name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.wp-linkcard-mini .wp-linkcard-arrow { margin-left: 0; }
+
+/* 大模块：较厚的一行，左图 + 右侧上下两行 */
+.wp-linkcard-row { padding: 16px; align-items: center; }
+.wp-linkcard-row .wp-linkcard-media { width: 64px; height: 64px; }
+.wp-linkcard-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+}
+.wp-linkcard-row .wp-linkcard-name { font-size: 16px; font-weight: 700; }
+.wp-linkcard-desc {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-muted, #666);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* 超大模块：正方形，上半图片、下半名称与注释 */
+.wp-linkcard-grid {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+    width: 100%;
+    max-width: 300px;
+    aspect-ratio: 1 / 1;
+    overflow: hidden;
+}
+.wp-linkcard-grid .wp-linkcard-media { width: 100%; height: 50%; border-radius: 0; }
+.wp-linkcard-grid .wp-linkcard-body { padding: 12px 14px; justify-content: center; }
+.wp-linkcard-grid .wp-linkcard-name { font-size: 16px; font-weight: 700; }
+
+@media (max-width: 560px) {
+    .wp-linkcard-row { padding: 12px; }
+    .wp-linkcard-row .wp-linkcard-media { width: 52px; height: 52px; }
+    .wp-linkcard-grid { max-width: 100%; }
+}
+
+/* 文章语言切换（翻译功能） */
+.wp-lang-switch {
+    display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px;
+}
+.wp-lang-pill {
+    display: inline-flex; align-items: center; padding: 3px 11px;
+    font-size: 12px; line-height: 1.7; text-decoration: none;
+    color: inherit; border: 1px solid currentColor; border-radius: 999px;
+    opacity: .62; transition: opacity .15s, background .15s;
+}
+.wp-lang-pill:hover { opacity: .9; text-decoration: none; }
+.wp-lang-pill.is-active { opacity: 1; font-weight: 600; background: rgba(127, 127, 127, .12); }

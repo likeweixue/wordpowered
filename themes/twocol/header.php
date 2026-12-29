@@ -32,6 +32,7 @@ $noticeBannerLink = preg_match('#^(https?://|/)#i', $noticeBannerLink) ? $notice
 <?php echo setting('code_head_content'); ?>
 <?php endif; ?>
 <link rel="stylesheet" href="<?php echo url('themes/twocol/style.css'); ?>?v=<?php echo (int)(@filemtime(__DIR__ . '/style.css') ?: time()); ?>">
+<link rel="stylesheet" href="<?php echo url('themes/blocks.css'); ?>?v=<?php echo (int)(@filemtime(WP_THEMES . '/blocks.css') ?: time()); ?>">
 <style>
     :root {
         --header-bg: <?php echo e($colorHeader); ?>;

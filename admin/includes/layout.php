@@ -14,6 +14,7 @@ function admin_icon(string $name): string
     $icons = [
         'home'     => 'home',
         'article'  => 'file-text',
+        'language' => 'language',
         'folder'   => 'folder',
         'tag'      => 'tag',
         'file'     => 'file',
@@ -74,11 +75,44 @@ function admin_icon(string $name): string
 <title><?php echo e($pageTitle ?? '后台'); ?> - <?php echo e(setting('site_name', 'Wordpowered')); ?></title>
 <script>
 window.WP_TRANSLOAD_URL = <?php echo json_encode(url('admin/transload.php'), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?>;
-// 提前应用暗色与侧栏方位，避免刷新时闪烁
+<?php
+$wpOtpRequired = false;
+try {
+    $wpOtpRequired = \App\Core\TwoFactor::needsSensitiveVerify((int)\App\Core\Auth::id());
+} catch (\Throwable $e) {
+    $wpOtpRequired = false;
+}
+?>
+window.WP_OTP_REQUIRED = <?php echo $wpOtpRequired ? 'true' : 'false'; ?>;
+// 提前应用主题（日夜 + 色调）与侧栏方位，避免刷新时闪烁
 (function () {
     var root = document.documentElement;
     try {
-        if (localStorage.getItem('wp_admin_dark') === '1') { root.classList.add('dark-mode'); }
+        var raw = localStorage.getItem('wp_admin_theme');
+        var t = raw ? (JSON.parse(raw) || {}) : null;
+        if (!t) {
+            t = { mode: localStorage.getItem('wp_admin_dark') === '1' ? 'dark' : 'light', tone: 'default' };
+        }
+        var toMin = function (v) {
+            var p = String(v || '08:00').split(':');
+            return (parseInt(p[0], 10) || 0) * 60 + (parseInt(p[1], 10) || 0);
+        };
+        var dark = false;
+        if (t.mode === 'dark') {
+            dark = true;
+        } else if (t.mode === 'system') {
+            dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        } else if (t.mode === 'diy') {
+            var s = toMin(t.start || '08:00');
+            var e = toMin(t.end || '19:00');
+            var now = new Date();
+            var n = now.getHours() * 60 + now.getMinutes();
+            // 起止之间为白色（白天），之外自动切到暗色
+            dark = (s === e) ? false : (s < e ? !(n >= s && n < e) : !(n >= s || n < e));
+        }
+        if (dark) { root.classList.add('dark-mode'); }
+        if (t.tone === 'yellow') { root.classList.add('admin-tone-yellow'); }
+        else if (t.tone === 'green') { root.classList.add('admin-tone-green'); }
         var pos = localStorage.getItem('wp_sidebar_pos');
         if (!pos) { pos = localStorage.getItem('wp_sidebar_side') === 'right' ? 'right' : 'left'; }
         if (pos !== 'left') { root.classList.add('sidebar-' + pos); }
@@ -173,7 +207,7 @@ window.WP_TRANSLOAD_URL = <?php echo json_encode(url('admin/transload.php'), JSO
                         <span class="user-role"><?php echo e($navUser['role'] ?? ''); ?></span>
                     </span>
                 </button>
-                <button type="button" class="sidebar-dark" id="admin-dark-toggle" onclick="wp_toggle_admin_dark()" title="切换暗色模式">
+                <button type="button" class="sidebar-dark" id="admin-dark-toggle" onclick="wp_toggle_theme_panel(event)" title="主题与色调">
                     <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12.3 3a9 9 0 0 0 0 18c3.9 0 7.2-2.5 8.5-6a7.5 7.5 0 0 1-8.5-12z"/></svg>
                     <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="4" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></g></svg>
                 </button>
@@ -196,6 +230,37 @@ window.WP_TRANSLOAD_URL = <?php echo json_encode(url('admin/transload.php'), JSO
             </div>
             <div class="user-menu-pop" id="user-menu-pop" style="display:none;">
                 <a href="<?php echo url('admin/logout.php'); ?>" class="user-menu-item">退出登录</a>
+            </div>
+            <div class="theme-pop" id="admin-theme-pop" style="display:none;">
+                <div class="theme-pop-section">
+                    <div class="theme-pop-label">日夜</div>
+                    <div class="theme-pop-modes">
+                        <button type="button" class="theme-mode-btn" data-mode="light" onclick="wp_set_admin_mode('light')">白天</button>
+                        <button type="button" class="theme-mode-btn" data-mode="dark" onclick="wp_set_admin_mode('dark')">晚上</button>
+                        <button type="button" class="theme-mode-btn" data-mode="system" onclick="wp_set_admin_mode('system')">跟随系统</button>
+                        <button type="button" class="theme-mode-btn" data-mode="diy" onclick="wp_set_admin_mode('diy')">DIY</button>
+                    </div>
+                    <div class="theme-pop-range" id="admin-theme-range">
+                        <span class="theme-pop-hint">白天时段</span>
+                        <input type="time" id="admin-theme-start" value="08:00" onchange="wp_set_admin_range()">
+                        <span class="theme-pop-sep">—</span>
+                        <input type="time" id="admin-theme-end" value="19:00" onchange="wp_set_admin_range()">
+                    </div>
+                </div>
+                <div class="theme-pop-section">
+                    <div class="theme-pop-label">色调</div>
+                    <div class="theme-pop-tones">
+                        <button type="button" class="theme-tone-btn" data-tone="default" onclick="wp_set_admin_tone('default')">
+                            <span class="theme-tone-dot" style="background:#f5f5f5;"></span>白色系
+                        </button>
+                        <button type="button" class="theme-tone-btn" data-tone="yellow" onclick="wp_set_admin_tone('yellow')">
+                            <span class="theme-tone-dot" style="background:#f6ecd4;"></span>黄色系
+                        </button>
+                        <button type="button" class="theme-tone-btn" data-tone="green" onclick="wp_set_admin_tone('green')">
+                            <span class="theme-tone-dot" style="background:#d7ead7;"></span>护眼绿
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
         <div class="sidebar-resizer" id="sidebar-resizer" title="拖动调整宽度，双击恢复默认" aria-hidden="true"></div>

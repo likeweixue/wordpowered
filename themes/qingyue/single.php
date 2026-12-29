@@ -42,6 +42,7 @@ $heroHeight = (int)setting('theme_' . setting('theme', 'default') . '_carousel_h
         <div class="post-list">
             <article class="single-post">
                 <h1 class="single-title"><?php echo e($post['title']); ?></h1>
+                <?php echo $langSwitcher ?? ''; ?>
                 <div class="single-meta">
                     <?php if ($post['category_name']): ?>
                         <a href="<?php echo url('category/' . $post['category_slug']); ?>" class="meta-cat"><?php echo e($post['category_name']); ?></a>

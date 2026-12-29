@@ -66,6 +66,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($id === Auth::id()) {
                 flash('error', '不能删除自己的账号。');
             } else {
+                // 敏感操作：删除用户前按需二次验证
+                \App\Core\TwoFactor::requireSensitive(Auth::id(), 'admin/index.php?page=users');
                 User::delete($id);
                 flash('success', '用户已删除。');
             }
@@ -175,7 +177,7 @@ ob_start();
                     <td class="actions">
                         <a href="<?php echo url('admin/index.php?page=users&edit=' . $u['id']); ?>" class="btn btn-sm btn-secondary">编辑</a>
                         <?php if ((int)$u['id'] !== Auth::id()): ?>
-                        <form method="post" action="" style="display:inline;">
+                        <form method="post" action="" style="display:inline;" data-otp>
                             <?php echo csrf_field(); ?>
                             <input type="hidden" name="action" value="delete">
                             <input type="hidden" name="id" value="<?php echo $u['id']; ?>">
