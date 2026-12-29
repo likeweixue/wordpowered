@@ -266,6 +266,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('admin/index.php?page=profile&tab=security');
         } elseif ($action === '2fa_sensitive') {
             \App\Core\TwoFactor::setSensitiveVerify((int)$user['id'], !empty($_POST['sensitive_verify']));
+            // 立即生效：清空已验证窗口，下一次敏感操作需要重新输入动态码
+            \App\Core\TwoFactor::resetVerifyWindow();
             flash('success', '敏感操作验证设置已保存。');
         } elseif ($action === 'passkey_options') {
             header('Content-Type: application/json; charset=utf-8');
@@ -584,7 +586,22 @@ ob_start();
                     <code><?php echo e(chunk_split($twoFactorSetup['secret'], 4, ' ')); ?></code>
                     <button type="button" class="btn btn-sm btn-secondary" data-copy="<?php echo e($twoFactorSetup['secret']); ?>" onclick="wp_copy_text(this.getAttribute('data-copy'))">复制</button>
                 </div>
-                <p class="hint" style="margin-top:8px;">在验证器 App 中选择「手动输入密钥」，粘贴上面的密钥（基于时间 / TOTP），再输入 App 显示的 6 位动态码完成绑定。</p>
+                <div class="sec-qr">
+                    <div class="sec-qr-box" id="wp-totp-qr" data-uri="<?php echo e($twoFactorSetup['uri']); ?>"></div>
+                    <div class="hint" style="margin:0;">用验证器 App 扫描二维码即可添加，扫码失败再手动输入上面的密钥。</div>
+                </div>
+                <script src="<?php echo url('admin/assets/js/qrcode.js'); ?>"></script>
+                <script>
+                (function () {
+                    var box = document.getElementById('wp-totp-qr');
+                    if (!box || typeof qrcode !== 'function') { return; }
+                    var qr = qrcode(0, 'M');
+                    qr.addData(box.getAttribute('data-uri'));
+                    qr.make();
+                    box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0 });
+                })();
+                </script>
+                <p class="hint" style="margin-top:8px;">在验证器 App 中扫码或手动输入密钥后，输入 App 显示的 6 位动态码完成绑定。</p>
                 <form method="post" action="" class="sec-inline-form">
                     <?php echo csrf_field(); ?>
                     <input type="hidden" name="action" value="2fa_confirm">

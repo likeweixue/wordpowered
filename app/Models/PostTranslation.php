@@ -36,7 +36,7 @@ class PostTranslation
             `title` VARCHAR(255) NOT NULL DEFAULT \'\',
             `excerpt` TEXT NULL,
             `content` LONGTEXT NULL,
-            `content_type` VARCHAR(20) NOT NULL DEFAULT \'markdown\',
+            `content_type` VARCHAR(20) NOT NULL DEFAULT \'html\',
             `translator_id` INT UNSIGNED NOT NULL DEFAULT 0,
             `updated_at` DATETIME NULL,
             `created_at` DATETIME NOT NULL,
@@ -116,13 +116,13 @@ class PostTranslation
             Database::insert(
                 'INSERT INTO post_translations (post_id, language_id, title, excerpt, content, content_type, translator_id, updated_at, created_at)
                  VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
-                [$postId, $languageId, $title, $excerpt, $content, 'markdown', $translatorId]
+                [$postId, $languageId, $title, $excerpt, $content, 'html', $translatorId]
             );
             return;
         }
         Database::execute(
             'UPDATE post_translations SET title = ?, excerpt = ?, content = ?, content_type = ?, translator_id = ?, updated_at = NOW() WHERE id = ?',
-            [$title, $excerpt, $content, 'markdown', $translatorId, (int)$existing['id']]
+            [$title, $excerpt, $content, 'html', $translatorId, (int)$existing['id']]
         );
     }
 

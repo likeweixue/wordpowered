@@ -90,11 +90,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($action === 'delete') {
                 // 敏感操作：已开启双重认证的用户需额外校验动态码
-                if (\App\Core\TwoFactor::needsSensitiveVerify(Auth::id())
-                    && !\App\Core\TwoFactor::verifyCode(Auth::id(), (string)($_POST['_otp'] ?? ''))) {
-                    $wpJson(['ok' => false, 'error' => '该操作需要二次验证：请重新删除并输入验证器动态码。']);
+                if (\App\Core\TwoFactor::needsSensitiveVerify(Auth::id())) {
+                    if (!\App\Core\TwoFactor::verifyCode(Auth::id(), (string)($_POST['_otp'] ?? ''))) {
+                        $wpJson(['ok' => false, 'error' => '该操作需要二次验证：请重新删除并输入验证器动态码。']);
+                    }
+                    \App\Core\TwoFactor::markVerified();
                 }
-                \App\Core\TwoFactor::markVerified();
+                Post::trash($p['id']);
+                $wpJson(['ok' => true]);
+            }
+            if ($action === 'restore') {
+                Post::restore($p['id']);
+                $wpJson(['ok' => true]);
+            }
+            if ($action === 'force_delete') {
+                if (\App\Core\TwoFactor::needsSensitiveVerify(Auth::id())) {
+                    if (!\App\Core\TwoFactor::verifyCode(Auth::id(), (string)($_POST['_otp'] ?? ''))) {
+                        $wpJson(['ok' => false, 'error' => '彻底删除需要二次验证：请输入验证器动态码。']);
+                    }
+                    \App\Core\TwoFactor::markVerified();
+                }
                 Post::delete($p['id']);
                 $wpJson(['ok' => true]);
             }
@@ -166,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         };
 
         // 敏感操作（单篇 / 批量删除）：已开启双重认证的用户需额外校验动态码
-        if (in_array($action, ['delete', 'bulk_delete'], true)) {
+        if (in_array($action, ['delete', 'bulk_delete', 'empty_trash'], true)) {
             \App\Core\TwoFactor::requireSensitive(Auth::id(), 'admin/index.php?page=posts' . $selfSuffix);
         }
 
@@ -176,9 +191,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'bulk_delete' && !empty($_POST['ids'])) {
             $ids = $wpBulkIds();
             foreach ($ids as $id) {
-                Post::delete($id);
+                Post::trash($id);
             }
-            flash('success', '已批量删除所选文章。');
+            flash('success', '已将所选文章移入回收站。');
+        } elseif ($action === 'bulk_restore' && !empty($_POST['ids'])) {
+            $ids = $wpBulkIds();
+            foreach ($ids as $id) {
+                Post::restore($id);
+            }
+            flash('success', '已将所选文章恢复到原状态。');
+        } elseif ($action === 'empty_trash') {
+            $removed = Post::emptyTrash();
+            flash('success', '回收站已清空，共彻底删除 ' . $removed . ' 篇。');
         } elseif (in_array($action, ['bulk_publish', 'bulk_unpublish'], true)) {
             $ids = $wpBulkIds();
             if (!$ids) {
@@ -338,6 +362,7 @@ if ($selfMode) {
 }
 
 $result = Post::paginate($pageNum, $perPage, $status, $filterCategory > 0 ? $filterCategory : null, $search, $filters);
+$trashCount = Post::trashCount();
 $posts = $result['items'];
 $total = $result['total'];
 $totalPages = max(1, (int)ceil($total / $perPage));
@@ -377,7 +402,15 @@ ob_start();
             <a href="<?php echo url('admin/index.php?page=posts' . $selfSuffix); ?>" class="btn btn-sm <?php echo $status === 'all' ? 'btn-primary' : 'btn-secondary'; ?>">全部</a>
             <a href="<?php echo url('admin/index.php?page=posts&status=published' . $selfSuffix); ?>" class="btn btn-sm <?php echo $status === 'published' ? 'btn-primary' : 'btn-secondary'; ?>">已发布</a>
             <a href="<?php echo url('admin/index.php?page=posts&status=draft' . $selfSuffix); ?>" class="btn btn-sm <?php echo $status === 'draft' ? 'btn-primary' : 'btn-secondary'; ?>">草稿</a>
+            <a href="<?php echo url('admin/index.php?page=posts&status=trash' . $selfSuffix); ?>" class="btn btn-sm <?php echo $status === 'trash' ? 'btn-primary' : 'btn-secondary'; ?>">回收站<?php if (!empty($trashCount)): ?> (<?php echo (int)$trashCount; ?>)<?php endif; ?></a>
             <span style="flex:1;"></span>
+            <?php if ($status === 'trash' && !empty($trashCount)): ?>
+                <form method="post" action="#" onsubmit="return wp_confirm('清空回收站会彻底删除其中的全部文章，确定继续？')" data-otp style="margin:0 8px 0 0;">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="action" value="empty_trash">
+                    <button type="submit" class="btn btn-sm btn-danger">清空回收站</button>
+                </form>
+            <?php endif; ?>
             <!-- 筛选器 -->
             <form method="get" action="<?php echo url('admin/index.php'); ?>" style="display:flex; gap:6px; align-items:center;">
                 <input type="hidden" name="page" value="posts">
@@ -502,12 +535,17 @@ ob_start();
                                     <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
                                 </button>
                                 <div class="dropdown-menu">
+                                    <?php if ($p['status'] === 'trash'): ?>
+                                        <button type="button" class="dropdown-item" onclick="wp_posts_restore(<?php echo $p['id']; ?>)">恢复到文章列表</button>
+                                        <button type="button" class="dropdown-item danger" onclick="wp_posts_force_delete(<?php echo $p['id']; ?>)">彻底删除</button>
+                                    <?php else: ?>
                                     <button type="button" class="dropdown-item" onclick="wp_posts_open_settings(<?php echo $p['id']; ?>)">编辑</button>
                                     <a href="<?php echo url('article/' . e($p['slug'])); ?>" target="_blank" class="dropdown-item">查看</a>
                                     <?php if ($p['status'] === 'published'): ?>
                                         <button type="button" class="dropdown-item danger" data-action="unpublish" onclick="wp_posts_unpublish(<?php echo $p['id']; ?>)">取消发布</button>
                                     <?php endif; ?>
-                                    <button type="button" class="dropdown-item danger" onclick="wp_posts_delete(<?php echo $p['id']; ?>)">删除</button>
+                                    <button type="button" class="dropdown-item danger" onclick="wp_posts_delete(<?php echo $p['id']; ?>)">移入回收站</button>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </td>

@@ -71,6 +71,9 @@ class Post
         if ($status !== 'all') {
             $where[] = 'p.status = ?';
             $params[] = $status;
+        } else {
+            // 全部：不包含回收站
+            $where[] = "p.status <> 'trash'";
         }
         if ($categoryId !== null) {
             $where[] = 'p.category_id = ?';
@@ -170,10 +173,44 @@ class Post
         return Database::execute('DELETE FROM posts WHERE id = ?', [$id]);
     }
 
+    /** 移入回收站 */
+    public static function trash(int $id): int
+    {
+        return Database::execute("UPDATE posts SET status = 'trash' WHERE id = ?", [$id]);
+    }
+
+    /** 从回收站恢复：曾发布过的恢复为已发布，其余恢复为草稿 */
+    public static function restore(int $id): int
+    {
+        $post = self::find($id);
+        if ($post === null) {
+            return 0;
+        }
+        $status = !empty($post['published_at']) ? 'published' : 'draft';
+        return self::update($id, ['status' => $status]);
+    }
+
+    /** 清空回收站 */
+    public static function emptyTrash(): int
+    {
+        $rows = Database::fetchAll("SELECT id FROM posts WHERE status = 'trash'");
+        $count = 0;
+        foreach ($rows as $row) {
+            self::delete((int)$row['id']);
+            $count++;
+        }
+        return $count;
+    }
+
+    public static function trashCount(): int
+    {
+        return (int)Database::fetch("SELECT COUNT(*) AS c FROM posts WHERE status = 'trash'")['c'];
+    }
+
     public static function count(string $status = 'all'): int
     {
         if ($status === 'all') {
-            return (int)Database::fetch('SELECT COUNT(*) AS c FROM posts')['c'];
+            return (int)Database::fetch("SELECT COUNT(*) AS c FROM posts WHERE status <> 'trash'")['c'];
         }
         return (int)Database::fetch('SELECT COUNT(*) AS c FROM posts WHERE status = ?', [$status])['c'];
     }

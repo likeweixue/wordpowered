@@ -912,6 +912,11 @@ html.dark-mode .module-pick-item.is-added::after { border-color: #262830; }
     box-shadow: inset 3px 0 0 var(--cf-primary);
     background: rgba(0, 0, 0, .022);
 }
+/* 左侧行选区：反向箭头光标（类似 Word 行选择） */
+.rich-editor.wp-gutter-cursor,
+.rich-editor.wp-gutter-cursor * {
+    cursor: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M24 0L24 16L20 12L17.5 17.5L15 16.5L17.5 11L13 11Z' fill='%23000' stroke='%23fff' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E") 22 1, default !important;
+}
 .rich-editor img { max-width: 100%; height: auto; }
 .markdown-editor {
     min-height: 300px; padding: 14px; border: 1px solid #d9d9d9; border-radius: 0;
@@ -3023,3 +3028,11 @@ html.dark-mode .wp-confirm-msg { color: var(--cf-text); }
     border-color: var(--cf-control-focus-border);
 }
 .wp-otp-err { color: #dc2626; font-size: 12px; margin-top: 8px; min-height: 16px; }
+
+/* 双重认证绑定：二维码 */
+.sec-qr { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+.sec-qr-box {
+    width: 148px; height: 148px; padding: 8px; flex-shrink: 0;
+    background: #fff; border: 1px solid var(--cf-border);
+}
+.sec-qr-box svg { width: 100%; height: 100%; display: block; }

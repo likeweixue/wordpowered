@@ -155,9 +155,21 @@ if ($editPostId > 0) {
 ob_start();
 ?>
 <style>
-.tr-lang-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.tr-head {
+    display: flex; align-items: center; justify-content: flex-start;
+    gap: 6px; flex-wrap: wrap; margin-bottom: 0;
+    padding: 6px 10px;
+    background: var(--cf-bg);
+    border: 1px solid var(--cf-border); border-bottom: 0;
+}
+.tr-head + .card { border-top: 0; padding-top: 10px; margin-top: 0; }
+.tr-head input[type="text"],
+.tr-head .search-input-sm { height: 28px; padding: 0 9px; border-radius: 0; }
+.tr-head .btn-sm { height: 28px; }
+.tr-search { width: 200px; flex: 0 0 200px; }
+.tr-lang-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
 .tr-lang-chip {
-    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px;
     border: 1px solid var(--cf-border); background: var(--cf-surface);
     color: var(--cf-text); font-size: 13px; text-decoration: none;
 }
@@ -165,7 +177,7 @@ ob_start();
 .tr-lang-chip.is-active { border-color: var(--cf-primary); font-weight: 600; }
 .tr-lang-chip code { font-size: 11px; color: var(--cf-text-muted); }
 .tr-lang-del { border: 0; background: none; color: #b91c1c; cursor: pointer; font-size: 13px; padding: 0 2px; }
-.tr-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.tr-toolbar { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .tr-add-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .tr-add-form input[type="text"] { width: 120px; }
 .tr-badges { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -175,12 +187,12 @@ html.dark-mode .tr-badge.on { background: #17301f; color: #7ee2a8; }
 
 /* 三栏翻译面板 */
 #tr-overlay {
-    position: fixed; inset: 0; z-index: 2000; padding: 20px;
+    position: fixed; inset: 0; z-index: 2000; padding: 8px;
     background: rgba(0, 0, 0, .38);
     display: flex; align-items: center; justify-content: center;
 }
 #tr-panel {
-    display: flex; flex-direction: column; width: min(1320px, 100%); height: 100%;
+    display: flex; flex-direction: column; width: 100%; height: 100%;
     background: var(--cf-surface); border: 1px solid var(--cf-border);
     box-shadow: 0 24px 60px rgba(0, 0, 0, .22);
 }
@@ -196,13 +208,16 @@ html.dark-mode .tr-badge.on { background: #17301f; color: #7ee2a8; }
     font-size: 12px; font-weight: 700; letter-spacing: .3px;
     color: var(--cf-text-muted); margin-bottom: 10px;
 }
-.tr-lang-list { display: flex; flex-direction: column; gap: 4px; }
+.tr-lang-list { display: flex; flex-direction: column; gap: 2px; }
 .tr-lang-item {
-    display: block; padding: 8px 10px; font-size: 13px; color: var(--cf-text);
-    text-decoration: none; border: 1px solid transparent;
+    display: block; padding: 8px 10px; font-size: 13px; color: var(--cf-text-muted);
+    text-decoration: none; border-left: 3px solid transparent;
 }
-.tr-lang-item:hover { background: var(--cf-sidebar-active); text-decoration: none; }
-.tr-lang-item.is-active { background: var(--cf-sidebar-active); border-color: var(--cf-primary); font-weight: 600; }
+.tr-lang-item:hover { background: var(--cf-sidebar-active); color: var(--cf-text); text-decoration: none; }
+.tr-lang-item.is-active {
+    background: var(--cf-sidebar-active); color: var(--cf-primary);
+    border-left-color: var(--cf-primary); font-weight: 600;
+}
 .tr-lang-item.is-source { color: var(--cf-text-muted); }
 .tr-lang-state { display: block; font-size: 11px; color: var(--cf-text-muted); font-weight: 400; }
 .tr-source-title { font-size: 20px; font-weight: 700; line-height: 1.5; margin-bottom: 12px; }
@@ -211,7 +226,30 @@ html.dark-mode .tr-badge.on { background: #17301f; color: #7ee2a8; }
 .tr-form { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
 .tr-form input[type="text"] { width: 100%; }
 .tr-form textarea { width: 100%; font-size: 14px; line-height: 1.8; min-height: 90px; resize: vertical; }
-.tr-form textarea.tr-content { flex: 1; min-height: 240px; }
+.tr-editor {
+    flex: 1; min-height: 260px; display: flex; flex-direction: column;
+    border: 1px solid var(--cf-border);
+}
+.tr-editor-toolbar {
+    display: flex; flex-wrap: wrap; gap: 2px; padding: 5px 6px;
+    background: var(--cf-bg); border-bottom: 1px solid var(--cf-border); flex-shrink: 0;
+}
+.tr-editor-toolbar button {
+    min-width: 28px; height: 28px; padding: 0 7px; font-size: 13px; line-height: 1;
+    background: transparent; color: var(--cf-text);
+    border: 1px solid transparent; border-radius: 0; cursor: pointer;
+}
+.tr-editor-toolbar button:hover { background: var(--cf-surface); border-color: var(--cf-border); }
+.tr-editor-body {
+    flex: 1; min-height: 220px; overflow-y: auto; padding: 12px 14px;
+    font-size: 14px; line-height: 1.85; color: var(--cf-text); outline: none;
+}
+.tr-editor-body:empty::before { content: attr(data-placeholder); color: var(--cf-text-muted); }
+.tr-editor-body img { max-width: 100%; height: auto; }
+.tr-editor-body blockquote {
+    margin: 8px 0; padding-left: 12px;
+    border-left: 3px solid var(--cf-border); color: var(--cf-text-muted);
+}
 .tr-form-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .tr-hint { font-size: 12px; color: var(--cf-text-muted); line-height: 1.6; }
 @media (max-width: 900px) {
@@ -222,14 +260,15 @@ html.dark-mode .tr-badge.on { background: #17301f; color: #7ee2a8; }
 }
 </style>
 
+<div class="tr-head">
 <div class="tr-lang-bar">
     <span class="tr-hint">语言：</span>
     <?php foreach ($languages as $lang): ?>
         <?php if ((int)$lang['is_source'] === 1): ?>
             <span class="tr-lang-chip is-source"><?php echo e($lang['name']); ?> <code>原文</code></span>
         <?php else: ?>
-            <span class="tr-lang-chip">
-                <a href="<?php echo url('admin/index.php?page=translations&lang=' . (int)$lang['id']); ?>" style="color:inherit;text-decoration:none;"><?php echo e($lang['name']); ?></a>
+            <span class="tr-lang-chip<?php echo $langFilter === (int)$lang['id'] ? ' is-active' : ''; ?>">
+                <a href="<?php echo url('admin/index.php?page=translations' . ($langFilter === (int)$lang['id'] ? '' : '&lang=' . (int)$lang['id'])); ?>" style="color:inherit;text-decoration:none;"><?php echo e($lang['name']); ?></a>
                 <code><?php echo e($lang['code']); ?></code>
                 <form method="post" action="" style="margin:0;" onsubmit="return wp_confirm('删除该语言及其全部译文？')">
                     <?php echo csrf_field(); ?>
@@ -251,21 +290,14 @@ html.dark-mode .tr-badge.on { background: #17301f; color: #7ee2a8; }
 
 <form method="get" action="<?php echo url('admin/index.php'); ?>" class="tr-toolbar">
     <input type="hidden" name="page" value="translations">
-    <input type="text" name="q" value="<?php echo e($search); ?>" placeholder="搜索文章标题" class="search-input-sm" style="width:220px;">
-    <div class="wp-select">
-        <select name="lang" class="search-input-sm" style="width:auto;" onchange="this.form.submit()">
-            <option value="0">全部语言</option>
-            <?php foreach ($languages as $lang): ?>
-                <?php if ((int)$lang['is_source'] === 1) { continue; } ?>
-                <option value="<?php echo (int)$lang['id']; ?>" <?php echo $langFilter === (int)$lang['id'] ? 'selected' : ''; ?>><?php echo e($lang['name']); ?></option>
-            <?php endforeach; ?>
-        </select>
-    </div>
+    <input type="hidden" name="lang" value="<?php echo $langFilter > 0 ? (int)$langFilter : ''; ?>">
     <button type="submit" class="btn btn-sm btn-secondary">筛选</button>
+    <input type="text" name="q" value="<?php echo e($search); ?>" placeholder="搜索文章标题" class="search-input-sm tr-search">
     <?php if ($langFilter > 0 || $search !== ''): ?>
         <a href="<?php echo url('admin/index.php?page=translations'); ?>" class="btn btn-sm btn-secondary">重置</a>
     <?php endif; ?>
 </form>
+</div>
 
 <div class="card">
     <div class="table-wrap">
@@ -334,7 +366,7 @@ html.dark-mode .tr-badge.on { background: #17301f; color: #7ee2a8; }
             <div class="tr-col">
                 <div class="tr-col-title">语言</div>
                 <div class="tr-lang-list">
-                    <span class="tr-lang-item is-source is-active" style="cursor:default;">
+                    <span class="tr-lang-item is-source" style="cursor:default;">
                         简体中文
                         <span class="tr-lang-state">中文原文</span>
                     </span>
@@ -362,14 +394,34 @@ html.dark-mode .tr-badge.on { background: #17301f; color: #7ee2a8; }
                     <p class="tr-hint">请先添加目标语言，再开始翻译。</p>
                 <?php else: ?>
                     <div class="tr-col-title">译文 · <?php echo e($currentLanguage['name']); ?></div>
-                    <form method="post" action="<?php echo url('admin/index.php?page=translations&edit=' . (int)$editPost['id'] . '&lang=' . (int)$currentLanguage['id']); ?>" class="tr-form">
+                    <form method="post" action="<?php echo url('admin/index.php?page=translations&edit=' . (int)$editPost['id'] . '&lang=' . (int)$currentLanguage['id']); ?>" class="tr-form" onsubmit="return wp_tr_sync();">
                         <?php echo csrf_field(); ?>
                         <input type="hidden" name="action" value="save_translation">
                         <input type="hidden" name="post_id" value="<?php echo (int)$editPost['id']; ?>">
                         <input type="hidden" name="language_id" value="<?php echo (int)$currentLanguage['id']; ?>">
                         <input type="text" name="title" value="<?php echo e((string)($currentTranslation['title'] ?? '')); ?>" placeholder="译文标题">
                         <textarea name="excerpt" rows="2" placeholder="译文摘要（可选）"><?php echo e((string)($currentTranslation['excerpt'] ?? '')); ?></textarea>
-                        <textarea name="content" class="tr-content" placeholder="在这里输入 <?php echo e($currentLanguage['name']); ?> 译文，支持 Markdown"><?php echo e((string)($currentTranslation['content'] ?? '')); ?></textarea>
+                        <div class="tr-editor">
+                            <div class="tr-editor-toolbar">
+                                <button type="button" title="加粗" onmousedown="event.preventDefault()" onclick="wp_tr_exec('bold')"><b>B</b></button>
+                                <button type="button" title="斜体" onmousedown="event.preventDefault()" onclick="wp_tr_exec('italic')"><i>I</i></button>
+                                <button type="button" title="下划线" onmousedown="event.preventDefault()" onclick="wp_tr_exec('underline')"><u>U</u></button>
+                                <button type="button" title="删除线" onmousedown="event.preventDefault()" onclick="wp_tr_exec('strikeThrough')"><s>S</s></button>
+                                <button type="button" title="二级标题" onmousedown="event.preventDefault()" onclick="wp_tr_exec('formatBlock', 'H2')">H2</button>
+                                <button type="button" title="三级标题" onmousedown="event.preventDefault()" onclick="wp_tr_exec('formatBlock', 'H3')">H3</button>
+                                <button type="button" title="引用" onmousedown="event.preventDefault()" onclick="wp_tr_exec('formatBlock', 'BLOCKQUOTE')">引用</button>
+                                <button type="button" title="无序列表" onmousedown="event.preventDefault()" onclick="wp_tr_exec('insertUnorderedList')">• 列表</button>
+                                <button type="button" title="有序列表" onmousedown="event.preventDefault()" onclick="wp_tr_exec('insertOrderedList')">1. 列表</button>
+                                <button type="button" title="左对齐" onmousedown="event.preventDefault()" onclick="wp_tr_exec('justifyLeft')">左</button>
+                                <button type="button" title="居中" onmousedown="event.preventDefault()" onclick="wp_tr_exec('justifyCenter')">居中</button>
+                                <button type="button" title="右对齐" onmousedown="event.preventDefault()" onclick="wp_tr_exec('justifyRight')">右</button>
+                                <button type="button" title="插入链接" onmousedown="event.preventDefault()" onclick="wp_tr_exec('createLink')">链接</button>
+                                <button type="button" title="清除格式" onmousedown="event.preventDefault()" onclick="wp_tr_exec('removeFormat')">清除格式</button>
+                            </div>
+                            <div class="tr-editor-body" id="tr-rich-editor" contenteditable="true"
+                                 data-placeholder="在这里输入 <?php echo e($currentLanguage['name']); ?> 译文"><?php echo (string)($currentTranslation['content'] ?? ''); ?></div>
+                        </div>
+                        <input type="hidden" name="content" id="tr-content-field">
                         <div class="tr-form-foot">
                             <button type="submit" class="btn btn-sm btn-primary">保存译文</button>
                             <?php if (!empty($currentTranslation['content'])): ?>

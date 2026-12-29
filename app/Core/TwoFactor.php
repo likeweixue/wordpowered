@@ -165,7 +165,7 @@ class TwoFactor
             'enabled_at'     => date('Y-m-d H:i:s'),
         ]);
         unset($_SESSION['wp_2fa_setup']);
-        self::markVerified();
+        self::resetVerifyWindow();
         return ['ok' => true, 'codes' => $codes];
     }
 
@@ -314,6 +314,12 @@ class TwoFactor
     {
         $_SESSION['wp_otp_ok'] = time() + self::VERIFIED_TTL;
         unset($_SESSION['wp_otp_flag']);
+    }
+
+    /** 清空已验证窗口，使下一次敏感操作必须重新输入动态码 */
+    public static function resetVerifyWindow(): void
+    {
+        unset($_SESSION['wp_otp_ok'], $_SESSION['wp_otp_flag']);
     }
 
     public static function verifiedRecently(): bool

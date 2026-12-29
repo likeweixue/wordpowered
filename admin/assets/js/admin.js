@@ -80,14 +80,13 @@ document.addEventListener('mousemove', function (e) {
     if (!rich || typeof wp_current_mode === 'undefined' || wp_current_mode !== 'rich') { return; }
     var inGutter = wp_editor_in_gutter(rich, e);
     var block = inGutter ? wp_editor_gutter_block(rich, e) : null;
+    rich.classList.toggle('wp-gutter-cursor', inGutter);
     if (block === wp_gutter_block) {
-        rich.style.cursor = inGutter ? 'pointer' : '';
         return;
     }
     if (wp_gutter_block) { wp_gutter_block.classList.remove('wp-line-hover'); }
     wp_gutter_block = block;
     if (block) { block.classList.add('wp-line-hover'); }
-    rich.style.cursor = inGutter ? 'pointer' : '';
 });
 
 document.addEventListener('mousedown', function (e) {
@@ -6388,12 +6387,14 @@ function wp_posts_unpublish(id) {
     });
 }
 function wp_posts_delete(id) {
-    wp_confirm_dialog('确定删除这篇文章吗？', function () {
+    wp_confirm_dialog('确定将这篇文章移入回收站吗？可在回收站中恢复。', function () {
         var run = function (otp) {
             var payload = { id: id };
             if (otp) { payload._otp = otp; }
             wp_posts_post('delete', payload).then(function (res) {
                 if (res.ok) {
+                    // 已通过本次二次验证，同一页面后续删除不再重复弹窗
+                    if (payload._otp) { window.WP_OTP_REQUIRED = false; }
                     var row = wp_posts_row(id);
                     if (row) row.remove();
                 } else { wp_alert(res.error || '删除失败'); }
@@ -7161,3 +7162,56 @@ document.addEventListener('DOMContentLoaded', function () {
     var tab = document.querySelector('.profile-tabs .theme-tab[data-panel="' + saved + '"]');
     if (tab) { wp_switch_profile_tab(tab); }
 });
+
+// ===== 翻译面板：简易富文本 =====
+function wp_tr_exec(cmd, value) {
+    var editor = document.getElementById('tr-rich-editor');
+    if (!editor) { return; }
+    editor.focus();
+    if (cmd === 'createLink') {
+        var link = window.prompt('请输入链接地址', 'https://');
+        if (!link) { return; }
+        document.execCommand('createLink', false, link);
+        return;
+    }
+    document.execCommand(cmd, false, value || null);
+}
+
+function wp_tr_sync() {
+    var editor = document.getElementById('tr-rich-editor');
+    var field = document.getElementById('tr-content-field');
+    if (editor && field) { field.value = editor.innerHTML; }
+    return true;
+}
+
+// 回收站：恢复
+function wp_posts_restore(id) {
+    wp_posts_post('restore', { id: id }).then(function (res) {
+        if (res.ok) {
+            var row = wp_posts_row(id);
+            if (row) { row.remove(); } else { window.location.reload(); }
+        } else { wp_alert(res.error || '恢复失败'); }
+    }).catch(function () { wp_alert('恢复失败'); });
+}
+
+// 回收站：彻底删除（需二次验证）
+function wp_posts_force_delete(id) {
+    wp_confirm_dialog('彻底删除后无法恢复，确定继续吗？', function () {
+        var run = function (otp) {
+            var payload = { id: id };
+            if (otp) { payload._otp = otp; }
+            wp_posts_post('force_delete', payload).then(function (res) {
+                if (res.ok) {
+                    if (payload._otp) { window.WP_OTP_REQUIRED = false; }
+                    var row = wp_posts_row(id);
+                    if (row) { row.remove(); } else { window.location.reload(); }
+                } else { wp_alert(res.error || '删除失败'); }
+            }).catch(function () { wp_alert('删除失败'); });
+        };
+        if (window.WP_OTP_REQUIRED) {
+            wp_otp_prompt(function (code) { run(code); });
+            return;
+        }
+        run('');
+    });
+}

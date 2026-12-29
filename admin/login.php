@@ -86,8 +86,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($loginAction, ['passkey_op
     $signCount = strlen($authDataRaw) >= 37 ? (int)unpack('N', substr($authDataRaw, 33, 4))[1] : 0;
     Passkey::touch((int)$credential['id'], $signCount);
     Auth::login($passkeyUser);
-    // 通行密钥本身已包含持有因子校验，登录后直接视为通过二次验证
-    TwoFactor::markVerified();
+    // 登录本身不作为敏感操作验证窗口，删除等操作仍需单独输入动态码
+    TwoFactor::resetVerifyWindow();
     echo json_encode(['ok' => true, 'redirect' => url('admin/')]);
     exit;
 }
@@ -105,7 +105,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             unset($_SESSION['wp_2fa_pending']);
             if ($pendingUser !== null) {
                 Auth::login($pendingUser);
-                TwoFactor::markVerified();
+                // 登录通过后不自动放行敏感操作，删除等操作需再次输入动态码
+                TwoFactor::resetVerifyWindow();
                 header('Location: ' . url('admin/'));
                 exit;
             }
