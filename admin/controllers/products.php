@@ -43,6 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'delivery_text'  => (string)($_POST['delivery_text'] ?? ''),
                 'delivery_file'  => trim((string)($_POST['delivery_file'] ?? '')),
                 'sort_order'     => (int)($_POST['sort_order'] ?? 0),
+                'variants'       => Product::normalizeVariants($_POST['variants_json'] ?? ''),
             ];
             $tagIds = array_map('intval', (array)($_POST['tags'] ?? []));
             if ($id > 0) {
@@ -179,6 +180,18 @@ ob_start();
                         <label>库存（-1 表示不限）</label>
                         <input type="number" name="stock" value="<?php echo (int)($editing['stock'] ?? -1); ?>">
                     </div>
+                </div>
+                <?php
+                $productVariants = $editing !== null ? Product::variants($editing) : [];
+                ?>
+                <div class="form-group">
+                    <label>套餐 / 规格（可选）</label>
+                    <div class="variant-rows" id="variant-rows"></div>
+                    <div class="variant-actions">
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="wp_variant_add()">+ 添加套餐</button>
+                        <span class="hint" style="margin:0;">例如「小份 / 中份 / 大份」「月付 / 年付」。添加后前台由用户选择，价格以套餐为准；不添加则按上面的售价出售。</span>
+                    </div>
+                    <input type="hidden" name="variants_json" id="variants-json" value="<?php echo e(json_encode($productVariants, JSON_UNESCAPED_UNICODE)); ?>">
                 </div>
                 <div class="form-row">
                     <div class="form-group">

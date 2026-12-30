@@ -86,9 +86,10 @@ class Product
 
     public static function create(array $data): int
     {
+        self::ensureVariantsColumn();
         $id = Database::insert(
-            'INSERT INTO products (product_no, title, slug, description, content, cover, price, original_price, category_id, author_id, status, stock, sales, delivery_text, delivery_file, sort_order, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NOW(), NOW())',
+            'INSERT INTO products (product_no, title, slug, description, content, cover, price, original_price, category_id, author_id, status, stock, sales, delivery_text, delivery_file, sort_order, variants, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, NOW(), NOW())',
             [
                 '',
                 $data['title'],
@@ -105,14 +106,88 @@ class Product
                 $data['delivery_text'] ?? '',
                 $data['delivery_file'] ?? '',
                 $data['sort_order'] ?? 0,
+                $data['variants'] ?? '',
             ]
         );
         self::refreshNo($id);
         return $id;
     }
 
+    /** 套餐字段：老库首次使用时自动补齐 */
+    public static function ensureVariantsColumn(): void
+    {
+        static $ready = null;
+        if ($ready !== null) {
+            return;
+        }
+        $ready = false;
+        try {
+            $col = Database::fetch("SHOW COLUMNS FROM products LIKE 'variants'");
+            if (!$col) {
+                Database::execute('ALTER TABLE products ADD COLUMN variants TEXT NULL');
+            }
+            $ready = true;
+        } catch (\Throwable $e) {
+            $ready = false;
+        }
+    }
+
+    /** 读取商品套餐列表（名称 / 价格 / 原价 / 库存） */
+    public static function variants(array $product): array
+    {
+        self::ensureVariantsColumn();
+        $raw = trim((string)($product['variants'] ?? ''));
+        if ($raw === '') {
+            return [];
+        }
+        $list = json_decode($raw, true);
+        if (!is_array($list)) {
+            return [];
+        }
+        $out = [];
+        foreach ($list as $item) {
+            if (!is_array($item) || trim((string)($item['name'] ?? '')) === '') {
+                continue;
+            }
+            $out[] = [
+                'name' => (string)$item['name'],
+                'price' => (float)($item['price'] ?? 0),
+                'original_price' => (float)($item['original_price'] ?? 0),
+                'stock' => isset($item['stock']) && $item['stock'] !== '' ? (int)$item['stock'] : -1,
+            ];
+        }
+        return $out;
+    }
+
+    /** 套餐 JSON 规范化（后台提交） */
+    public static function normalizeVariants(mixed $input): string
+    {
+        $rows = is_string($input) ? json_decode($input, true) : $input;
+        if (!is_array($rows)) {
+            return '';
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $name = trim((string)($row['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $out[] = [
+                'name' => $name,
+                'price' => round((float)($row['price'] ?? 0), 2),
+                'original_price' => round((float)($row['original_price'] ?? 0), 2),
+                'stock' => trim((string)($row['stock'] ?? '')) === '' ? -1 : (int)$row['stock'],
+            ];
+        }
+        return $out ? json_encode($out, JSON_UNESCAPED_UNICODE) : '';
+    }
+
     public static function update(int $id, array $data): int
     {
+        self::ensureVariantsColumn();
         $sets = [];
         $params = [];
         foreach ($data as $key => $value) {

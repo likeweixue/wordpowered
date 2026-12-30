@@ -3088,3 +3088,16 @@ body.sidebar-collapsed .sidebar .nav-dot {
     padding: 1px 5px; font-size: 12px;
     background: var(--cf-bg); border: 1px solid var(--cf-border);
 }
+
+/* ===== 商品套餐编辑器 ===== */
+.variant-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.variant-row { display: flex; gap: 8px; align-items: center; }
+.variant-row input { flex: 1; min-width: 0; }
+.variant-row .variant-name { flex: 1.5; }
+.variant-row .variant-del {
+    flex-shrink: 0; width: 30px; height: 30px; padding: 0;
+    border: 1px solid var(--cf-border); background: var(--cf-surface);
+    color: var(--cf-text-muted); font-size: 16px; line-height: 1; cursor: pointer;
+}
+.variant-row .variant-del:hover { color: #b91c1c; border-color: #b91c1c; }
+.variant-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

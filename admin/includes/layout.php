@@ -297,6 +297,9 @@ window.WP_OTP_REQUIRED = <?php echo $wpOtpRequired ? 'true' : 'false'; ?>;
                 <h1 class="page-title"><?php echo e($pageTitle ?? ''); ?></h1>
             </div>
             <div class="topbar-right">
+                <?php if (in_array($activePage ?? '', ['store', 'products', 'store_orders', 'store_users', 'promotions'], true)): ?>
+                    <a href="<?php echo url('store'); ?>" target="_blank" rel="noopener" class="btn btn-sm btn-secondary">访问商店</a>
+                <?php endif; ?>
                 <?php if (!empty($topbarAction)): ?>
                     <?php echo $topbarAction; ?>
                 <?php endif; ?>

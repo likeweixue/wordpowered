@@ -38,7 +38,45 @@
                 <?php endforeach; ?>
             </div>
             <?php endif; ?>
-            <a href="<?php echo url('store/checkout/' . rawurlencode($product['slug'])); ?>" class="btn-buy">立即购买</a>
+            <?php $storeVariants = \App\Models\Product::variants($product); ?>
+            <?php if ($storeVariants): ?>
+            <div class="store-variants">
+                <div class="store-variants-label">选择套餐</div>
+                <div class="store-variant-options">
+                    <?php foreach ($storeVariants as $vi => $variant): ?>
+                        <label class="store-variant-option">
+                            <input type="radio" name="variant" value="<?php echo (int)$vi; ?>"
+                                   data-price="<?php echo number_format((float)$variant['price'], 2, '.', ''); ?>"
+                                   <?php echo $vi === 0 ? 'checked' : ''; ?>
+                                   onchange="wp_store_pick_variant(this)">
+                            <span class="store-variant-name"><?php echo e($variant['name']); ?></span>
+                            <span class="store-variant-price">¥<?php echo number_format((float)$variant['price'], 2); ?></span>
+                            <?php if ((float)$variant['original_price'] > (float)$variant['price']): ?>
+                                <span class="store-price-original">¥<?php echo number_format((float)$variant['original_price'], 2); ?></span>
+                            <?php endif; ?>
+                            <?php if ((int)$variant['stock'] === 0): ?><span class="store-variant-out">已售罄</span><?php endif; ?>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <?php endif; ?>
+            <a href="<?php echo url('store/checkout/' . rawurlencode($product['slug']) . ($storeVariants ? '?v=0' : '')); ?>"
+               class="btn-buy" id="store-buy-btn"
+               data-base="<?php echo url('store/checkout/' . rawurlencode($product['slug'])); ?>">立即购买</a>
+            <?php if ($storeVariants): ?>
+            <script>
+            window.wp_store_pick_variant = function (input) {
+                var priceEl = document.querySelector('.store-product-price .store-price');
+                if (priceEl) { priceEl.textContent = '¥' + input.getAttribute('data-price'); }
+                var btn = document.getElementById('store-buy-btn');
+                if (btn) { btn.href = btn.getAttribute('data-base') + '?v=' + input.value; }
+            };
+            (function () {
+                var first = document.querySelector('.store-variant-option input:checked');
+                if (first) { window.wp_store_pick_variant(first); }
+            })();
+            </script>
+            <?php endif; ?>
             <p class="store-hint">下单后请按提示填写交易单号，站长核实收款后发货。</p>
         </div>
     </div>

@@ -7216,6 +7216,77 @@ function wp_posts_force_delete(id) {
     });
 }
 
+// ===== 商品套餐（多规格）=====
+function wp_variant_row(data) {
+    var row = document.createElement('div');
+    row.className = 'variant-row';
+    var fields = [
+        ['variant-name', 'text', '套餐名，如 大份'],
+        ['variant-price', 'number', '价格'],
+        ['variant-original', 'number', '原价（可选）'],
+        ['variant-stock', 'number', '库存（-1 不限）']
+    ];
+    fields.forEach(function (f) {
+        var input = document.createElement('input');
+        input.type = f[1];
+        input.className = f[0];
+        input.placeholder = f[2];
+        if (f[1] === 'number') { input.step = '0.01'; input.min = '0'; }
+        row.appendChild(input);
+    });
+    var del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'variant-del';
+    del.title = '删除套餐';
+    del.textContent = '×';
+    del.onclick = function () { row.remove(); wp_variant_sync(); };
+    row.appendChild(del);
+
+    if (data) {
+        row.querySelector('.variant-name').value = data.name || '';
+        row.querySelector('.variant-price').value = data.price !== undefined ? data.price : '';
+        row.querySelector('.variant-original').value = data.original_price !== undefined ? data.original_price : '';
+        row.querySelector('.variant-stock').value = data.stock !== undefined ? data.stock : -1;
+    }
+    row.addEventListener('input', wp_variant_sync);
+    return row;
+}
+
+function wp_variant_add(data) {
+    var wrap = document.getElementById('variant-rows');
+    if (!wrap) { return; }
+    var row = wp_variant_row(data);
+    wrap.appendChild(row);
+    if (!data) { row.querySelector('.variant-name').focus(); }
+    wp_variant_sync();
+}
+
+function wp_variant_sync() {
+    var wrap = document.getElementById('variant-rows');
+    var hidden = document.getElementById('variants-json');
+    if (!wrap || !hidden) { return; }
+    var list = [];
+    wrap.querySelectorAll('.variant-row').forEach(function (row) {
+        var name = row.querySelector('.variant-name').value.trim();
+        if (name === '') { return; }
+        list.push({
+            name: name,
+            price: parseFloat(row.querySelector('.variant-price').value || '0') || 0,
+            original_price: parseFloat(row.querySelector('.variant-original').value || '0') || 0,
+            stock: row.querySelector('.variant-stock').value === '' ? -1 : parseInt(row.querySelector('.variant-stock').value, 10)
+        });
+    });
+    hidden.value = JSON.stringify(list);
+}
+
+(function () {
+    var hidden = document.getElementById('variants-json');
+    if (!hidden) { return; }
+    var list = [];
+    try { list = JSON.parse(hidden.value || '[]'); } catch (e) { list = []; }
+    if (Array.isArray(list)) { list.forEach(function (v) { wp_variant_add(v); }); }
+})();
+
 // ===== 版本更新 =====
 function wp_open_update_panel() {
     var el = document.getElementById('update-modal');

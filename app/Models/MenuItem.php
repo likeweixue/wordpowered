@@ -67,8 +67,8 @@ class MenuItem
             $existing = Database::fetchAll('SELECT type FROM menu_items WHERE menu_id = ?', [$menuId]);
             $types = array_column($existing, 'type');
             $defaults = [
-                ['title' => '商店', 'url' => \url('store'), 'type' => 'store'],
-                ['title' => '友情链接', 'url' => \url('links'), 'type' => 'links'],
+                ['title' => '商店', 'url' => 'store', 'type' => 'store'],
+                ['title' => '友情链接', 'url' => 'links', 'type' => 'links'],
             ];
             $missing = array_values(array_filter($defaults, fn($item) => !in_array($item['type'], $types, true)));
             if ($missing) {
@@ -108,6 +108,7 @@ class MenuItem
         $linksNav = \setting('links_show_nav', '1') === '1';
         foreach ($items as &$item) {
             $type = (string)($item['type'] ?? 'custom');
+            $item['url'] = self::normalizeUrl((string)($item['url'] ?? ''));
             $item['hidden_by_user'] = !empty($hidden[(int)$item['id']]);
             $item['hidden_by_system'] = ($type === 'store' && (!$storeEnabled || !$storeNav))
                 || ($type === 'links' && !$linksNav);
@@ -120,6 +121,38 @@ class MenuItem
     public static function filterVisible(array $items): array
     {
         return array_values(array_filter(self::withVisibility($items), fn($item) => !empty($item['is_visible'])));
+    }
+
+    /**
+     * 菜单链接规范化：
+     * 安装时写入的 http://localhost/... 会随域名更换失效，这里统一换成当前站点地址。
+     */
+    public static function normalizeUrl(string $url): string
+    {
+        $url = trim($url);
+        if ($url === '') {
+            return \url();
+        }
+        if ($url[0] === '#') {
+            return $url;
+        }
+        // 站内相对路径补全为绝对地址
+        if ($url[0] !== '/' && !preg_match('#^[a-z][a-z0-9+.\-]*:#i', $url)) {
+            return \url($url);
+        }
+        $parts = parse_url($url);
+        if (!is_array($parts) || empty($parts['host'])) {
+            return $url;
+        }
+        $host = strtolower((string)$parts['host']);
+        $current = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
+        $localHosts = ['localhost', '127.0.0.1', '::1'];
+        if (!in_array($host, $localHosts, true) && $host !== $current) {
+            return $url; // 真正的外部链接保持原样
+        }
+        $path = ltrim((string)($parts['path'] ?? '/'), '/');
+        $query = !empty($parts['query']) ? '?' . $parts['query'] : '';
+        return $path === '' ? \url() . $query : \url($path . $query);
     }
 
     public static function delete(int $id): int

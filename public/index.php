@@ -668,11 +668,19 @@ if ($path === '/' || $path === '/index.php') {
             render_template('footer');
         } else {
             $error = '';
+            // 套餐（多规格）：?v=序号 决定单价
+            $variants = Product::variants($product);
+            $variantIndex = isset($_GET['v']) ? (int)$_GET['v'] : -1;
+            $variant = ($variantIndex >= 0 && isset($variants[$variantIndex])) ? $variants[$variantIndex] : null;
             if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!\App\Core\Csrf::verify($_POST['_token'] ?? '')) {
                     $error = '会话已过期，请重试。';
                 } else {
                     $priceInfo = store_price_info($product);
+                    if ($variant !== null) {
+                        $priceInfo['price'] = (float)$variant['price'];
+                        $priceInfo['original'] = (float)$variant['original_price'];
+                    }
                     $qty = max(1, (int)($_POST['quantity'] ?? 1));
                     $amount = round($priceInfo['price'] * $qty, 2);
                     $discount = 0.0;
@@ -708,7 +716,7 @@ if ($path === '/' || $path === '/index.php') {
                         $orderId = StoreOrder::create([
                             'user_id'          => $userId,
                             'product_id'       => (int)$product['id'],
-                            'product_title'    => $product['title'],
+                            'product_title'    => $product['title'] . ($variant !== null ? ' · ' . $variant['name'] : ''),
                             'product_cover'    => $product['cover'],
                             'quantity'         => $qty,
                             'amount'           => max(0, $amount - $discount),
@@ -724,6 +732,10 @@ if ($path === '/' || $path === '/index.php') {
                 }
             }
             $priceInfo = store_price_info($product);
+            if ($variant !== null) {
+                $priceInfo['price'] = (float)$variant['price'];
+                $priceInfo['original'] = (float)$variant['original_price'];
+            }
             $addresses = StoreAddress::byUser($userId);
             render_template('header', ['pageTitle' => '确认下单']);
             render_template('store-checkout', compact('product', 'priceInfo', 'addresses', 'error'));
