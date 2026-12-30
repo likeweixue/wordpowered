@@ -160,7 +160,19 @@ window.WP_OTP_REQUIRED = <?php echo $wpOtpRequired ? 'true' : 'false'; ?>;
                 }
                 $renderNav = $filtered;
             }
-            foreach ($renderNav as $group => $items): ?>
+            // 更新红点：概述 / 仪表盘顺带刷新检查结果，其余页面只读缓存
+            $wpUpd = [];
+            try {
+                $wpUpd = (!empty($admin) && in_array($activePage, ['overview', 'dashboard'], true))
+                    ? \App\Core\Updater::info()
+                    : \App\Core\Updater::cached();
+            } catch (\Throwable $e) {
+                $wpUpd = [];
+            }
+            $wpUpdDot = !empty($admin) && !empty($wpUpd['update'])
+                && setting('update_dismissed', '') !== (string)($wpUpd['version'] ?? '');
+            ?>
+            <?php foreach ($renderNav as $group => $items): ?>
                 <div class="nav-section" data-nav-group="<?php echo e($group); ?>">
                     <div class="nav-group" title="双击恢复默认菜单顺序"><?php echo e($group); ?></div>
                     <div class="nav-items">
@@ -184,6 +196,7 @@ window.WP_OTP_REQUIRED = <?php echo $wpOtpRequired ? 'true' : 'false'; ?>;
                        data-nav-key="<?php echo e($key); ?>" draggable="true">
                         <span class="nav-icon"><?php echo admin_icon($item[1]); ?></span>
                         <span><?php echo e($item[0]); ?></span>
+                        <?php if ($key === 'overview' && $wpUpdDot): ?><span class="nav-dot" title="有新版本 <?php echo e((string)($wpUpd['version'] ?? '')); ?>" aria-hidden="true"></span><?php endif; ?>
                     </a>
                 <?php endforeach; ?>
                     </div>

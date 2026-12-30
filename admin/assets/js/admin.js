@@ -7215,3 +7215,30 @@ function wp_posts_force_delete(id) {
         run('');
     });
 }
+
+// ===== 版本更新 =====
+function wp_open_update_panel() {
+    var el = document.getElementById('update-modal');
+    if (el) { el.style.display = 'flex'; }
+}
+
+// 有新版本时，每天首次进入后台自动提示一次
+function wp_update_auto_prompt() {
+    if (!window.WP_UPDATE || !window.WP_UPDATE.update) { return; }
+    var version = window.WP_UPDATE.version || '';
+    var key = 'wp_update_seen_' + version;
+    var today = new Date().toISOString().slice(0, 10);
+    try {
+        if (localStorage.getItem(key) === today) { return; }
+        localStorage.setItem(key, today);
+    } catch (e) {
+        return;
+    }
+    wp_open_update_panel();
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', wp_update_auto_prompt);
+} else {
+    wp_update_auto_prompt();
+}
