@@ -171,24 +171,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'store_enabled' => isset($_POST['store_enabled']) ? '1' : '0',
             ]);
         } elseif ($tab === 'permissions') {
-            $reviewRoles = [];
-            foreach (['subscriber', 'author', 'editor'] as $roleKey) {
-                $reviewers = array_values(array_unique(array_filter(array_map(
-                    'intval',
-                    (array)($_POST['review_' . $roleKey . '_reviewers'] ?? [])
-                ))));
-                $reviewRoles[$roleKey] = [
-                    'enabled'   => isset($_POST['review_' . $roleKey . '_enabled']) ? 1 : 0,
-                    'reviewers' => $reviewers,
+            $validRoles = array_keys(\App\Models\Role::labels());
+            $reviewTargets = array_values(array_intersect(
+                array_map('strval', (array)($_POST['review_target_roles'] ?? [])),
+                $validRoles
+            ));
+            $chainOrder = array_values(array_filter(array_map('strval', explode(',', (string)($_POST['review_chain_order'] ?? '')))));
+            $chainUsers = (array)($_POST['review_chain_user'] ?? []);
+            $reviewChain = [];
+            foreach ($chainOrder as $chainRole) {
+                if (!in_array($chainRole, $validRoles, true)) {
+                    continue;
+                }
+                $reviewChain[] = [
+                    'role' => $chainRole,
+                    'user' => (int)($chainUsers[$chainRole] ?? 0),
                 ];
             }
             $uploadRoles = array_values(array_intersect(
                 array_map('strval', (array)($_POST['upload_roles'] ?? [])),
-                ['admin', 'editor', 'author', 'subscriber']
+                $validRoles
             ));
             Setting::save([
                 'post_review_enabled' => isset($_POST['post_review_enabled']) ? '1' : '0',
-                'post_review_roles'   => json_encode($reviewRoles, JSON_UNESCAPED_UNICODE),
+                'post_review_targets' => json_encode($reviewTargets, JSON_UNESCAPED_UNICODE),
+                'post_review_chain'   => json_encode($reviewChain, JSON_UNESCAPED_UNICODE),
+                'post_review_roles'   => '',
                 'upload_roles'        => json_encode($uploadRoles),
             ]);
         } else {
@@ -658,38 +666,54 @@ ob_start();
     <?php elseif ($tab === 'permissions'): ?>
     <!-- 权限：文章审核与附件上传 -->
     <?php
-    $permUsers = Database::fetchAll(
-        "SELECT id, username, nickname, role FROM users
-         ORDER BY FIELD(role, 'admin', 'editor', 'author', 'subscriber'), id ASC"
-    );
-    $reviewConf = json_decode((string)setting('post_review_roles', ''), true);
-    if (!is_array($reviewConf)) {
-        $reviewConf = [];
+    $permRoles = \App\Models\Role::all();
+    $permRoleLabels = \App\Models\Role::labels();
+    $permRoleUsers = [];
+    foreach ($permRoles as $permRoleRow) {
+        $permRoleUsers[(string)$permRoleRow['slug']] = \App\Models\Role::users((string)$permRoleRow['slug']);
+    }
+    $reviewConf = \App\Models\PostReview::config();
+    $permTargets = $reviewConf['targets'];
+    $permChain = $reviewConf['chain'];
+    $permChainOrder = array_map(static fn($step) => (string)($step['role'] ?? ''), $permChain);
+    $permChainUsers = [];
+    foreach ($permChain as $step) {
+        $permChainUsers[(string)($step['role'] ?? '')] = (int)($step['user'] ?? 0);
     }
     $permUploadRoles = json_decode((string)setting('upload_roles', ''), true);
     if (!is_array($permUploadRoles) || !$permUploadRoles) {
         $permUploadRoles = ['admin', 'editor', 'author'];
     }
-    $permRoleLabels = ['subscriber' => '订阅者', 'author' => '作者', 'editor' => '编辑', 'admin' => '管理员'];
-    $permRoleHints = [
-        'subscriber' => '仅能阅读与评论的注册用户',
-        'author'     => '可以撰写并管理自己文章的用户',
-        'editor'     => '可以管理全部内容的用户',
-    ];
     ?>
     <style>
-        .perm-role { border: 1px solid var(--cf-border); padding: 12px 14px; margin-bottom: 12px; }
-        .perm-role-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-        .perm-role-head strong { font-size: 14px; }
-        .perm-role-head .switch-field { margin: 0; }
+        .perm-block { border: 1px solid var(--cf-border); padding: 12px 14px; margin-bottom: 12px; }
+        .perm-block-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+        .perm-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .perm-chip {
+            display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+            font-size: 13px; color: var(--cf-text); background: var(--cf-surface);
+            border: 1px solid var(--cf-border); cursor: pointer; user-select: none;
+        }
+        .perm-chip input { display: none; }
+        .perm-chip:hover { border-color: var(--cf-primary); }
+        .perm-chip.is-on { border-color: var(--cf-primary); color: var(--cf-primary); font-weight: 600; }
+        .perm-chip .perm-order {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 18px; height: 18px; font-size: 11px; color: #fff;
+            background: var(--cf-primary); border-radius: 50%;
+        }
+        .perm-chain-user {
+            display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+            padding: 8px 0; border-bottom: 1px dashed var(--cf-border);
+        }
+        .perm-chain-user select { min-width: 200px; }
+        .perm-chain-index { font-size: 12px; color: var(--cf-primary); font-weight: 600; min-width: 56px; }
         .perm-reviewers {
             display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-            gap: 6px 12px; margin-top: 10px; padding-top: 10px;
-            border-top: 1px dashed var(--cf-border); max-height: 190px; overflow-y: auto;
+            gap: 6px 12px; margin-top: 8px;
         }
         .perm-user { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--cf-text); }
         .perm-user input { margin: 0; }
-        .perm-user-role { font-size: 11px; color: var(--cf-text-muted); }
     </style>
     <form method="post" action="">
         <?php echo csrf_field(); ?>
@@ -703,61 +727,123 @@ ob_start();
                     <span class="switch-track"></span>
                 </span>
             </label>
-            <div class="hint" style="margin-top:6px;">开启后，被勾选的用户等级发布文章需要依次通过所选审核人才能上线；管理员发布不受限制。审核入口在后台「审核」页。</div>
+            <div class="hint" style="margin-top:6px;">开启后，被选中的角色发布文章需要依次通过所选审核角色才能上线；管理员发布不受限制。审核入口在后台「审核」页。</div>
         </div>
-        <?php foreach (['subscriber', 'author', 'editor'] as $permRole): ?>
-        <div class="perm-role">
-            <div class="perm-role-head">
-                <div>
-                    <strong><?php echo e($permRoleLabels[$permRole]); ?></strong>
-                    <div class="hint" style="margin:2px 0 0;"><?php echo e($permRoleHints[$permRole]); ?></div>
-                </div>
-                <label class="switch-field">
-                    <span class="switch-field-label">该等级投稿需要审核</span>
-                    <span class="switch">
-                        <input type="checkbox" name="review_<?php echo e($permRole); ?>_enabled" value="1"
-                            <?php echo !empty($reviewConf[$permRole]['enabled']) ? 'checked' : ''; ?>>
-                        <span class="switch-track"></span>
-                    </span>
-                </label>
-            </div>
-            <div class="perm-reviewers">
-                <?php if (!$permUsers): ?>
-                    <span class="hint">暂无用户。</span>
-                <?php endif; ?>
-                <?php foreach ($permUsers as $permUser): ?>
-                    <?php
-                    $permSelected = in_array((int)$permUser['id'], array_map('intval', (array)($reviewConf[$permRole]['reviewers'] ?? [])), true);
-                    ?>
-                    <label class="perm-user">
-                        <input type="checkbox" name="review_<?php echo e($permRole); ?>_reviewers[]" value="<?php echo (int)$permUser['id']; ?>" <?php echo $permSelected ? 'checked' : ''; ?>>
-                        <span>
-                            <?php echo e(($permUser['nickname'] ?? '') !== '' ? $permUser['nickname'] : $permUser['username']); ?>
-                            <span class="perm-user-role"><?php echo e($permRoleLabels[$permUser['role']] ?? $permUser['role']); ?></span>
-                        </span>
+
+        <div class="perm-block">
+            <div class="perm-block-title">需要审核的角色</div>
+            <div class="hint">点击选择：这些角色的用户发布文章时需要审核（可多选）。</div>
+            <div class="perm-chips">
+                <?php foreach ($permRoles as $permRoleRow): ?>
+                    <?php $permSlug = (string)$permRoleRow['slug']; ?>
+                    <label class="perm-chip<?php echo in_array($permSlug, $permTargets, true) ? ' is-on' : ''; ?>">
+                        <input type="checkbox" name="review_target_roles[]" value="<?php echo e($permSlug); ?>"
+                            <?php echo in_array($permSlug, $permTargets, true) ? 'checked' : ''; ?>
+                            onchange="this.closest('.perm-chip').classList.toggle('is-on', this.checked)">
+                        <span><?php echo e((string)$permRoleRow['name']); ?></span>
                     </label>
                 <?php endforeach; ?>
             </div>
-            <div class="hint" style="margin-top:8px;">勾选的审核人将按用户列表顺序依次审核（编辑 → 作者 → 订阅者）；不勾选审核人时默认由全部管理员审核。</div>
         </div>
-        <?php endforeach; ?>
+
+        <div class="perm-block">
+            <div class="perm-block-title">审核角色（点击顺序即审批顺序）</div>
+            <div class="hint">依次点击角色即可排出审批顺序，例如先点「主管」再点「经理」，则先主管审核、后经理审核。</div>
+            <input type="hidden" name="review_chain_order" id="review-chain-order" value="<?php echo e(implode(',', array_filter($permChainOrder))); ?>">
+            <div class="perm-chips" id="review-chain-roles">
+                <?php foreach ($permRoles as $permRoleRow): ?>
+                    <?php
+                    $permSlug = (string)$permRoleRow['slug'];
+                    $permIdx = array_search($permSlug, $permChainOrder, true);
+                    ?>
+                    <button type="button" class="perm-chip<?php echo $permIdx !== false ? ' is-on' : ''; ?>" data-role="<?php echo e($permSlug); ?>">
+                        <span><?php echo e((string)$permRoleRow['name']); ?></span>
+                        <span class="perm-order"><?php echo $permIdx !== false ? (int)$permIdx + 1 : ''; ?></span>
+                    </button>
+                <?php endforeach; ?>
+            </div>
+            <div id="review-chain-users" style="margin-top:12px;">
+                <?php foreach ($permRoles as $permRoleRow): ?>
+                    <?php
+                    $permSlug = (string)$permRoleRow['slug'];
+                    $permIdx = array_search($permSlug, $permChainOrder, true);
+                    $permSelectedUser = (int)($permChainUsers[$permSlug] ?? 0);
+                    ?>
+                    <div class="perm-chain-user" data-role="<?php echo e($permSlug); ?>" style="<?php echo $permIdx !== false ? '' : 'display:none;'; ?>">
+                        <span class="perm-chain-index"><?php echo $permIdx !== false ? '第 ' . ((int)$permIdx + 1) . ' 步' : ''; ?></span>
+                        <span style="min-width:80px;"><?php echo e((string)$permRoleRow['name']); ?></span>
+                        <select name="review_chain_user[<?php echo e($permSlug); ?>]">
+                            <option value="0">自动（该角色第一位用户）</option>
+                            <?php foreach (($permRoleUsers[$permSlug] ?? []) as $permUser): ?>
+                                <option value="<?php echo (int)$permUser['id']; ?>" <?php echo $permSelectedUser === (int)$permUser['id'] ? 'selected' : ''; ?>>
+                                    <?php echo e(($permUser['nickname'] ?? '') !== '' ? $permUser['nickname'] : $permUser['username']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <div class="hint" style="margin-top:8px;">若某个审核角色下没有用户，则该环节自动跳过；全部审核角色为空时默认由管理员审核。</div>
+        </div>
+
         <h3 style="margin:22px 0 12px;">附件权限</h3>
         <div class="form-group">
-            <label>允许上传附件的用户等级</label>
-            <div class="perm-reviewers" style="border-top:0; padding-top:0; margin-top:8px; max-height:none;">
-                <?php foreach (['admin', 'editor', 'author', 'subscriber'] as $permUpRole): ?>
+            <label>允许上传附件的角色</label>
+            <div class="perm-reviewers">
+                <?php foreach ($permRoleLabels as $permUpSlug => $permUpName): ?>
                     <label class="perm-user">
-                        <input type="checkbox" name="upload_roles[]" value="<?php echo e($permUpRole); ?>"
-                            <?php echo in_array($permUpRole, $permUploadRoles, true) ? 'checked' : ''; ?>
-                            <?php echo $permUpRole === 'admin' ? 'disabled checked' : ''; ?>>
-                        <span><?php echo e($permRoleLabels[$permUpRole] ?? $permUpRole); ?></span>
+                        <input type="checkbox" name="upload_roles[]" value="<?php echo e($permUpSlug); ?>"
+                            <?php echo in_array($permUpSlug, $permUploadRoles, true) ? 'checked' : ''; ?>
+                            <?php echo $permUpSlug === 'admin' ? 'disabled checked' : ''; ?>>
+                        <span><?php echo e($permUpName); ?></span>
                     </label>
                 <?php endforeach; ?>
             </div>
-            <div class="hint" style="margin-top:8px;">管理员始终可以上传；未勾选的等级在编辑器与附件库中上传附件/封面时会被拒绝。</div>
+            <div class="hint" style="margin-top:8px;">管理员始终可以上传；未勾选的角色在编辑器与附件库中上传附件/封面时会被拒绝。</div>
         </div>
         <button type="submit" class="btn btn-primary">保存权限设置</button>
     </form>
+    <script>
+    (function () {
+        var orderInput = document.getElementById('review-chain-order');
+        var rolesBox = document.getElementById('review-chain-roles');
+        var usersBox = document.getElementById('review-chain-users');
+        if (!orderInput || !rolesBox || !usersBox) { return; }
+        var order = (orderInput.value || '').split(',').filter(function (s) { return s !== ''; });
+
+        function sync() {
+            orderInput.value = order.join(',');
+            rolesBox.querySelectorAll('.perm-chip').forEach(function (chip) {
+                var slug = chip.getAttribute('data-role');
+                var idx = order.indexOf(slug);
+                chip.classList.toggle('is-on', idx >= 0);
+                var badge = chip.querySelector('.perm-order');
+                if (badge) { badge.textContent = idx >= 0 ? (idx + 1) : ''; }
+            });
+            usersBox.querySelectorAll('.perm-chain-user').forEach(function (row) {
+                var slug = row.getAttribute('data-role');
+                var idx = order.indexOf(slug);
+                row.style.display = idx >= 0 ? '' : 'none';
+                var label = row.querySelector('.perm-chain-index');
+                if (label) { label.textContent = idx >= 0 ? '第 ' + (idx + 1) + ' 步' : ''; }
+            });
+            order.forEach(function (slug) {
+                var row = usersBox.querySelector('.perm-chain-user[data-role="' + slug + '"]');
+                if (row) { usersBox.appendChild(row); }
+            });
+        }
+
+        rolesBox.querySelectorAll('.perm-chip').forEach(function (chip) {
+            chip.addEventListener('click', function () {
+                var slug = chip.getAttribute('data-role');
+                var idx = order.indexOf(slug);
+                if (idx >= 0) { order.splice(idx, 1); } else { order.push(slug); }
+                sync();
+            });
+        });
+        sync();
+    })();
+    </script>
     <?php else: ?>
     <!-- 站点设置 -->
     <form method="post" action="" enctype="multipart/form-data">

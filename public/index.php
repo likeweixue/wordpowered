@@ -117,9 +117,52 @@ function store_price_info(array $product): array
     ];
 }
 
-/** 商店商品列表页 */
-function render_store_list(array $opts = []): void
+// ===== 购物车（会话存储）=====
+
+function wp_cart(): array
 {
+    $items = $_SESSION['wp_cart'] ?? [];
+    return is_array($items) ? $items : [];
+}
+
+function wp_cart_save(array $items): void
+{
+    $_SESSION['wp_cart'] = $items;
+}
+
+function wp_cart_key(int $productId, int $variant): string
+{
+    return $productId . ':' . $variant;
+}
+
+/** 购物车条目对应的当前售价、标题与封面 */
+function wp_cart_item_info(array $item): ?array
+{
+    $product = Product::find((int)($item['product_id'] ?? 0));
+    if ($product === null || (string)$product['status'] !== 'published') {
+        return null;
+    }
+    $priceInfo = store_price_info($product);
+    $price = (float)$priceInfo['price'];
+    $title = (string)$product['title'];
+    $variantIndex = (int)($item['variant'] ?? -1);
+    $variants = Product::variants($product);
+    if ($variantIndex >= 0 && isset($variants[$variantIndex])) {
+        $price = (float)$variants[$variantIndex]['price'];
+        $title .= ' · ' . $variants[$variantIndex]['name'];
+    }
+    return [
+        'product' => $product,
+        'price'   => $price,
+        'title'   => $title,
+        'cover'   => (string)$product['cover'],
+        'slug'    => (string)$product['slug'],
+        'variant' => $variantIndex,
+    ];
+}
+
+/** 商店商品列表页 */
+function render_store_list(array $opts = []): void{
     $pageNum = max(1, (int)($_GET['p'] ?? 1));
     $search = trim((string)($_GET['q'] ?? ''));
     $categoryId = isset($opts['category']) ? (int)$opts['category']['id'] : null;
@@ -648,6 +691,104 @@ if ($path === '/' || $path === '/index.php') {
         render_template('store-product', compact('product', 'productTags', 'priceInfo'));
         render_template('footer');
     }
+
+} elseif ($path === '/store/cart/add' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    // 加入购物车
+    if (!\App\Core\Csrf::verify($_POST['_token'] ?? '')) {
+        redirect('store');
+    }
+    $info = wp_cart_item_info([
+        'product_id' => (int)($_POST['product_id'] ?? 0),
+        'variant'    => (int)($_POST['variant'] ?? -1),
+    ]);
+    if ($info === null) {
+        flash('error', '商品不存在或已下架。');
+        redirect('store');
+    }
+    $qty = max(1, (int)($_POST['quantity'] ?? 1));
+    $key = wp_cart_key((int)$info['product']['id'], (int)$info['variant']);
+    $items = wp_cart();
+    if (isset($items[$key])) {
+        $items[$key]['qty'] = max(1, (int)$items[$key]['qty'] + $qty);
+    } else {
+        $items[$key] = [
+            'product_id' => (int)$info['product']['id'],
+            'variant'    => (int)$info['variant'],
+            'qty'        => $qty,
+            'price'      => $info['price'],
+        ];
+    }
+    wp_cart_save($items);
+    flash('success', '已加入购物车。');
+    redirect('store/cart');
+
+} elseif ($path === '/store/cart/update' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    // 修改数量 / 移除
+    if (\App\Core\Csrf::verify($_POST['_token'] ?? '')) {
+        $key = (string)($_POST['key'] ?? '');
+        $items = wp_cart();
+        if ($key !== '' && isset($items[$key])) {
+            if (($_POST['action'] ?? '') === 'remove') {
+                unset($items[$key]);
+                flash('success', '已从购物车移除。');
+            } else {
+                $items[$key]['qty'] = max(1, (int)($_POST['qty'] ?? 1));
+                flash('success', '数量已更新。');
+            }
+            wp_cart_save($items);
+        }
+    }
+    redirect('store/cart');
+
+} elseif ($path === '/store/cart' || $path === '/store/cart/') {
+    // 购物车：展示、降价提醒
+    $cartRaw = wp_cart();
+    $cartItems = [];
+    $cartTotal = 0.0;
+    $cartChanged = false;
+    $cartUserId = (int)Auth::id();
+    foreach ($cartRaw as $key => $item) {
+        $info = wp_cart_item_info($item);
+        if ($info === null) {
+            unset($cartRaw[$key]);
+            $cartChanged = true;
+            continue;
+        }
+        $qty = max(1, (int)($item['qty'] ?? 1));
+        // 降价提醒：加入购物车后价格变低时给登录用户发站内通知
+        $snapshot = (float)($item['price'] ?? $info['price']);
+        if ($cartUserId > 0 && $info['price'] + 0.001 < $snapshot) {
+            try {
+                \App\Core\Database::insert(
+                    'INSERT INTO user_notifications (user_id, type, title, content, is_read, created_at) VALUES (?, ?, ?, ?, 0, NOW())',
+                    [
+                        $cartUserId,
+                        'store',
+                        '购物车商品降价提醒',
+                        $info['title'] . ' 已降价：¥' . number_format($snapshot, 2) . ' → ¥' . number_format($info['price'], 2) . '，喜欢的可以下单啦。',
+                    ]
+                );
+            } catch (\Throwable $e) {
+                // 通知表缺失时忽略，不影响购物车
+            }
+            $cartRaw[$key]['price'] = $info['price'];
+            $cartChanged = true;
+        }
+        $subtotal = round($info['price'] * $qty, 2);
+        $cartTotal += $subtotal;
+        $cartItems[] = [
+            'key'      => $key,
+            'info'     => $info,
+            'qty'      => $qty,
+            'subtotal' => $subtotal,
+        ];
+    }
+    if ($cartChanged) {
+        wp_cart_save($cartRaw);
+    }
+    render_template('header', ['pageTitle' => '购物车']);
+    render_template('store-cart', compact('cartItems', 'cartTotal'));
+    render_template('footer');
 
 } elseif (preg_match('#^/store/checkout/([^/]+)$#', $path, $m)) {
     // 下单

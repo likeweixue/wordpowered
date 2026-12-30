@@ -63,6 +63,25 @@
             <a href="<?php echo url('store/checkout/' . rawurlencode($product['slug']) . ($storeVariants ? '?v=0' : '')); ?>"
                class="btn-buy" id="store-buy-btn"
                data-base="<?php echo url('store/checkout/' . rawurlencode($product['slug'])); ?>">立即购买</a>
+            <form method="post" action="<?php echo url('store/cart/add'); ?>" class="store-cart-form">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="product_id" value="<?php echo (int)$product['id']; ?>">
+                <input type="hidden" name="variant" id="store-cart-variant" value="<?php echo $storeVariants ? 0 : -1; ?>">
+                <input type="number" name="quantity" value="1" min="1" class="store-cart-qty" aria-label="数量">
+                <button type="submit" class="btn-cart">加入购物车</button>
+                <a href="<?php echo url('store/cart'); ?>" class="cart-back">查看购物车</a>
+            </form>
+            <script>
+            (function () {
+                var sel = document.getElementById && document.getElementById('store-cart-variant');
+                if (!sel) { return; }
+                document.querySelectorAll('.store-variant-option input[type="radio"]').forEach(function (radio) {
+                    radio.addEventListener('change', function () { sel.value = radio.value; });
+                });
+                var checked = document.querySelector('.store-variant-option input:checked');
+                if (checked) { sel.value = checked.value; }
+            })();
+            </script>
             <?php if ($storeVariants): ?>
             <script>
             window.wp_store_pick_variant = function (input) {

@@ -146,13 +146,21 @@ $detailTitle = $detailPost === null ? ''
 ob_start();
 ?>
 <style>
-    .rv-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--cf-border); margin-bottom: 14px; }
+    .rv-tabs {
+        display: flex; gap: 4px; align-items: center;
+        padding: 6px 8px; margin: -22px -22px 16px;
+        background: var(--cf-sidebar-active);
+        border-bottom: 1px solid var(--cf-border);
+    }
     .rv-tab {
-        padding: 9px 16px; font-size: 13px; color: var(--cf-text-muted); text-decoration: none;
-        border-bottom: 2px solid transparent; margin-bottom: -1px;
+        padding: 7px 16px; font-size: 13px; color: var(--cf-text-muted); text-decoration: none;
+        background: transparent; border: 1px solid transparent; border-radius: 2px;
     }
     .rv-tab:hover { color: var(--cf-text); text-decoration: none; }
-    .rv-tab.is-active { color: var(--cf-primary); border-bottom-color: var(--cf-primary); font-weight: 600; }
+    .rv-tab.is-active {
+        background: var(--cf-surface); color: var(--cf-text);
+        border-color: var(--cf-border); font-weight: 600;
+    }
     .rv-tab-count { font-size: 11px; color: var(--cf-text-muted); margin-left: 4px; }
     .rv-tab.is-active .rv-tab-count { color: var(--cf-primary); }
 

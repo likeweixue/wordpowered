@@ -23,7 +23,7 @@ $activeTag = $opts['tag']['slug'] ?? '';
                 else:
                     ?>
                     <a href="<?php echo url('store'); ?>" class="store-cat active">商店</a>
-                    <a href="<?php echo url('store'); ?>" class="store-cat">购物车</a>
+                    <a href="<?php echo url('store/cart'); ?>" class="store-cat">购物车</a>
                     <?php
                 endif;
                 ?>

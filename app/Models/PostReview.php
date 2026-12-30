@@ -80,31 +80,31 @@ class PostReview
         }
     }
 
-    /** 读取审核配置 */
+    /** 读取审核配置：目标角色 + 审核角色链 */
     public static function config(): array
     {
-        $roles = json_decode((string)setting('post_review_roles', ''), true);
-        if (!is_array($roles)) {
-            $roles = [];
-        }
+        $targets = json_decode((string)setting('post_review_targets', ''), true);
+        $chain = json_decode((string)setting('post_review_chain', ''), true);
         return [
             'enabled' => setting('post_review_enabled', '0') === '1',
-            'roles'   => $roles,
+            'targets' => is_array($targets) ? array_values(array_map('strval', $targets)) : [],
+            'chain'   => is_array($chain) ? array_values(array_filter($chain, 'is_array')) : [],
         ];
     }
 
-    /** 某等级是否开启审核 */
+    /** 该角色投稿是否需要审核 */
     public static function roleEnabled(string $role): bool
     {
         $conf = self::config();
-        if (!$conf['enabled']) {
+        if (!$conf['enabled'] || $role === '') {
             return false;
         }
-        return !empty($conf['roles'][$role]['enabled']);
+        return in_array($role, $conf['targets'], true);
     }
 
     /**
-     * 某等级的审核人链（有序）；未配置审核人时默认由全部管理员审核
+     * 某角色的审核人链（按审核角色顺序）
+     * 每个环节优先使用配置的具体审核人，未配置时取该角色第一位用户；全空则默认管理员审核
      */
     public static function chainFor(string $role): array
     {
@@ -112,15 +112,29 @@ class PostReview
             return [];
         }
         $conf = self::config();
-        $ids = array_map('intval', (array)($conf['roles'][$role]['reviewers'] ?? []));
-        $ids = array_values(array_unique(array_filter($ids)));
+        $ids = [];
+        foreach ($conf['chain'] as $step) {
+            $uid = (int)($step['user'] ?? 0);
+            if ($uid > 0) {
+                $ids[] = $uid;
+                continue;
+            }
+            $roleSlug = (string)($step['role'] ?? '');
+            if ($roleSlug === '') {
+                continue;
+            }
+            $row = Database::fetch('SELECT id FROM users WHERE role = ? ORDER BY id ASC LIMIT 1', [$roleSlug]);
+            if ($row) {
+                $ids[] = (int)$row['id'];
+            }
+        }
         if (!$ids) {
             $ids = array_map(
                 static fn($row) => (int)$row['id'],
                 Database::fetchAll("SELECT id FROM users WHERE role = 'admin' ORDER BY id ASC")
             );
         }
-        return $ids;
+        return array_values(array_unique($ids));
     }
 
     /** 该用户发布文章是否需要审核（管理员不受限制） */
@@ -133,14 +147,18 @@ class PostReview
         return self::roleEnabled($role);
     }
 
-    /** 是否为审核人（被任何等级配置选中） */
+    /** 是否为审核人（命中任一目标角色的审核链） */
     public static function isReviewer(int $userId): bool
     {
         if ($userId <= 0) {
             return false;
         }
-        foreach (array_keys(self::ROLES) as $role) {
-            if (in_array($userId, self::chainFor($role), true)) {
+        $conf = self::config();
+        if (!$conf['enabled']) {
+            return false;
+        }
+        foreach ($conf['targets'] as $target) {
+            if (in_array($userId, self::chainFor((string)$target), true)) {
                 return true;
             }
         }

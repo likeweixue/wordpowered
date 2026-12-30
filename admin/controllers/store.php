@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($storeMenuModel === null) {
                 $newMenuId = \App\Models\Menu::create(['name' => '商店菜单', 'slug' => 'store', 'location' => 'store']);
                 \App\Models\MenuItem::create(['menu_id' => $newMenuId, 'title' => '商店', 'url' => 'store', 'type' => 'store', 'sort_order' => 0]);
-                \App\Models\MenuItem::create(['menu_id' => $newMenuId, 'title' => '购物车', 'url' => 'store', 'type' => 'custom', 'sort_order' => 1]);
+                \App\Models\MenuItem::create(['menu_id' => $newMenuId, 'title' => '购物车', 'url' => 'store/cart', 'type' => 'custom', 'sort_order' => 1]);
                 $storeMenuModel = \App\Models\Menu::find($newMenuId);
             }
             $storeMenuId = (int)$storeMenuModel['id'];
@@ -234,7 +234,7 @@ ob_start();
         if ($storeMenuModel === null) {
             $sid = \App\Models\Menu::create(['name' => '商店菜单', 'slug' => 'store', 'location' => 'store']);
             \App\Models\MenuItem::create(['menu_id' => $sid, 'title' => '商店', 'url' => 'store', 'type' => 'store', 'sort_order' => 0]);
-            \App\Models\MenuItem::create(['menu_id' => $sid, 'title' => '购物车', 'url' => 'store', 'type' => 'custom', 'sort_order' => 1]);
+            \App\Models\MenuItem::create(['menu_id' => $sid, 'title' => '购物车', 'url' => 'store/cart', 'type' => 'custom', 'sort_order' => 1]);
             $storeMenuModel = \App\Models\Menu::find($sid);
         }
         $storeItems = \App\Models\MenuItem::withVisibility(\App\Models\MenuItem::tree((int)$storeMenuModel['id']));

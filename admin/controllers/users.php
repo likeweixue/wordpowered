@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Models\Role;
 use App\Core\Auth;
 use App\Core\Csrf;
 
@@ -61,6 +62,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 User::update($id, $data);
                 flash('success', '用户已更新。');
             }
+        } elseif ($action === 'create_role') {
+            $roleName = trim((string)($_POST['role_name'] ?? ''));
+            if ($roleName === '') {
+                flash('error', '角色名称不能为空。');
+            } elseif (mb_strlen($roleName) > 30) {
+                flash('error', '角色名称不能超过 30 个字符。');
+            } else {
+                Role::create($roleName);
+                flash('success', '角色已创建。');
+            }
+        } elseif ($action === 'rename_role') {
+            $roleId = (int)($_POST['role_id'] ?? 0);
+            $roleName = trim((string)($_POST['role_name'] ?? ''));
+            if ($roleId > 0 && $roleName !== '') {
+                Role::rename($roleId, $roleName);
+                flash('success', '角色已重命名。');
+            } else {
+                flash('error', '角色名称不能为空。');
+            }
+        } elseif ($action === 'delete_role') {
+            $res = Role::delete((int)($_POST['role_id'] ?? 0));
+            if ($res['ok']) {
+                flash('success', '角色已删除。');
+            } else {
+                flash('error', (string)$res['error']);
+            }
         } elseif ($action === 'delete') {
             $id = (int)($_POST['id'] ?? 0);
             if ($id === Auth::id()) {
@@ -79,7 +106,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $users = User::all();
 $editing = isset($_GET['edit']) ? User::find((int)$_GET['edit']) : null;
 
-$roleNames = ['admin' => '管理员', 'editor' => '编辑', 'author' => '作者', 'subscriber' => '普通用户'];
+$roleNames = Role::labels();
+$allRoles = Role::all();
+$roleUserCounts = [];
+foreach ($allRoles as $roleRow) {
+    $roleUserCounts[(string)$roleRow['slug']] = (int)(\App\Core\Database::fetch(
+        'SELECT COUNT(*) AS c FROM users WHERE role = ?',
+        [(string)$roleRow['slug']]
+    )['c'] ?? 0);
+}
 
 // 顶栏主操作按钮
 $topbarAction = '<button type="button" class="btn btn-sm btn-primary" onclick="wp_toggle_add_user()">+ 添加用户</button>';
@@ -150,8 +185,65 @@ ob_start();
     </form>
 </div>
 
+<div class="card" id="role-card" style="display:none;">
+    <div class="card-header">
+        <span class="card-title">角色管理</span>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="wp_toggle_role_card()">收起</button>
+    </div>
+    <p class="hint" style="margin-bottom:12px;">内置角色（管理员 / 编辑 / 作者 / 普通用户）不可删除；自定义角色可在「系统设置 → 权限」中作为投稿审核角色使用。</p>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>角色</th><th>标识</th><th>用户数</th><th style="width:320px;">操作</th></tr></thead>
+            <tbody>
+            <?php foreach ($allRoles as $roleRow): ?>
+                <tr>
+                    <td><?php echo e((string)$roleRow['name']); ?></td>
+                    <td><code><?php echo e((string)$roleRow['slug']); ?></code></td>
+                    <td><?php echo (int)($roleUserCounts[(string)$roleRow['slug']] ?? 0); ?></td>
+                    <td>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <?php if ((int)$roleRow['is_system'] === 0): ?>
+                                <form method="post" action="" style="display:flex; gap:6px; margin:0;">
+                                    <?php echo csrf_field(); ?>
+                                    <input type="hidden" name="action" value="rename_role">
+                                    <input type="hidden" name="role_id" value="<?php echo (int)$roleRow['id']; ?>">
+                                    <input type="text" name="role_name" value="<?php echo e((string)$roleRow['name']); ?>" style="width:130px;">
+                                    <button type="submit" class="btn btn-sm btn-secondary">重命名</button>
+                                </form>
+                                <form method="post" action="" style="margin:0;" onsubmit="return wp_confirm('确定删除该角色吗？')">
+                                    <?php echo csrf_field(); ?>
+                                    <input type="hidden" name="action" value="delete_role">
+                                    <input type="hidden" name="role_id" value="<?php echo (int)$roleRow['id']; ?>">
+                                    <button type="submit" class="btn btn-sm btn-secondary">删除</button>
+                                </form>
+                            <?php else: ?>
+                                <span class="hint">内置角色</span>
+                            <?php endif; ?>
+                        </div>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <form method="post" action="" class="form-row" style="margin-top:14px;">
+        <?php echo csrf_field(); ?>
+        <input type="hidden" name="action" value="create_role">
+        <div class="form-group">
+            <label>新角色名称</label>
+            <input type="text" name="role_name" placeholder="例如：审核、主管、经理" required maxlength="30">
+        </div>
+        <div class="form-group" style="align-self:flex-end;">
+            <button type="submit" class="btn btn-primary">创建角色</button>
+        </div>
+    </form>
+</div>
+
 <div class="card">
-    <div class="card-header"><span class="card-title">所有用户（<?php echo count($users); ?>）</span></div>
+    <div class="card-header">
+        <span class="card-title">所有用户（<?php echo count($users); ?>）</span>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="wp_toggle_role_card()">角色</button>
+    </div>
     <div class="table-wrap">
         <table class="data-table">
             <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>勋章</th><th>注册时间</th><th>操作</th></tr></thead>
@@ -191,6 +283,13 @@ ob_start();
         </table>
     </div>
 </div>
+<script>
+function wp_toggle_role_card() {
+    var card = document.getElementById('role-card');
+    if (!card) { return; }
+    card.style.display = card.style.display === 'none' ? '' : 'none';
+}
+</script>
 <?php
 $content = ob_get_clean();
 admin_render_content($content);
