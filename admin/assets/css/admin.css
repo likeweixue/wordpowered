@@ -3043,6 +3043,12 @@ html.dark-mode .wp-confirm-msg { color: var(--cf-text); }
     margin-left: auto; background: #ef4444;
     animation: wp-dot-pulse 1.6s ease-out infinite;
 }
+.nav-dot.is-green { background: #22c55e; }
+.btn.has-dot { position: relative; }
+.btn-dot {
+    position: absolute; top: -3px; right: -3px; width: 7px; height: 7px;
+    border-radius: 50%; background: #22c55e; animation: wp-dot-pulse 1.6s ease-out infinite;
+}
 body.sidebar-collapsed .sidebar .nav-item > span:not(.nav-icon):not(.nav-dot) { display: none; }
 body.sidebar-collapsed .sidebar .nav-item { position: relative; }
 body.sidebar-collapsed .sidebar .nav-dot {

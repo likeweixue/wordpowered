@@ -154,7 +154,11 @@ ob_start();
     }
     .rv-tab {
         padding: 7px 16px; font-size: 13px; color: var(--cf-text-muted); text-decoration: none;
-        background: transparent; border: 1px solid transparent; border-radius: 2px;
+        background: transparent; border: 1px solid transparent; border-radius: 2px; position: relative;
+    }
+    .rv-tab-dot {
+        position: absolute; top: 4px; right: 4px; width: 7px; height: 7px;
+        border-radius: 50%; background: #22c55e; animation: wp-dot-pulse 1.6s ease-out infinite;
     }
     .rv-tab:hover { color: var(--cf-text); text-decoration: none; }
     .rv-tab.is-active {
@@ -248,6 +252,7 @@ ob_start();
         <?php foreach ($tabLabels as $tabKey => $tabLabel): ?>
             <a href="<?php echo url('admin/index.php?page=reviews&status=' . $tabKey); ?>" class="rv-tab <?php echo $status === $tabKey ? 'is-active' : ''; ?>">
                 <?php echo e($tabLabel); ?><span class="rv-tab-count"><?php echo (int)$counts[$tabKey]; ?></span>
+                <?php if ($tabKey === 'pending' && $counts['pending'] > 0): ?><span class="rv-tab-dot" aria-hidden="true"></span><?php endif; ?>
             </a>
         <?php endforeach; ?>
     </div>

@@ -58,6 +58,7 @@ $comments = $result['items'];
 $total = $result['total'];
 $totalPages = max(1, (int)ceil($total / 20));
 $selfQ = !empty($selfMode) ? '&self=1' : '';
+$pendingCommentCount = (int)Comment::count('pending');
 
 ob_start();
 ?>
@@ -65,7 +66,7 @@ ob_start();
     <div class="card-header">
         <div style="display:flex; gap:8px;">
             <a href="<?php echo url('admin/index.php?page=comments' . $selfQ); ?>" class="btn btn-sm <?php echo $status === 'all' ? 'btn-primary' : 'btn-secondary'; ?>">全部</a>
-            <a href="<?php echo url('admin/index.php?page=comments&status=pending' . $selfQ); ?>" class="btn btn-sm <?php echo $status === 'pending' ? 'btn-primary' : 'btn-secondary'; ?>">待审核</a>
+            <a href="<?php echo url('admin/index.php?page=comments&status=pending' . $selfQ); ?>" class="btn btn-sm <?php echo $status === 'pending' ? 'btn-primary' : 'btn-secondary'; ?><?php echo $pendingCommentCount > 0 ? ' has-dot' : ''; ?>">待审核<?php if ($pendingCommentCount > 0): ?><span class="btn-dot" aria-hidden="true"></span><?php endif; ?></a>
             <a href="<?php echo url('admin/index.php?page=comments&status=approved' . $selfQ); ?>" class="btn btn-sm <?php echo $status === 'approved' ? 'btn-primary' : 'btn-secondary'; ?>">已通过</a>
             <a href="<?php echo url('admin/index.php?page=comments&status=spam' . $selfQ); ?>" class="btn btn-sm <?php echo $status === 'spam' ? 'btn-primary' : 'btn-secondary'; ?>">垃圾</a>
         </div>

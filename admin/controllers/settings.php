@@ -176,17 +176,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 array_map('strval', (array)($_POST['review_target_roles'] ?? [])),
                 $validRoles
             ));
-            $chainOrder = array_values(array_filter(array_map('strval', explode(',', (string)($_POST['review_chain_order'] ?? '')))));
-            $chainUsers = (array)($_POST['review_chain_user'] ?? []);
+            $chainSteps = json_decode((string)($_POST['review_chain_json'] ?? '[]'), true);
             $reviewChain = [];
-            foreach ($chainOrder as $chainRole) {
-                if (!in_array($chainRole, $validRoles, true)) {
-                    continue;
+            if (is_array($chainSteps)) {
+                foreach ($chainSteps as $step) {
+                    $uid = (int)($step['user'] ?? 0);
+                    if ($uid <= 0) {
+                        continue;
+                    }
+                    $stepUser = Database::fetch('SELECT id, role FROM users WHERE id = ? LIMIT 1', [$uid]);
+                    if ($stepUser === null) {
+                        continue;
+                    }
+                    $reviewChain[] = [
+                        'role' => (string)$stepUser['role'],
+                        'user' => (int)$stepUser['id'],
+                    ];
                 }
-                $reviewChain[] = [
-                    'role' => $chainRole,
-                    'user' => (int)($chainUsers[$chainRole] ?? 0),
-                ];
             }
             $uploadRoles = array_values(array_intersect(
                 array_map('strval', (array)($_POST['upload_roles'] ?? [])),
@@ -669,8 +675,17 @@ ob_start();
     $permRoles = \App\Models\Role::all();
     $permRoleLabels = \App\Models\Role::labels();
     $permRoleUsers = [];
+    $permUserOptions = [];
     foreach ($permRoles as $permRoleRow) {
-        $permRoleUsers[(string)$permRoleRow['slug']] = \App\Models\Role::users((string)$permRoleRow['slug']);
+        $permSlugKey = (string)$permRoleRow['slug'];
+        $permRoleUsers[$permSlugKey] = \App\Models\Role::users($permSlugKey);
+        foreach ($permRoleUsers[$permSlugKey] as $permUserRow) {
+            $permUserOptions[] = [
+                'id'   => (int)$permUserRow['id'],
+                'name' => ($permUserRow['nickname'] ?? '') !== '' ? (string)$permUserRow['nickname'] : (string)$permUserRow['username'],
+                'role' => (string)$permRoleRow['name'],
+            ];
+        }
     }
     $reviewConf = \App\Models\PostReview::config();
     $permTargets = $reviewConf['targets'];
@@ -708,6 +723,19 @@ ob_start();
         }
         .perm-chain-user select { min-width: 200px; }
         .perm-chain-index { font-size: 12px; color: var(--cf-primary); font-weight: 600; min-width: 56px; }
+        .perm-steps { margin-top: 10px; }
+        .perm-step {
+            display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+            padding: 8px 0; border-bottom: 1px dashed var(--cf-border);
+        }
+        .perm-step-index { font-size: 12px; color: var(--cf-primary); font-weight: 600; min-width: 56px; }
+        .perm-step .wp-select { min-width: 240px; }
+        .perm-step-actions { display: inline-flex; gap: 4px; margin-left: auto; }
+        .perm-step-actions button {
+            min-width: 28px; height: 28px; padding: 0 8px; cursor: pointer;
+            border: 1px solid var(--cf-border); background: transparent; color: var(--cf-text);
+        }
+        .perm-step-actions button:hover { border-color: var(--cf-primary); color: var(--cf-primary); }
         .perm-reviewers {
             display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
             gap: 6px 12px; margin-top: 8px;
@@ -747,43 +775,14 @@ ob_start();
         </div>
 
         <div class="perm-block">
-            <div class="perm-block-title">审核角色（点击顺序即审批顺序）</div>
-            <div class="hint">依次点击角色即可排出审批顺序，例如先点「主管」再点「经理」，则先主管审核、后经理审核。</div>
-            <input type="hidden" name="review_chain_order" id="review-chain-order" value="<?php echo e(implode(',', array_filter($permChainOrder))); ?>">
-            <div class="perm-chips" id="review-chain-roles">
-                <?php foreach ($permRoles as $permRoleRow): ?>
-                    <?php
-                    $permSlug = (string)$permRoleRow['slug'];
-                    $permIdx = array_search($permSlug, $permChainOrder, true);
-                    ?>
-                    <button type="button" class="perm-chip<?php echo $permIdx !== false ? ' is-on' : ''; ?>" data-role="<?php echo e($permSlug); ?>">
-                        <span><?php echo e((string)$permRoleRow['name']); ?></span>
-                        <span class="perm-order"><?php echo $permIdx !== false ? (int)$permIdx + 1 : ''; ?></span>
-                    </button>
-                <?php endforeach; ?>
+            <div class="perm-block-title">审核步骤（按顺序逐级审核）</div>
+            <div class="hint">需要几步审核就添加几步：例如第 1 步 A 审核、第 2 步 B 审核，A 通过后才会流转到 B。</div>
+            <input type="hidden" name="review_chain_json" id="review-chain-json">
+            <div id="review-steps" class="perm-steps"></div>
+            <div style="margin-top:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm btn-secondary" onclick="wp_rv_add_step()">+ 添加一步审核</button>
+                <span class="hint">没有添加任何步骤时，默认由管理员审核。</span>
             </div>
-            <div id="review-chain-users" style="margin-top:12px;">
-                <?php foreach ($permRoles as $permRoleRow): ?>
-                    <?php
-                    $permSlug = (string)$permRoleRow['slug'];
-                    $permIdx = array_search($permSlug, $permChainOrder, true);
-                    $permSelectedUser = (int)($permChainUsers[$permSlug] ?? 0);
-                    ?>
-                    <div class="perm-chain-user" data-role="<?php echo e($permSlug); ?>" style="<?php echo $permIdx !== false ? '' : 'display:none;'; ?>">
-                        <span class="perm-chain-index"><?php echo $permIdx !== false ? '第 ' . ((int)$permIdx + 1) . ' 步' : ''; ?></span>
-                        <span style="min-width:80px;"><?php echo e((string)$permRoleRow['name']); ?></span>
-                        <select name="review_chain_user[<?php echo e($permSlug); ?>]">
-                            <option value="0">自动（该角色第一位用户）</option>
-                            <?php foreach (($permRoleUsers[$permSlug] ?? []) as $permUser): ?>
-                                <option value="<?php echo (int)$permUser['id']; ?>" <?php echo $permSelectedUser === (int)$permUser['id'] ? 'selected' : ''; ?>>
-                                    <?php echo e(($permUser['nickname'] ?? '') !== '' ? $permUser['nickname'] : $permUser['username']); ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-            <div class="hint" style="margin-top:8px;">若某个审核角色下没有用户，则该环节自动跳过；全部审核角色为空时默认由管理员审核。</div>
         </div>
 
         <h3 style="margin:22px 0 12px;">附件权限</h3>
@@ -805,43 +804,84 @@ ob_start();
     </form>
     <script>
     (function () {
-        var orderInput = document.getElementById('review-chain-order');
-        var rolesBox = document.getElementById('review-chain-roles');
-        var usersBox = document.getElementById('review-chain-users');
-        if (!orderInput || !rolesBox || !usersBox) { return; }
-        var order = (orderInput.value || '').split(',').filter(function (s) { return s !== ''; });
+        var box = document.getElementById('review-steps');
+        var hidden = document.getElementById('review-chain-json');
+        if (!box || !hidden) { return; }
+        var users = <?php echo json_encode($permUserOptions, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+        var steps = <?php echo json_encode(array_values(array_map(static fn($step) => (int)($step['user'] ?? 0), $permChain))); ?>;
 
         function sync() {
-            orderInput.value = order.join(',');
-            rolesBox.querySelectorAll('.perm-chip').forEach(function (chip) {
-                var slug = chip.getAttribute('data-role');
-                var idx = order.indexOf(slug);
-                chip.classList.toggle('is-on', idx >= 0);
-                var badge = chip.querySelector('.perm-order');
-                if (badge) { badge.textContent = idx >= 0 ? (idx + 1) : ''; }
-            });
-            usersBox.querySelectorAll('.perm-chain-user').forEach(function (row) {
-                var slug = row.getAttribute('data-role');
-                var idx = order.indexOf(slug);
-                row.style.display = idx >= 0 ? '' : 'none';
-                var label = row.querySelector('.perm-chain-index');
-                if (label) { label.textContent = idx >= 0 ? '第 ' + (idx + 1) + ' 步' : ''; }
-            });
-            order.forEach(function (slug) {
-                var row = usersBox.querySelector('.perm-chain-user[data-role="' + slug + '"]');
-                if (row) { usersBox.appendChild(row); }
-            });
+            hidden.value = JSON.stringify(steps.map(function (uid) { return { user: uid }; }));
         }
 
-        rolesBox.querySelectorAll('.perm-chip').forEach(function (chip) {
-            chip.addEventListener('click', function () {
-                var slug = chip.getAttribute('data-role');
-                var idx = order.indexOf(slug);
-                if (idx >= 0) { order.splice(idx, 1); } else { order.push(slug); }
+        function makeSelect(index) {
+            var sel = document.createElement('select');
+            sel.className = 'perm-step-user';
+            var empty = document.createElement('option');
+            empty.value = '0';
+            empty.textContent = '选择审核人…';
+            sel.appendChild(empty);
+            users.forEach(function (u) {
+                var opt = document.createElement('option');
+                opt.value = String(u.id);
+                opt.textContent = u.name + '（' + u.role + '）';
+                if (parseInt(steps[index], 10) === u.id) { opt.selected = true; }
+                sel.appendChild(opt);
+            });
+            sel.addEventListener('change', function () {
+                steps[index] = parseInt(sel.value, 10) || 0;
                 sync();
             });
-        });
-        sync();
+            return sel;
+        }
+
+        function render() {
+            box.innerHTML = '';
+            steps.forEach(function (uid, index) {
+                var row = document.createElement('div');
+                row.className = 'perm-step';
+                var idx = document.createElement('span');
+                idx.className = 'perm-step-index';
+                idx.textContent = '第 ' + (index + 1) + ' 步';
+                row.appendChild(idx);
+                row.appendChild(makeSelect(index));
+                var actions = document.createElement('span');
+                actions.className = 'perm-step-actions';
+                actions.innerHTML = '<button type="button" title="上移">↑</button><button type="button" title="下移">↓</button><button type="button" title="删除">×</button>';
+                var btns = actions.querySelectorAll('button');
+                btns[0].addEventListener('click', function () {
+                    if (index === 0) { return; }
+                    var tmp = steps[index - 1];
+                    steps[index - 1] = steps[index];
+                    steps[index] = tmp;
+                    render();
+                });
+                btns[1].addEventListener('click', function () {
+                    if (index >= steps.length - 1) { return; }
+                    var tmp = steps[index + 1];
+                    steps[index + 1] = steps[index];
+                    steps[index] = tmp;
+                    render();
+                });
+                btns[2].addEventListener('click', function () {
+                    steps.splice(index, 1);
+                    render();
+                });
+                row.appendChild(actions);
+                box.appendChild(row);
+            });
+            if (typeof wp_init_custom_selects === 'function') {
+                wp_init_custom_selects(box);
+            }
+            sync();
+        }
+
+        window.wp_rv_add_step = function () {
+            steps.push(0);
+            render();
+        };
+
+        render();
     })();
     </script>
     <?php else: ?>

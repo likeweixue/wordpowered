@@ -172,6 +172,32 @@ window.WP_OTP_REQUIRED = <?php echo $wpOtpRequired ? 'true' : 'false'; ?>;
             }
             $wpUpdDot = !empty($admin) && !empty($wpUpd['update'])
                 && setting('update_dismissed', '') !== (string)($wpUpd['version'] ?? '');
+
+            // 各菜单待处理数量（用于一闪一闪的绿色提示点）
+            $wpNavDots = [];
+            try {
+                $wpNavDots['reviews'] = \App\Models\PostReview::pendingCountFor(
+                    (int)\App\Core\Auth::id(),
+                    !empty($admin)
+                );
+                $wpNavDots['comments'] = (int)(\App\Core\Database::fetch(
+                    "SELECT COUNT(*) AS c FROM comments WHERE status = 'pending'"
+                )['c'] ?? 0);
+                $wpNavDots['messages'] = (int)(\App\Core\Database::fetch(
+                    "SELECT COUNT(*) AS c FROM messages WHERE status = 'pending'"
+                )['c'] ?? 0);
+                $wpNavDots['links'] = (int)(\App\Core\Database::fetch(
+                    "SELECT COUNT(*) AS c FROM links WHERE status = 'pending'"
+                )['c'] ?? 0);
+                $wpNavDots['store_orders'] = (int)(\App\Core\Database::fetch(
+                    "SELECT COUNT(*) AS c FROM store_orders WHERE status IN ('pending','paid')"
+                )['c'] ?? 0);
+                $wpNavDots['aftersales'] = (int)(\App\Core\Database::fetch(
+                    "SELECT COUNT(*) AS c FROM store_aftersales WHERE status = 'pending'"
+                )['c'] ?? 0);
+            } catch (\Throwable $e) {
+                $wpNavDots = [];
+            }
             ?>
             <?php foreach ($renderNav as $group => $items): ?>
                 <div class="nav-section" data-nav-group="<?php echo e($group); ?>">
@@ -198,6 +224,9 @@ window.WP_OTP_REQUIRED = <?php echo $wpOtpRequired ? 'true' : 'false'; ?>;
                         <span class="nav-icon"><?php echo admin_icon($item[1]); ?></span>
                         <span><?php echo e($item[0]); ?></span>
                         <?php if ($key === 'overview' && $wpUpdDot): ?><span class="nav-dot" title="有新版本 <?php echo e((string)($wpUpd['version'] ?? '')); ?>" aria-hidden="true"></span><?php endif; ?>
+                        <?php if (!empty($wpNavDots[$key])): ?>
+                            <span class="nav-dot is-green" title="<?php echo (int)$wpNavDots[$key]; ?> 条待处理" aria-hidden="true"></span>
+                        <?php endif; ?>
                     </a>
                 <?php endforeach; ?>
                     </div>
