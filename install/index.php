@@ -124,7 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'install') {
             $configContent = "<?php\nreturn " . var_export([
                 'app' => [
                     'name' => $siteName,
-                    'version' => '1.32.0-beta',
+                    'version' => '1.32.1-beta',
                     'debug' => false,
                     'url' => $baseUrl,
                     'timezone' => 'Asia/Shanghai',

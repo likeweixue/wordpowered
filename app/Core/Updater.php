@@ -145,6 +145,11 @@ class Updater
         }
 
         $base = dirname(__DIR__, 2);
+        // 预检：程序目录必须可写，否则会出现“提示成功但文件没变”的半更新
+        if (!is_writable($base) || !is_writable($base . '/app/bootstrap.php')) {
+            self::removeTree($extract);
+            return ['ok' => false, 'error' => '程序目录不可写（' . $base . '），请先将站点文件属主改为 PHP 运行用户后再试。'];
+        }
         $skip = ['config/config.php', 'install/.lock', '.git', '.github', 'public/uploads', 'backups', 'node_modules', 'vendor'];
         $files = 0;
         $failed = 0;
@@ -170,6 +175,13 @@ class Updater
             if (!is_dir(dirname($target))) {
                 @mkdir(dirname($target), 0755, true);
             }
+            if (@copy($file->getPathname(), $target)) {
+                $files++;
+                continue;
+            }
+            // 权限不足时尝试接管权限后重试
+            @chmod(dirname($target), 0755);
+            @chmod($target, 0644);
             if (@copy($file->getPathname(), $target)) {
                 $files++;
             } else {

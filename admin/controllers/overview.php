@@ -33,7 +33,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isAdmin) {
     if ($action === 'update_install') {
         $result = Updater::install();
         if ($result['ok']) {
-            flash('success', '已更新到 ' . $result['version'] . '，共写入 ' . $result['files'] . ' 个文件。');
+            $msg = '已更新到 ' . $result['version'] . '，共写入 ' . $result['files'] . ' 个文件。';
+            if (!empty($result['failed'])) {
+                $msg .= '另有 ' . $result['failed'] . ' 个文件因权限不足未写入，请检查站点目录属主后重试。';
+                flash('error', $msg);
+            } else {
+                flash('success', $msg);
+            }
         } else {
             flash('error', $result['error']);
         }
