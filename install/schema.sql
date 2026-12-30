@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `password` VARCHAR(255) NOT NULL,
   `nickname` VARCHAR(60) NOT NULL DEFAULT '',
   `email` VARCHAR(120) NOT NULL DEFAULT '',
-  `role` ENUM('admin','editor','author','subscriber') NOT NULL DEFAULT 'subscriber',
+  `role` VARCHAR(60) NOT NULL DEFAULT 'subscriber',
   `avatar` VARCHAR(255) NOT NULL DEFAULT '',
   `medals` TEXT NULL,
   `bio` TEXT NULL,

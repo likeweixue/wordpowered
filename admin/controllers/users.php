@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Role;
 use App\Core\Auth;
 use App\Core\Csrf;
+use App\Core\Database;
 
 $pageTitle = '用户管理';
 
@@ -87,6 +88,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('success', '角色已删除。');
             } else {
                 flash('error', (string)$res['error']);
+            }
+        } elseif ($action === 'bulk') {
+            $bulkIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [])))));
+            $bulkAction = (string)($_POST['bulk_action'] ?? '');
+            // 批量操作不处理自己，避免把自己锁在门外
+            $bulkIds = array_values(array_diff($bulkIds, [Auth::id()]));
+            $roleLabels = Role::labels();
+            if (!$bulkIds) {
+                flash('error', '请先勾选要操作的用户（不能选择自己）。');
+            } elseif ($bulkAction === 'role') {
+                $bulkRole = (string)($_POST['bulk_role'] ?? '');
+                if (!isset($roleLabels[$bulkRole])) {
+                    flash('error', '请选择有效的角色。');
+                } else {
+                    foreach ($bulkIds as $bulkId) {
+                        User::update($bulkId, ['role' => $bulkRole]);
+                    }
+                    flash('success', '已将 ' . count($bulkIds) . ' 个用户设为「' . $roleLabels[$bulkRole] . '」。');
+                }
+            } elseif ($bulkAction === 'password') {
+                $bulkPassword = (string)($_POST['bulk_password'] ?? '');
+                if (strlen($bulkPassword) < 6) {
+                    flash('error', '批量密码至少 6 位。');
+                } else {
+                    $hash = password_hash($bulkPassword, PASSWORD_DEFAULT);
+                    foreach ($bulkIds as $bulkId) {
+                        User::update($bulkId, ['password' => $hash]);
+                    }
+                    flash('success', '已重置 ' . count($bulkIds) . ' 个用户的密码。');
+                }
+            } elseif ($bulkAction === 'logout') {
+                $place = implode(',', array_fill(0, count($bulkIds), '?'));
+                Database::execute('UPDATE user_sessions SET revoked = 1 WHERE user_id IN (' . $place . ')', $bulkIds);
+                flash('success', '已撤销 ' . count($bulkIds) . ' 个用户的登录状态，他们需要重新登录。');
             }
         } elseif ($action === 'delete') {
             $id = (int)($_POST['id'] ?? 0);
@@ -244,12 +279,58 @@ ob_start();
         <span class="card-title">所有用户（<?php echo count($users); ?>）</span>
         <button type="button" class="btn btn-sm btn-secondary" onclick="wp_toggle_role_card()">角色</button>
     </div>
+    <style>
+        .users-bulk-bar {
+            display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+            padding: 10px 12px; margin-bottom: 12px;
+            background: var(--cf-sidebar-active); border: 1px solid var(--cf-border);
+        }
+        .users-bulk-bar select { min-width: 130px; }
+        .users-bulk-bar input[type="password"] { width: 150px; }
+        .users-bulk-count { font-size: 13px; color: var(--cf-text-muted); }
+        .user-avatar-cell .avatar-circle { width: 30px; height: 30px; font-size: 12px; display: inline-flex; }
+    </style>
+    <form method="post" action="" id="users-bulk-form" class="users-bulk-bar">
+        <?php echo csrf_field(); ?>
+        <input type="hidden" name="action" value="bulk">
+        <span class="users-bulk-count">已选 <strong id="users-selected-count">0</strong> 人</span>
+        <select name="bulk_role">
+            <option value="">选择角色…</option>
+            <?php foreach ($roleNames as $bulkRoleSlug => $bulkRoleName): ?>
+                <option value="<?php echo e($bulkRoleSlug); ?>"><?php echo e($bulkRoleName); ?></option>
+            <?php endforeach; ?>
+        </select>
+        <button type="submit" name="bulk_action" value="role" class="btn btn-sm btn-secondary">批量设置角色</button>
+        <input type="password" name="bulk_password" placeholder="新密码（至少 6 位）" autocomplete="new-password">
+        <button type="submit" name="bulk_action" value="password" class="btn btn-sm btn-secondary">批量改密码</button>
+        <button type="submit" name="bulk_action" value="logout" class="btn btn-sm btn-secondary"
+                onclick="return wp_confirm('确定让所选用户全部退出登录吗？他们需要重新登录。')">批量退出登录</button>
+    </form>
     <div class="table-wrap">
         <table class="data-table">
-            <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>勋章</th><th>注册时间</th><th>操作</th></tr></thead>
+            <thead><tr>
+                <th style="width:34px;"><input type="checkbox" id="users-select-all" title="全选"></th>
+                <th style="width:56px;">头像</th>
+                <th>ID</th><th>用户名</th><th>昵称</th><th>邮箱</th><th>角色</th><th>勋章</th><th>注册时间</th><th>操作</th>
+            </tr></thead>
             <tbody>
             <?php foreach ($users as $u): ?>
+                <?php $uAvatar = (string)($u['avatar'] ?? ''); ?>
                 <tr>
+                    <td>
+                        <?php if ((int)$u['id'] !== Auth::id()): ?>
+                            <input type="checkbox" name="ids[]" value="<?php echo (int)$u['id']; ?>" form="users-bulk-form" class="users-row-check">
+                        <?php endif; ?>
+                    </td>
+                    <td class="user-avatar-cell">
+                        <span class="avatar-circle<?php echo $uAvatar !== '' ? ' has-image' : ''; ?>">
+                            <?php if ($uAvatar !== ''): ?>
+                                <img src="<?php echo e(url($uAvatar)); ?>" alt="">
+                            <?php else: ?>
+                                <?php echo e(mb_substr(($u['nickname'] ?: $u['username']), 0, 1)); ?>
+                            <?php endif; ?>
+                        </span>
+                    </td>
                     <td><?php echo $u['id']; ?></td>
                     <td><?php echo e($u['username']); ?> <?php echo (int)$u['id'] === Auth::id() ? '<span class="badge badge-blue">我</span>' : ''; ?></td>
                     <td><?php echo e($u['nickname']); ?></td>
@@ -289,6 +370,27 @@ function wp_toggle_role_card() {
     if (!card) { return; }
     card.style.display = card.style.display === 'none' ? '' : 'none';
 }
+(function () {
+    var all = document.getElementById('users-select-all');
+    var checks = document.querySelectorAll('.users-row-check');
+    var counter = document.getElementById('users-selected-count');
+    function refresh() {
+        var n = 0;
+        checks.forEach(function (c) { if (c.checked) { n++; } });
+        if (counter) { counter.textContent = n; }
+        if (all) {
+            all.checked = n > 0 && n === checks.length;
+        }
+    }
+    if (all) {
+        all.addEventListener('change', function () {
+            checks.forEach(function (c) { c.checked = all.checked; });
+            refresh();
+        });
+    }
+    checks.forEach(function (c) { c.addEventListener('change', refresh); });
+    refresh();
+})();
 </script>
 <?php
 $content = ob_get_clean();

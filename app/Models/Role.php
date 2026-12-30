@@ -48,6 +48,14 @@ class Role
                     );
                 }
             }
+            // 老库 users.role 是 ENUM，无法保存自定义角色，改为字符串
+            $roleCol = Database::fetch(
+                "SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role' LIMIT 1"
+            );
+            if ($roleCol && stripos((string)$roleCol['COLUMN_TYPE'], 'enum') !== false) {
+                Database::execute("ALTER TABLE `users` MODIFY `role` VARCHAR(60) NOT NULL DEFAULT 'subscriber'");
+            }
             $ready = true;
         } catch (\Throwable $e) {
             $ready = false;
