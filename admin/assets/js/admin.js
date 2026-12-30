@@ -7289,6 +7289,14 @@ function wp_variant_sync() {
 
 // ===== 版本更新 =====
 function wp_open_update_panel() {
+    // 上次检查超过 5 分钟时，带 refresh=1 重新请求 GitHub 后再打开面板
+    var info = window.WP_UPDATE || {};
+    var checked = parseInt(info.checkedAt || 0, 10);
+    var now = Math.floor(Date.now() / 1000);
+    if (location.search.indexOf('refresh=1') === -1 && (now - checked) > 300) {
+        location.href = 'admin/index.php?page=overview&refresh=1&open_update=1';
+        return;
+    }
     var el = document.getElementById('update-modal');
     if (el) { el.style.display = 'flex'; }
 }

@@ -14,9 +14,13 @@ use App\Models\Setting;
 $pageTitle = '概述';
 
 $isAdmin = Auth::isAdmin();
-$updateInfo = Updater::info();
+// 「检查更新」面板/刷新按钮会强制请求 GitHub，其余情况走短缓存
+$forceUpdateCheck = isset($_GET['refresh']);
+$updateInfo = Updater::info($forceUpdateCheck);
 $latestVersion = (string)($updateInfo['version'] ?? '');
 $hasUpdate = !empty($updateInfo['update']) && setting('update_dismissed', '') !== $latestVersion;
+$updateStale = !empty($updateInfo['error']) && $latestVersion !== '';
+$checkedAt = !empty($updateInfo['fetched_at']) ? date('Y-m-d H:i', (int)$updateInfo['fetched_at']) : '';
 
 // 处理更新相关操作
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isAdmin) {
@@ -144,8 +148,10 @@ SOFTWARE.</pre>
             </div>
             <?php if ($latestVersion === ''): ?>
                 <p class="hint" style="margin:12px 0 0;">暂时无法连接 GitHub，请检查服务器网络后重试。</p>
+            <?php elseif ($updateStale): ?>
+                <p class="hint" style="margin:12px 0 0;">暂时无法连接 GitHub，以下为上次检查结果<?php echo $checkedAt !== '' ? '（' . e($checkedAt) . '）' : ''; ?>，可点击「重新检查」重试。</p>
             <?php elseif (!$hasUpdate): ?>
-                <p class="hint" style="margin:12px 0 0;">当前已是最新版本。</p>
+                <p class="hint" style="margin:12px 0 0;">当前已是最新版本<?php echo $checkedAt !== '' ? '（检查于 ' . e($checkedAt) . '）' : ''; ?>。</p>
             <?php endif; ?>
             <div class="update-notes-title">
                 更新内容
@@ -174,6 +180,7 @@ SOFTWARE.</pre>
             <?php if (!empty($updateInfo['url'])): ?>
                 <a class="btn btn-secondary" href="<?php echo e((string)$updateInfo['url']); ?>" target="_blank" rel="noopener">在 GitHub 查看</a>
             <?php endif; ?>
+            <a class="btn btn-secondary" href="<?php echo url('admin/index.php?page=overview&refresh=1'); ?>">重新检查</a>
             <button type="button" class="btn btn-secondary" onclick="wp_close_modal('update-modal')">关闭</button>
         </div>
     </div>
@@ -181,8 +188,12 @@ SOFTWARE.</pre>
 <script>
 window.WP_UPDATE = {
     update: <?php echo $hasUpdate ? 'true' : 'false'; ?>,
-    version: <?php echo json_encode($latestVersion, JSON_UNESCAPED_UNICODE); ?>
+    version: <?php echo json_encode($latestVersion, JSON_UNESCAPED_UNICODE); ?>,
+    checkedAt: <?php echo (int)($updateInfo['fetched_at'] ?? 0); ?>
 };
+<?php if (isset($_GET['open_update'])): ?>
+document.addEventListener('DOMContentLoaded', function () { wp_open_update_panel(); });
+<?php endif; ?>
 </script>
 <?php endif; ?>
 <?php

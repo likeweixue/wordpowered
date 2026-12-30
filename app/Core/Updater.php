@@ -10,8 +10,8 @@ namespace App\Core;
 class Updater
 {
     private const REPO = 'likeweixue/wordpowered';
-    private const CACHE_TTL = 21600;   // 检查成功缓存 6 小时
-    private const FAIL_TTL = 1800;     // 检查失败 30 分钟内不重试
+    private const CACHE_TTL = 1800;   // 检查成功缓存 30 分钟（打开「检查更新」或点「重新检查」会立即重新请求）
+    private const FAIL_TTL = 600;     // 检查失败 10 分钟内不重试
 
     /** 当前安装版本 */
     public static function currentVersion(): string
@@ -33,7 +33,8 @@ class Updater
         $now = time();
         $cached = self::readCache();
         if (!$force && $cached !== null) {
-            $ttl = (int)($cached['ttl'] ?? self::CACHE_TTL);
+            // 以当前常量封顶，避免旧缓存里更大的 ttl 继续生效
+            $ttl = min((int)($cached['ttl'] ?? self::CACHE_TTL), self::CACHE_TTL);
             if (($now - (int)($cached['fetched_at'] ?? 0)) < $ttl) {
                 return self::decorate($cached);
             }
