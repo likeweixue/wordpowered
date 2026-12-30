@@ -35,8 +35,84 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'store_order_no_mode'     => $om,
                 'store_order_no_prefix'   => trim((string)($_POST['store_order_no_prefix'] ?? '')),
             ]);
+        } elseif ($tab === 'menu') {
+            // 商店菜单：前台商店页顶部导航使用 location=store 的菜单
+            $menuAction = (string)($_POST['menu_action'] ?? '');
+            $storeMenuModel = \App\Models\Menu::findByLocation('store');
+            if ($storeMenuModel === null) {
+                $newMenuId = \App\Models\Menu::create(['name' => '商店菜单', 'slug' => 'store', 'location' => 'store']);
+                \App\Models\MenuItem::create(['menu_id' => $newMenuId, 'title' => '商店', 'url' => 'store', 'type' => 'store', 'sort_order' => 0]);
+                \App\Models\MenuItem::create(['menu_id' => $newMenuId, 'title' => '购物车', 'url' => 'store', 'type' => 'custom', 'sort_order' => 1]);
+                $storeMenuModel = \App\Models\Menu::find($newMenuId);
+            }
+            $storeMenuId = (int)$storeMenuModel['id'];
+            if ($menuAction === 'add') {
+                $itemTitle = trim((string)($_POST['title'] ?? ''));
+                $itemUrl = trim((string)($_POST['url'] ?? ''));
+                if ($itemTitle === '' || $itemUrl === '') {
+                    flash('error', '菜单名称和链接不能为空。');
+                } else {
+                    $maxSort = (int)(\App\Core\Database::fetch(
+                        'SELECT COALESCE(MAX(sort_order), 0) AS m FROM menu_items WHERE menu_id = ?',
+                        [$storeMenuId]
+                    )['m'] ?? 0);
+                    \App\Models\MenuItem::create([
+                        'menu_id'    => $storeMenuId,
+                        'title'      => $itemTitle,
+                        'url'        => $itemUrl,
+                        'type'       => 'custom',
+                        'sort_order' => $maxSort + 1,
+                    ]);
+                    flash('success', '菜单项已添加。');
+                }
+            } elseif ($menuAction === 'update') {
+                $itemId = (int)($_POST['item_id'] ?? 0);
+                $itemTitle = trim((string)($_POST['title'] ?? ''));
+                $itemUrl = trim((string)($_POST['url'] ?? ''));
+                if ($itemId > 0 && $itemTitle !== '' && $itemUrl !== '') {
+                    \App\Models\MenuItem::update($itemId, ['title' => $itemTitle, 'url' => $itemUrl]);
+                    flash('success', '菜单项已更新。');
+                } else {
+                    flash('error', '菜单名称和链接不能为空。');
+                }
+            } elseif ($menuAction === 'delete') {
+                \App\Models\MenuItem::delete((int)($_POST['item_id'] ?? 0));
+                flash('success', '菜单项已删除。');
+            } elseif ($menuAction === 'toggle') {
+                $itemId = (int)($_POST['item_id'] ?? 0);
+                $hiddenItems = json_decode((string)setting('menu_hidden_items', '{}'), true);
+                if (!is_array($hiddenItems)) {
+                    $hiddenItems = [];
+                }
+                if (empty($hiddenItems[$itemId])) {
+                    $hiddenItems[$itemId] = 1;
+                } else {
+                    unset($hiddenItems[$itemId]);
+                }
+                Setting::save(['menu_hidden_items' => json_encode($hiddenItems)]);
+                flash('success', '显示状态已更新。');
+            } elseif ($menuAction === 'move') {
+                $itemId = (int)($_POST['item_id'] ?? 0);
+                $direction = (string)($_POST['direction'] ?? 'up');
+                $rows = \App\Models\MenuItem::tree($storeMenuId);
+                $index = null;
+                foreach ($rows as $i => $row) {
+                    if ((int)$row['id'] === $itemId) {
+                        $index = $i;
+                        break;
+                    }
+                }
+                $swap = $index === null ? null : ($direction === 'up' ? $index - 1 : $index + 1);
+                if ($index !== null && $swap !== null && isset($rows[$swap])) {
+                    \App\Models\MenuItem::update((int)$rows[$index]['id'], ['sort_order' => $swap]);
+                    \App\Models\MenuItem::update((int)$rows[$swap]['id'], ['sort_order' => $index]);
+                    flash('success', '排序已更新。');
+                }
+            }
         }
-        flash('success', '设置已保存。');
+        if ($tab !== 'menu') {
+            flash('success', '设置已保存。');
+        }
     }
     redirect('admin/index.php?page=store&tab=' . ($_POST['tab'] ?? 'overview'));
 }
@@ -46,6 +122,7 @@ $tabs = [
     'overview'  => '概览',
     'payment'   => '支付设置',
     'numbering' => '编号设置',
+    'menu'      => '商店菜单',
 ];
 
 $stats = StoreOrder::stats();
@@ -150,6 +227,103 @@ ob_start();
             <button type="submit" class="btn btn-primary">保存支付设置</button>
         </form>
 
+    <?php elseif ($tab === 'menu'): ?>
+        <?php
+        // 商店菜单：不存在时自动创建并放入「商店 / 购物车」两项
+        $storeMenuModel = \App\Models\Menu::findByLocation('store');
+        if ($storeMenuModel === null) {
+            $sid = \App\Models\Menu::create(['name' => '商店菜单', 'slug' => 'store', 'location' => 'store']);
+            \App\Models\MenuItem::create(['menu_id' => $sid, 'title' => '商店', 'url' => 'store', 'type' => 'store', 'sort_order' => 0]);
+            \App\Models\MenuItem::create(['menu_id' => $sid, 'title' => '购物车', 'url' => 'store', 'type' => 'custom', 'sort_order' => 1]);
+            $storeMenuModel = \App\Models\Menu::find($sid);
+        }
+        $storeItems = \App\Models\MenuItem::withVisibility(\App\Models\MenuItem::tree((int)$storeMenuModel['id']));
+        ?>
+        <p class="hint" style="margin-bottom:14px;">这里的菜单项会显示在前台商店页顶部（与搜索框同一行）。默认包含「商店」「购物车」两项，可自由增删与排序。</p>
+        <?php if ($storeItems): ?>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th style="width:44px;">#</th><th>菜单名称与链接</th><th style="width:150px;">显示</th><th style="width:220px;">操作</th></tr></thead>
+                <tbody>
+                <?php foreach ($storeItems as $index => $menuItem): ?>
+                    <tr>
+                        <td><?php echo $index + 1; ?></td>
+                        <td>
+                            <form method="post" action="" id="store-menu-update-<?php echo (int)$menuItem['id']; ?>" style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <?php echo csrf_field(); ?>
+                                <input type="hidden" name="tab" value="menu">
+                                <input type="hidden" name="menu_action" value="update">
+                                <input type="hidden" name="item_id" value="<?php echo (int)$menuItem['id']; ?>">
+                                <input type="text" name="title" value="<?php echo e((string)$menuItem['title']); ?>" style="width:150px;">
+                                <input type="text" name="url" value="<?php echo e((string)$menuItem['url']); ?>" style="width:200px;">
+                            </form>
+                        </td>
+                        <td>
+                            <form method="post" action="" style="margin:0;">
+                                <?php echo csrf_field(); ?>
+                                <input type="hidden" name="tab" value="menu">
+                                <input type="hidden" name="menu_action" value="toggle">
+                                <input type="hidden" name="item_id" value="<?php echo (int)$menuItem['id']; ?>">
+                                <button type="submit" class="btn btn-sm <?php echo !empty($menuItem['is_visible']) ? 'btn-primary' : 'btn-secondary'; ?>">
+                                    <?php echo !empty($menuItem['is_visible']) ? '显示中' : '已隐藏'; ?>
+                                </button>
+                            </form>
+                        </td>
+                        <td>
+                            <div style="display:flex; gap:4px; align-items:center;">
+                                <button type="submit" form="store-menu-update-<?php echo (int)$menuItem['id']; ?>" class="btn btn-sm btn-secondary">保存</button>
+                                <form method="post" action="" style="margin:0;">
+                                    <?php echo csrf_field(); ?>
+                                    <input type="hidden" name="tab" value="menu">
+                                    <input type="hidden" name="menu_action" value="move">
+                                    <input type="hidden" name="item_id" value="<?php echo (int)$menuItem['id']; ?>">
+                                    <input type="hidden" name="direction" value="up">
+                                    <button type="submit" class="btn btn-sm btn-secondary" title="上移">↑</button>
+                                </form>
+                                <form method="post" action="" style="margin:0;">
+                                    <?php echo csrf_field(); ?>
+                                    <input type="hidden" name="tab" value="menu">
+                                    <input type="hidden" name="menu_action" value="move">
+                                    <input type="hidden" name="item_id" value="<?php echo (int)$menuItem['id']; ?>">
+                                    <input type="hidden" name="direction" value="down">
+                                    <button type="submit" class="btn btn-sm btn-secondary" title="下移">↓</button>
+                                </form>
+                                <form method="post" action="" style="margin:0;" onsubmit="return wp_confirm('确定删除该菜单项吗？')">
+                                    <?php echo csrf_field(); ?>
+                                    <input type="hidden" name="tab" value="menu">
+                                    <input type="hidden" name="menu_action" value="delete">
+                                    <input type="hidden" name="item_id" value="<?php echo (int)$menuItem['id']; ?>">
+                                    <button type="submit" class="btn btn-sm btn-secondary">删除</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php else: ?>
+            <div class="empty"><p>商店菜单还没有菜单项。</p></div>
+        <?php endif; ?>
+
+        <h3 style="margin:22px 0 12px; font-size:15px;">添加菜单项</h3>
+        <form method="post" action="" class="form-row">
+            <?php echo csrf_field(); ?>
+            <input type="hidden" name="tab" value="menu">
+            <input type="hidden" name="menu_action" value="add">
+            <div class="form-group">
+                <label>菜单名称</label>
+                <input type="text" name="title" placeholder="例如：全部商品" required>
+            </div>
+            <div class="form-group">
+                <label>链接</label>
+                <input type="text" name="url" placeholder="例如 store 或 https://..." required>
+                <div class="hint" style="margin-top:4px;">站内相对路径可直接写 store、article/xxx。</div>
+            </div>
+            <div class="form-group" style="align-self:flex-end;">
+                <button type="submit" class="btn btn-primary">添加</button>
+            </div>
+        </form>
     <?php else: ?>
         <form method="post" action="">
             <?php echo csrf_field(); ?>

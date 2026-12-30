@@ -236,6 +236,11 @@ if (!function_exists('setting')) {
             return (string)$GLOBALS['wp_theme_preview'];
         }
         static $cache = null;
+        // 同一次请求中保存过设置后立即失效，避免读到旧值
+        if (!empty($GLOBALS['wp_settings_dirty'])) {
+            $cache = null;
+            $GLOBALS['wp_settings_dirty'] = false;
+        }
         if ($cache === null) {
             $cache = [];
             try {
@@ -249,6 +254,26 @@ if (!function_exists('setting')) {
             }
         }
         return $cache[$key] ?? $default;
+    }
+}
+
+if (!function_exists('can_upload_attachments')) {
+    /**
+     * 当前用户等级是否允许上传附件
+     * 权限在「系统设置 → 权限 → 附件权限」中配置，管理员始终允许
+     */
+    function can_upload_attachments(?string $role = null): bool
+    {
+        $role = $role ?? (string)(\App\Core\Auth::user()['role'] ?? '');
+        if ($role === '' || $role === 'admin') {
+            return true;
+        }
+        $raw = (string)setting('upload_roles', '');
+        $roles = $raw === '' ? ['admin', 'editor', 'author'] : json_decode($raw, true);
+        if (!is_array($roles)) {
+            $roles = ['admin', 'editor', 'author'];
+        }
+        return in_array($role, $roles, true);
     }
 }
 

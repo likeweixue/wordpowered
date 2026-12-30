@@ -3101,3 +3101,9 @@ body.sidebar-collapsed .sidebar .nav-dot {
 }
 .variant-row .variant-del:hover { color: #b91c1c; border-color: #b91c1c; }
 .variant-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* 列表封面：后台表格里的缩略图固定尺寸，避免大图撑破行高 */
+.data-table td.col-cover > img {
+    display: block; width: 88px; height: 60px;
+    object-fit: cover; border-radius: 0;
+}

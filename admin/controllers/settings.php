@@ -100,6 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'default_role' => $_POST['default_role'] ?? 'subscriber',
                 'registration_audit' => isset($_POST['registration_audit']) ? '1' : '0',
                 'allow_user_post' => isset($_POST['allow_user_post']) ? '1' : '0',
+                'show_front_avatar' => isset($_POST['show_front_avatar']) ? '1' : '0',
                 'reserved_usernames' => trim($_POST['reserved_usernames'] ?? ''),
                 'register_agreement_page' => trim($_POST['register_agreement_page'] ?? ''),
             ]);
@@ -169,6 +170,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             Setting::save([
                 'store_enabled' => isset($_POST['store_enabled']) ? '1' : '0',
             ]);
+        } elseif ($tab === 'permissions') {
+            $reviewRoles = [];
+            foreach (['subscriber', 'author', 'editor'] as $roleKey) {
+                $reviewers = array_values(array_unique(array_filter(array_map(
+                    'intval',
+                    (array)($_POST['review_' . $roleKey . '_reviewers'] ?? [])
+                ))));
+                $reviewRoles[$roleKey] = [
+                    'enabled'   => isset($_POST['review_' . $roleKey . '_enabled']) ? 1 : 0,
+                    'reviewers' => $reviewers,
+                ];
+            }
+            $uploadRoles = array_values(array_intersect(
+                array_map('strval', (array)($_POST['upload_roles'] ?? [])),
+                ['admin', 'editor', 'author', 'subscriber']
+            ));
+            Setting::save([
+                'post_review_enabled' => isset($_POST['post_review_enabled']) ? '1' : '0',
+                'post_review_roles'   => json_encode($reviewRoles, JSON_UNESCAPED_UNICODE),
+                'upload_roles'        => json_encode($uploadRoles),
+            ]);
         } else {
             Setting::save([
                 'site_name' => trim($_POST['site_name'] ?? ''),
@@ -197,6 +219,7 @@ $tabs = [
     'personal' => '个性化',
     'notice' => '通知',
     'advanced' => '高级功能',
+    'permissions' => '权限',
 ];
 
 ob_start();
@@ -336,6 +359,17 @@ ob_start();
                     <span class="switch-track"></span>
                 </span>
             </label>
+        </div>
+        <div class="form-group">
+            <label>前台头像</label>
+            <label class="switch-field" style="margin-top:8px;">
+                <span class="switch-field-label">在前台顶部显示当前登录用户的头像</span>
+                <span class="switch">
+                    <input type="checkbox" name="show_front_avatar" value="1" <?php echo setting('show_front_avatar', '1') === '1' ? 'checked' : ''; ?>>
+                    <span class="switch-track"></span>
+                </span>
+            </label>
+            <p class="hint">开启后，已登录用户在页面右上角看到自己的头像，点击进入个人中心；未登录时显示默认头像，点击前往登录。</p>
         </div>
         <div class="form-group">
             <label>新用户默认用户组</label>
@@ -620,6 +654,109 @@ ob_start();
             <div class="hint" style="margin-top:4px;">开启后，侧边栏才会出现「商店」菜单（全局、商品、订单、商店用户、促销、售后服务）。只用来发文章的话保持关闭即可。</div>
         </div>
         <button type="submit" class="btn btn-primary">保存高级功能设置</button>
+    </form>
+    <?php elseif ($tab === 'permissions'): ?>
+    <!-- 权限：文章审核与附件上传 -->
+    <?php
+    $permUsers = Database::fetchAll(
+        "SELECT id, username, nickname, role FROM users
+         ORDER BY FIELD(role, 'admin', 'editor', 'author', 'subscriber'), id ASC"
+    );
+    $reviewConf = json_decode((string)setting('post_review_roles', ''), true);
+    if (!is_array($reviewConf)) {
+        $reviewConf = [];
+    }
+    $permUploadRoles = json_decode((string)setting('upload_roles', ''), true);
+    if (!is_array($permUploadRoles) || !$permUploadRoles) {
+        $permUploadRoles = ['admin', 'editor', 'author'];
+    }
+    $permRoleLabels = ['subscriber' => '订阅者', 'author' => '作者', 'editor' => '编辑', 'admin' => '管理员'];
+    $permRoleHints = [
+        'subscriber' => '仅能阅读与评论的注册用户',
+        'author'     => '可以撰写并管理自己文章的用户',
+        'editor'     => '可以管理全部内容的用户',
+    ];
+    ?>
+    <style>
+        .perm-role { border: 1px solid var(--cf-border); padding: 12px 14px; margin-bottom: 12px; }
+        .perm-role-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+        .perm-role-head strong { font-size: 14px; }
+        .perm-role-head .switch-field { margin: 0; }
+        .perm-reviewers {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 6px 12px; margin-top: 10px; padding-top: 10px;
+            border-top: 1px dashed var(--cf-border); max-height: 190px; overflow-y: auto;
+        }
+        .perm-user { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--cf-text); }
+        .perm-user input { margin: 0; }
+        .perm-user-role { font-size: 11px; color: var(--cf-text-muted); }
+    </style>
+    <form method="post" action="">
+        <?php echo csrf_field(); ?>
+        <input type="hidden" name="tab" value="permissions">
+        <h3 style="margin:0 0 12px;">文章权限</h3>
+        <div class="form-group">
+            <label class="switch-field">
+                <span class="switch-field-label">开启文章审核</span>
+                <span class="switch">
+                    <input type="checkbox" name="post_review_enabled" value="1" <?php echo setting('post_review_enabled', '0') === '1' ? 'checked' : ''; ?>>
+                    <span class="switch-track"></span>
+                </span>
+            </label>
+            <div class="hint" style="margin-top:6px;">开启后，被勾选的用户等级发布文章需要依次通过所选审核人才能上线；管理员发布不受限制。审核入口在后台「审核」页。</div>
+        </div>
+        <?php foreach (['subscriber', 'author', 'editor'] as $permRole): ?>
+        <div class="perm-role">
+            <div class="perm-role-head">
+                <div>
+                    <strong><?php echo e($permRoleLabels[$permRole]); ?></strong>
+                    <div class="hint" style="margin:2px 0 0;"><?php echo e($permRoleHints[$permRole]); ?></div>
+                </div>
+                <label class="switch-field">
+                    <span class="switch-field-label">该等级投稿需要审核</span>
+                    <span class="switch">
+                        <input type="checkbox" name="review_<?php echo e($permRole); ?>_enabled" value="1"
+                            <?php echo !empty($reviewConf[$permRole]['enabled']) ? 'checked' : ''; ?>>
+                        <span class="switch-track"></span>
+                    </span>
+                </label>
+            </div>
+            <div class="perm-reviewers">
+                <?php if (!$permUsers): ?>
+                    <span class="hint">暂无用户。</span>
+                <?php endif; ?>
+                <?php foreach ($permUsers as $permUser): ?>
+                    <?php
+                    $permSelected = in_array((int)$permUser['id'], array_map('intval', (array)($reviewConf[$permRole]['reviewers'] ?? [])), true);
+                    ?>
+                    <label class="perm-user">
+                        <input type="checkbox" name="review_<?php echo e($permRole); ?>_reviewers[]" value="<?php echo (int)$permUser['id']; ?>" <?php echo $permSelected ? 'checked' : ''; ?>>
+                        <span>
+                            <?php echo e(($permUser['nickname'] ?? '') !== '' ? $permUser['nickname'] : $permUser['username']); ?>
+                            <span class="perm-user-role"><?php echo e($permRoleLabels[$permUser['role']] ?? $permUser['role']); ?></span>
+                        </span>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+            <div class="hint" style="margin-top:8px;">勾选的审核人将按用户列表顺序依次审核（编辑 → 作者 → 订阅者）；不勾选审核人时默认由全部管理员审核。</div>
+        </div>
+        <?php endforeach; ?>
+        <h3 style="margin:22px 0 12px;">附件权限</h3>
+        <div class="form-group">
+            <label>允许上传附件的用户等级</label>
+            <div class="perm-reviewers" style="border-top:0; padding-top:0; margin-top:8px; max-height:none;">
+                <?php foreach (['admin', 'editor', 'author', 'subscriber'] as $permUpRole): ?>
+                    <label class="perm-user">
+                        <input type="checkbox" name="upload_roles[]" value="<?php echo e($permUpRole); ?>"
+                            <?php echo in_array($permUpRole, $permUploadRoles, true) ? 'checked' : ''; ?>
+                            <?php echo $permUpRole === 'admin' ? 'disabled checked' : ''; ?>>
+                        <span><?php echo e($permRoleLabels[$permUpRole] ?? $permUpRole); ?></span>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+            <div class="hint" style="margin-top:8px;">管理员始终可以上传；未勾选的等级在编辑器与附件库中上传附件/封面时会被拒绝。</div>
+        </div>
+        <button type="submit" class="btn btn-primary">保存权限设置</button>
     </form>
     <?php else: ?>
     <!-- 站点设置 -->

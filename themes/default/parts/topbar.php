@@ -59,6 +59,20 @@ $currentSiteName = setting('site_name', 'Wordpowered');
                 <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M21.64 13a1 1 0 0 0-1.05-.14 8.05 8.05 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05z"/></svg>
                 <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 1.5a1 1 0 0 1 1 1v1.5a1 1 0 1 1-2 0V2.5a1 1 0 0 1 1-1zM5.6 3.2a1 1 0 0 1 1.4 0l1.1 1.1a1 1 0 0 1-1.4 1.4L5.6 4.6a1 1 0 0 1 0-1.4zm12.8 0a1 1 0 0 1 0 1.4l-1.1 1.1a1 1 0 1 1-1.4-1.4l1.1-1.1a1 1 0 0 1 1.4 0zM12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM1.5 11a1 1 0 0 1 1-1H4a1 1 0 1 1 0 2H2.5a1 1 0 0 1-1-1zm17 0a1 1 0 0 1 1-1h1.5a1 1 0 1 1 0 2H19.5a1 1 0 0 1-1-1zM5.6 19.4a1 1 0 0 1 1.4 0l1.1 1.1a1 1 0 0 1-1.4 1.4l-1.1-1.1a1 1 0 0 1 0-1.4zm12.8 0a1 1 0 0 1 0 1.4l-1.1 1.1a1 1 0 0 1-1.4-1.4l1.1-1.1a1 1 0 0 1 1.4 0zM12 20.5a1 1 0 0 1 1 1V23a1 1 0 1 1-2 0v-1.5a1 1 0 0 1 1-1z"/></svg>
             </button>
+            <?php $fpUser = \App\Core\Auth::user(); ?>
+            <?php if ($fpUser && setting('show_front_avatar', '1') === '1'): ?>
+            <a class="header-avatar" href="<?php echo url('admin/index.php?page=profile'); ?>" title="<?php echo e($fpUser['username'] ?? '个人中心'); ?>">
+                <?php if (!empty($fpUser['avatar'])): ?>
+                    <img src="<?php echo e(url($fpUser['avatar'])); ?>" alt="">
+                <?php else: ?>
+                    <span class="header-avatar-fallback"><?php echo e(mb_substr((string)($fpUser['username'] ?? 'U'), 0, 1)); ?></span>
+                <?php endif; ?>
+            </a>
+            <?php elseif (!$fpUser): ?>
+            <a class="header-avatar" href="<?php echo url('admin/login.php'); ?>" title="登录">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2.6a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2zm0 14.6a7.6 7.6 0 0 1-5.4-2.24c.5-1.9 3.01-2.96 5.4-2.96s4.9 1.06 5.4 2.96A7.6 7.6 0 0 1 12 19.2z"/></svg>
+            </a>
+            <?php endif; ?>
             <button class="nav-toggle" onclick="document.getElementById('main-nav').classList.toggle('open')">☰</button>
         </div>
     </div>

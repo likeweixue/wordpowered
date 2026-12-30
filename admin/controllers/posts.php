@@ -81,6 +81,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($action === 'toggle_visibility') {
                 $newStatus = $p['status'] === 'published' ? 'draft' : 'published';
+                if ($newStatus === 'published' && \App\Models\PostReview::needsReview(Auth::user() ?? [])) {
+                    // 需要审核：不直接上线，改为提交审核
+                    \App\Models\PostReview::submit((int)$p['id'], Auth::user() ?? []);
+                    $wpJson(['ok' => true, 'status' => 'draft', 'review' => true]);
+                }
                 Post::update($p['id'], ['status' => $newStatus]);
                 $wpJson(['ok' => true, 'status' => $newStatus]);
             }
@@ -211,6 +216,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $publish = $action === 'bulk_publish';
                 $now = date('Y-m-d H:i:s');
                 $changed = 0;
+                // 需要审核的用户批量发布时，改为批量提交审核
+                $wpBulkReviewUser = Auth::user() ?? [];
+                $wpBulkNeedReview = $publish && \App\Models\PostReview::needsReview($wpBulkReviewUser);
                 $db = Database::getInstance();
                 $db->beginTransaction();
                 try {
@@ -221,6 +229,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                         // 只处理状态不一致的文章，其余保持原状
                         if (($p['status'] === 'published') === $publish) {
+                            continue;
+                        }
+                        if ($wpBulkNeedReview) {
+                            \App\Models\PostReview::submit((int)$id, $wpBulkReviewUser);
+                            $changed++;
                             continue;
                         }
                         $data = ['status' => $publish ? 'published' : 'draft'];
@@ -244,7 +257,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $changed++;
                     }
                     $db->commit();
-                    if ($changed > 0) {
+                    if ($changed > 0 && $wpBulkNeedReview) {
+                        flash('success', '已提交 ' . $changed . ' 篇文章审核，通过后才会在前台显示。');
+                    } elseif ($changed > 0) {
                         flash('success', ($publish ? '已发布 ' : '已取消发布 ') . $changed . ' 篇文章，其余所选文章保持原状态。');
                     } else {
                         flash('error', $publish ? '所选文章均已是发布状态，无需变更。' : '所选文章均已是私密状态，无需变更。');

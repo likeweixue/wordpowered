@@ -57,6 +57,14 @@ if ($isAdmin && !$selfMode) {
 
 $pageTitle = '仪表盘';
 
+// 待审核文章（管理员看全部，其他用户只看轮到自己的）
+$pendingReviews = 0;
+try {
+    $pendingReviews = \App\Models\PostReview::pendingCountFor($uid, $isAdmin && !$selfMode);
+} catch (\Throwable $e) {
+    $pendingReviews = 0;
+}
+
 ob_start();
 ?>
 <div class="card">
@@ -94,6 +102,14 @@ ob_start();
         <div class="stat-card">
             <div class="stat-info"><div class="stat-value"><?php echo $pendingComments; ?></div><div class="stat-label">待审核评论</div></div>
         </div>
+        <?php if ($pendingReviews > 0 || \App\Models\PostReview::config()['enabled']): ?>
+        <div class="stat-card">
+            <div class="stat-info">
+                <div class="stat-value"><a href="<?php echo url('admin/index.php?page=reviews'); ?>" style="color:inherit; text-decoration:none;"><?php echo $pendingReviews; ?></a></div>
+                <div class="stat-label">待审核文章</div>
+            </div>
+        </div>
+        <?php endif; ?>
         <div class="stat-card">
             <div class="stat-info"><div class="stat-value"><?php echo $categoryCount; ?></div><div class="stat-label">分类</div></div>
         </div>
@@ -111,6 +127,7 @@ ob_start();
     <div class="card-header"><span class="card-title">快速操作</span></div>
     <div class="quick-actions">
         <a href="<?php echo url('admin/index.php?page=post_edit'); ?>" class="btn btn-sm btn-secondary">写文章</a>
+        <a href="<?php echo url('admin/index.php?page=reviews'); ?>" class="btn btn-sm btn-secondary">审核文章<?php echo $pendingReviews > 0 ? '（' . $pendingReviews . '）' : ''; ?></a>
         <a href="<?php echo url('admin/index.php?page=page_edit'); ?>" class="btn btn-sm btn-secondary">创建页面</a>
         <a href="<?php echo url('admin/index.php?page=users&new=1'); ?>" class="btn btn-sm btn-secondary">创建用户</a>
         <a href="<?php echo url('admin/index.php?page=categories'); ?>" class="btn btn-sm btn-secondary">创建分类</a>

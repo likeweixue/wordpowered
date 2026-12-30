@@ -26,6 +26,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'uploa
         echo json_encode(['ok' => false, 'error' => '未选择文件'], JSON_UNESCAPED_UNICODE);
         exit;
     }
+    if (!can_upload_attachments()) {
+        echo json_encode(['ok' => false, 'error' => '当前用户等级没有上传附件的权限'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     $up = Upload::file($_FILES['file']);
     if ($up['success']) {
         Attachment::create([
@@ -47,6 +51,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'uploa
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['file'])) {
     if (!Csrf::verify($_POST['_token'] ?? '')) {
         flash('error', 'CSRF 校验失败。');
+    } elseif (!can_upload_attachments()) {
+        flash('error', '当前用户等级没有上传附件的权限。');
     } else {
         $up = Upload::file($_FILES['file']);
         if ($up['success']) {

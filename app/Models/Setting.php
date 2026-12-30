@@ -25,5 +25,7 @@ class Setting
                 Database::execute('INSERT INTO settings (`key`, `value`) VALUES (?, ?)', [$key, (string)$value]);
             }
         }
+        // 通知 setting() 丢弃本次请求内的缓存
+        $GLOBALS['wp_settings_dirty'] = true;
     }
 }

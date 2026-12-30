@@ -7,13 +7,32 @@ $activeTag = $opts['tag']['slug'] ?? '';
 ?>
 <main class="container">
     <div class="store-page">
-        <header class="store-head">
-            <h1 class="store-title"><?php echo e($title ?? '商店'); ?></h1>
+        <div class="store-navrow">
+            <nav class="store-mainnav">
+                <?php
+                $storeMenu = \App\Models\Menu::byLocation('store');
+                if ($storeMenu):
+                    foreach ($storeMenu as $mi):
+                        $miUrl = (string)($mi['url'] ?? '');
+                        $miHref = preg_match('#^https?://#i', $miUrl) ? $miUrl : url($miUrl);
+                        $isCur = $miHref !== '' && rtrim($miHref, '/') === rtrim(url('store'), '/');
+                        ?>
+                        <a href="<?php echo e($miHref); ?>" class="store-cat<?php echo $isCur ? ' active' : ''; ?>"><?php echo e($mi['title'] ?? ''); ?></a>
+                        <?php
+                    endforeach;
+                else:
+                    ?>
+                    <a href="<?php echo url('store'); ?>" class="store-cat active">商店</a>
+                    <a href="<?php echo url('store'); ?>" class="store-cat">购物车</a>
+                    <?php
+                endif;
+                ?>
+            </nav>
             <form method="get" action="<?php echo url('store'); ?>" class="store-search">
                 <input type="text" name="q" value="<?php echo e($search ?? ''); ?>" placeholder="搜索商品...">
                 <button type="submit">搜索</button>
             </form>
-        </header>
+        </div>
 
         <?php if (!empty($storeCategories)): ?>
         <nav class="store-cats">

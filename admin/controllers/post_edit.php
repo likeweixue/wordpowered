@@ -163,6 +163,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // AJAX：上传附件（插入面板用）
     if (($_POST['action'] ?? '') === 'upload_ajax') {
         header('Content-Type: application/json');
+        if (!can_upload_attachments()) {
+            echo json_encode(['ok' => false, 'error' => '当前用户等级没有上传附件的权限']);
+            exit;
+        }
         if (empty($_FILES['file'])) {
             echo json_encode(['ok' => false, 'error' => '未选择文件']);
             exit;
@@ -265,8 +269,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $customPublishedAt = date('Y-m-d H:i:s', $ts);
         }
     }
+    $wpReviewUser = Auth::user() ?? [];
+    $wpNeedReview = \App\Models\PostReview::needsReview($wpReviewUser);
+
     if ($post) {
         if ($status === 'published') {
+            if ($wpNeedReview) {
+                // 需要审核：内容先保存为草稿并提交审核，通过后才会出现在前台
+                if ($post['status'] === 'published') {
+                    Post::update($post['id'], [
+                        'draft_title' => $title,
+                        'draft_content' => $content,
+                        'draft_content_type' => $contentType,
+                        'draft_excerpt' => $excerpt,
+                        'category_id' => $categoryId > 0 ? $categoryId : null,
+                        'cover' => $cover,
+                    ]);
+                } else {
+                    $data = $baseData;
+                    $data['status'] = 'draft';
+                    Post::update($post['id'], $data);
+                }
+                Post::syncTags($post['id'], $tagIds);
+                \App\Models\PostReview::submit((int)$post['id'], $wpReviewUser);
+                flash('success', '已提交审核，审核通过后前端才会显示。');
+                redirect('admin/index.php?page=posts' . $selfSuffix);
+            }
             // 发布：把编辑内容（可能来自草稿字段）合并到线上，清空草稿，记录发布时间
             $data = $baseData;
             $data['status'] = 'published';
@@ -304,7 +332,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } else {
         $data = $baseData;
-        $data['status'] = $status === 'published' ? 'published' : 'draft';
+        $data['status'] = ($status === 'published' && !$wpNeedReview) ? 'published' : 'draft';
         if ($data['status'] === 'published') {
             $data['published_at'] = $customPublishedAt !== '' ? $customPublishedAt : $now;
         }
@@ -312,6 +340,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newId = Post::create($data);
         Post::syncTags($newId, $tagIds);
         PostRevision::record((int)$newId, $baseData, (string)$data['status'], Auth::id());
+        if ($status === 'published' && $wpNeedReview) {
+            \App\Models\PostReview::submit($newId, $wpReviewUser);
+            flash('success', '已提交审核，审核通过后前端才会显示。');
+            redirect('admin/index.php?page=posts' . $selfSuffix);
+        }
         flash('success', $data['status'] === 'published' ? '文章已发布。' : '文章已保存。');
         if ($data['status'] === 'published') {
             wp_after_publish_redirect($slug, (int)$newId, $selfSuffix);

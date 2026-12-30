@@ -36,6 +36,7 @@ function admin_icon(string $name): string
         'gift'     => 'gift',
         'gear'     => 'settings',
         'send'     => 'send',
+        'check'    => 'check',
     ];
     return wp_icon_svg($icons[$name] ?? 'file', 18);
 }
