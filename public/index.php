@@ -117,8 +117,62 @@ function store_price_info(array $product): array
     ];
 }
 
-// ===== 购物车（会话存储）=====
+// ===== 虚拟货币 =====
 
+/** 虚拟货币支付是否开启 */
+function store_wallet_enabled(): bool
+{
+    return setting('store_wallet_enabled', '1') === '1';
+}
+
+/**
+ * 用虚拟货币余额支付订单：扣款后自动发货
+ * @return array{ok:bool,error?:string}
+ */
+function store_pay_with_wallet(array $order, int $userId): array
+{
+    if (!store_wallet_enabled()) {
+        return ['ok' => false, 'error' => '虚拟货币支付暂未开启。'];
+    }
+    if ((int)($order['user_id'] ?? 0) !== $userId) {
+        return ['ok' => false, 'error' => '无权操作该订单。'];
+    }
+    if ((string)$order['status'] !== 'pending') {
+        return ['ok' => false, 'error' => '该订单当前状态不能支付。'];
+    }
+    $amount = round((float)$order['amount'], 2);
+    if ($amount <= 0) {
+        return ['ok' => false, 'error' => '订单金额异常。'];
+    }
+    // 先把订单改到 paid，避免并发重复扣款
+    $affected = \App\Core\Database::execute(
+        "UPDATE store_orders SET status = 'paid', pay_method = 'wallet', paid_at = NOW() WHERE id = ? AND status = 'pending'",
+        [(int)$order['id']]
+    );
+    if ($affected !== 1) {
+        return ['ok' => false, 'error' => '该订单已处理，请刷新页面。'];
+    }
+    $result = \App\Models\Wallet::change(
+        $userId,
+        -$amount,
+        'consume',
+        'order',
+        (int)$order['id'],
+        '购买 ' . (string)$order['product_title']
+    );
+    if (empty($result['ok'])) {
+        \App\Core\Database::execute("UPDATE store_orders SET status = 'pending', paid_at = NULL WHERE id = ?", [(int)$order['id']]);
+        $message = (string)($result['error'] ?? '支付失败。');
+        if ($message === '余额不足。') {
+            $message = '虚拟货币余额不足，请先到个人中心 → 虚拟货币充值。';
+        }
+        return ['ok' => false, 'error' => $message];
+    }
+    StoreOrder::ship((int)$order['id']);
+    return ['ok' => true];
+}
+
+// ===== 购物车（会话存储）=====
 function wp_cart(): array
 {
     $items = $_SESSION['wp_cart'] ?? [];
@@ -841,6 +895,17 @@ if ($path === '/' || $path === '/index.php') {
                         }
                     }
                     if ($error === '') {
+                        $payMethod = ($_POST['pay_method'] ?? '') === 'wallet' ? 'wallet' : 'qr';
+                        $payTotal = round(max(0, $amount - $discount), 2);
+                        if ($payMethod === 'wallet') {
+                            if (!store_wallet_enabled()) {
+                                $error = '虚拟货币支付暂未开启。';
+                            } elseif (\App\Models\Wallet::balance($userId) < $payTotal) {
+                                $error = '虚拟货币余额不足（当前 ¥' . number_format(\App\Models\Wallet::balance($userId), 2) . '，需 ¥' . number_format($payTotal, 2) . '），请先到个人中心充值。';
+                            }
+                        }
+                    }
+                    if ($error === '') {
                         $addressSnapshot = '';
                         $addressId = (int)($_POST['address_id'] ?? 0);
                         if ($addressId > 0) {
@@ -860,14 +925,23 @@ if ($path === '/' || $path === '/index.php') {
                             'product_title'    => $product['title'] . ($variant !== null ? ' · ' . $variant['name'] : ''),
                             'product_cover'    => $product['cover'],
                             'quantity'         => $qty,
-                            'amount'           => max(0, $amount - $discount),
+                            'amount'           => $payTotal,
                             'coupon_id'        => $couponId,
                             'discount_amount'  => $discount,
                             'status'           => 'pending',
+                            'pay_method'       => $payMethod,
                             'buyer_note'       => $buyerNote,
                             'address_snapshot' => $addressSnapshot,
                         ]);
                         $created = StoreOrder::find($orderId);
+                        if ($payMethod === 'wallet' && $created !== null) {
+                            $payResult = store_pay_with_wallet($created, $userId);
+                            if (!empty($payResult['ok'])) {
+                                flash('success', '支付成功，已自动发货，请查看发货内容。');
+                            } else {
+                                flash('error', (string)($payResult['error'] ?? '支付失败，请稍后重试。'));
+                            }
+                        }
                         redirect('store/order/' . $created['order_no']);
                     }
                 }
@@ -900,6 +974,13 @@ if ($path === '/' || $path === '/index.php') {
                 $tradeNo = mb_substr(trim((string)($_POST['trade_no'] ?? '')), 0, 160);
                 StoreOrder::update((int)$order['id'], ['trade_no' => $tradeNo]);
                 flash('success', '交易单号已提交，等待站长核实。');
+            } elseif ($act === 'pay_wallet' && $isOwner) {
+                $payResult = store_pay_with_wallet($order, (int)Auth::id());
+                if (!empty($payResult['ok'])) {
+                    flash('success', '支付成功，已自动发货，请查看发货内容。');
+                } else {
+                    flash('error', (string)($payResult['error'] ?? '支付失败。'));
+                }
             } elseif ($act === 'cancel' && $isOwner && in_array($order['status'], ['pending', 'paid'], true)) {
                 StoreOrder::update((int)$order['id'], ['status' => 'cancelled', 'cancelled_at' => date('Y-m-d H:i:s')]);
                 flash('success', '订单已取消。');

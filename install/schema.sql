@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `security_settings` TEXT NULL,
   `store_status` VARCHAR(20) NOT NULL DEFAULT 'normal',
   `store_vip` TINYINT(1) NOT NULL DEFAULT 0,
+  `balance` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_username` (`username`)
@@ -333,6 +334,7 @@ CREATE TABLE IF NOT EXISTS `store_orders` (
   `coupon_id` INT UNSIGNED NULL,
   `discount_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   `status` VARCHAR(20) NOT NULL DEFAULT 'pending',
+  `pay_method` VARCHAR(20) NOT NULL DEFAULT 'qr',
   `trade_no` VARCHAR(160) NOT NULL DEFAULT '',
   `buyer_note` VARCHAR(500) NOT NULL DEFAULT '',
   `address_snapshot` TEXT NULL,
@@ -407,6 +409,41 @@ CREATE TABLE IF NOT EXISTS `store_aftersale_logs` (
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_aftersale` (`aftersale_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 虚拟货币充值申请
+CREATE TABLE IF NOT EXISTS `store_recharges` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `recharge_no` VARCHAR(64) NOT NULL,
+  `user_id` INT UNSIGNED NOT NULL,
+  `amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `method` VARCHAR(20) NOT NULL DEFAULT 'alipay',
+  `payer_order_no` VARCHAR(160) NOT NULL DEFAULT '',
+  `status` VARCHAR(20) NOT NULL DEFAULT 'pending',
+  `admin_note` VARCHAR(255) NOT NULL DEFAULT '',
+  `reviewed_by` INT UNSIGNED NULL,
+  `reviewed_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_recharge_no` (`recharge_no`),
+  KEY `idx_user` (`user_id`),
+  KEY `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 虚拟货币流水
+CREATE TABLE IF NOT EXISTS `store_wallet_logs` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id` INT UNSIGNED NOT NULL,
+  `type` VARCHAR(20) NOT NULL DEFAULT 'adjust',
+  `amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `balance_after` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `ref_type` VARCHAR(20) NOT NULL DEFAULT '',
+  `ref_id` INT UNSIGNED NOT NULL DEFAULT 0,
+  `remark` VARCHAR(255) NOT NULL DEFAULT '',
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_user` (`user_id`),
+  KEY `idx_type` (`type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

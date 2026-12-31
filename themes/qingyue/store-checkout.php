@@ -46,6 +46,20 @@
                     <label>买家备注（可选）</label>
                     <input type="text" name="buyer_note" placeholder="给站长留言">
                 </div>
+                <?php
+                $walletEnabled = setting('store_wallet_enabled', '1') === '1';
+                $walletBalance = \App\Models\Wallet::balance((int)\App\Core\Auth::id());
+                ?>
+                <?php if ($walletEnabled): ?>
+                <div class="form-group">
+                    <label>支付方式</label>
+                    <select name="pay_method">
+                        <option value="qr">收款码转账（提交订单号，站长确认后发货）</option>
+                        <option value="wallet">虚拟货币余额（自动发货，当前余额 ¥<?php echo number_format($walletBalance, 2); ?>）</option>
+                    </select>
+                    <p class="store-hint" style="margin-top:6px;">余额不足时请先去「个人中心 → 虚拟货币」充值。</p>
+                </div>
+                <?php endif; ?>
                 <button type="submit" class="btn-buy">提交订单</button>
             </form>
         </div>

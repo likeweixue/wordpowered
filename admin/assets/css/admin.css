@@ -3113,3 +3113,36 @@ body.sidebar-collapsed .sidebar .nav-dot {
     display: block; width: 88px; height: 60px;
     object-fit: cover; border-radius: 0;
 }
+
+/* ===== 虚拟货币（个人中心充值 / 后台审核） ===== */
+.wallet-summary {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 18px 20px; margin-bottom: 18px;
+    background: var(--cf-bg); border: 1px solid var(--cf-border);
+}
+.wallet-summary-label { font-size: 12.5px; color: var(--cf-text-muted); }
+.wallet-summary-value { font-size: 28px; font-weight: 700; line-height: 1.2; margin: 4px 0 6px; }
+.wallet-summary-tip { font-size: 12.5px; color: var(--cf-text-muted); }
+.wallet-recharge {
+    padding: 18px 20px; margin-bottom: 22px;
+    border: 1px solid var(--cf-border); background: var(--cf-surface);
+}
+.wallet-section-title { font-size: 14px; font-weight: 700; margin: 22px 0 10px; }
+.wallet-recharge .wallet-section-title { margin-top: 0; }
+.wallet-form { max-width: 560px; }
+.wallet-qr-list { display: flex; gap: 18px; margin: 4px 0 16px; }
+.wallet-qr-item { margin: 0; text-align: center; }
+.wallet-qr-item img {
+    display: block; width: 180px; height: 180px; object-fit: contain;
+    border: 1px solid var(--cf-border); background: #fff;
+}
+.wallet-qr-item figcaption { margin-top: 6px; font-size: 12.5px; color: var(--cf-text-muted); }
+
+/* 商店支付设置：支付接口分区标题 */
+.pay-section-title {
+    display: flex; align-items: center; gap: 8px;
+    margin: 24px 0 12px; padding-bottom: 8px;
+    font-size: 14px; font-weight: 700;
+    border-bottom: 1px solid var(--cf-border);
+}
+.pay-section-title:first-of-type { margin-top: 0; }

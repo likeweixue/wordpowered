@@ -13,6 +13,8 @@ use App\Models\StoreOrder;
 use App\Models\StoreAddress;
 use App\Models\StoreCoupon;
 use App\Models\StoreAftersale;
+use App\Models\StoreRecharge;
+use App\Models\Wallet;
 
 $pageTitle = '我的';
 
@@ -360,6 +362,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('success', '留言已发送。');
             }
             redirect('admin/index.php?page=profile&open_aftersale=' . $ticketId);
+        } elseif ($action === 'wallet_recharge') {
+            $amount = round((float)($_POST['amount'] ?? 0), 2);
+            $method = isset(StoreRecharge::METHOD_LABELS[$_POST['method'] ?? '']) ? (string)$_POST['method'] : '';
+            $payerOrderNo = trim((string)($_POST['payer_order_no'] ?? ''));
+            $minRecharge = max(0.01, (float)setting('store_wallet_min_recharge', '1'));
+            if ($method === '') {
+                flash('error', '请选择支付方式。');
+            } elseif ($amount < $minRecharge) {
+                flash('error', '充值金额不能低于 ¥' . number_format($minRecharge, 2) . '。');
+            } elseif (mb_strlen($payerOrderNo) < 4) {
+                flash('error', '请填写支付订单号（可只填后 6 位）。');
+            } else {
+                StoreRecharge::create([
+                    'user_id'        => (int)$user['id'],
+                    'amount'         => $amount,
+                    'method'         => $method,
+                    'payer_order_no' => $payerOrderNo,
+                ]);
+                flash('success', '充值申请已提交，管理员确认到账后会自动加到你的虚拟货币余额。');
+            }
+            redirect('admin/index.php?page=profile&view=store&panel=panel-wallet');
         } elseif ($action === 'add_aftersale') {
             $orderId = (int)($_POST['order_id'] ?? 0);
             $content = trim((string)($_POST['content'] ?? ''));
@@ -390,10 +413,16 @@ $myTickets = [];
 $openAftersale = null;
 $openAftersaleLogs = [];
 $availableCoupons = [];
+$walletBalance = 0.0;
+$myRecharges = [];
+$walletLogs = [];
 try {
     $myOrders = StoreOrder::paginate(1, 50, 'all', ['user_id' => (int)$user['id']])['items'];
     $myAddresses = StoreAddress::byUser((int)$user['id']);
     $myTickets = StoreAftersale::byUser((int)$user['id']);
+    $walletBalance = Wallet::balance((int)$user['id']);
+    $myRecharges = StoreRecharge::byUser((int)$user['id'], 30);
+    $walletLogs = Wallet::logs((int)$user['id'], 30);
     $openAftersaleId = (int)($_GET['open_aftersale'] ?? 0);
     if ($openAftersaleId > 0) {
         $ticket = StoreAftersale::find($openAftersaleId);
@@ -411,6 +440,19 @@ try {
     }
 } catch (\Throwable $e) {
     // 商店数据表可能尚未初始化
+}
+
+// 虚拟货币充值配置
+$walletEnabled = setting('store_wallet_enabled', '1') === '1';
+$walletRate = (float)setting('store_wallet_rate', '1');
+$walletMinRecharge = max(0.01, (float)setting('store_wallet_min_recharge', '1'));
+$walletNote = (string)setting('store_wallet_note', '');
+$walletAlipayQr = (string)setting('store_alipay_qr', '');
+$walletWechatQr = (string)setting('store_wechat_qr', '');
+$storePanel = (string)($_GET['panel'] ?? 'panel-orders');
+if (!in_array($storePanel, ['panel-orders', 'panel-coupons', 'panel-addresses', 'panel-aftersales', 'panel-wallet'], true)
+    || ($storePanel === 'panel-wallet' && !$walletEnabled)) {
+    $storePanel = 'panel-orders';
 }
 
 ob_start();
@@ -436,10 +478,13 @@ ob_start();
 <div class="card">
     <div class="theme-tabs profile-tabs">
         <?php if ($isStoreView): ?>
-            <button type="button" class="theme-tab active" data-panel="panel-orders" onclick="wp_switch_profile_tab(this)">订单</button>
-            <button type="button" class="theme-tab" data-panel="panel-coupons" onclick="wp_switch_profile_tab(this)">优惠券</button>
-            <button type="button" class="theme-tab" data-panel="panel-addresses" onclick="wp_switch_profile_tab(this)">地址</button>
-            <button type="button" class="theme-tab" data-panel="panel-aftersales" onclick="wp_switch_profile_tab(this)">售后</button>
+            <button type="button" class="theme-tab<?php echo $storePanel === 'panel-orders' ? ' active' : ''; ?>" data-panel="panel-orders" onclick="wp_switch_profile_tab(this)">订单</button>
+            <button type="button" class="theme-tab<?php echo $storePanel === 'panel-coupons' ? ' active' : ''; ?>" data-panel="panel-coupons" onclick="wp_switch_profile_tab(this)">优惠券</button>
+            <button type="button" class="theme-tab<?php echo $storePanel === 'panel-addresses' ? ' active' : ''; ?>" data-panel="panel-addresses" onclick="wp_switch_profile_tab(this)">地址</button>
+            <button type="button" class="theme-tab<?php echo $storePanel === 'panel-aftersales' ? ' active' : ''; ?>" data-panel="panel-aftersales" onclick="wp_switch_profile_tab(this)">售后</button>
+            <?php if ($walletEnabled): ?>
+            <button type="button" class="theme-tab<?php echo $storePanel === 'panel-wallet' ? ' active' : ''; ?>" data-panel="panel-wallet" onclick="wp_switch_profile_tab(this)">虚拟货币</button>
+            <?php endif; ?>
         <?php else: ?>
             <button type="button" class="theme-tab<?php echo $activeTab === 'panel-info' ? ' active' : ''; ?>" data-panel="panel-info" onclick="wp_switch_profile_tab(this)">个人信息</button>
             <button type="button" class="theme-tab<?php echo $activeTab === 'panel-notify' ? ' active' : ''; ?>" data-panel="panel-notify" onclick="wp_switch_profile_tab(this)">通知设置</button>
@@ -906,6 +951,123 @@ ob_start();
             <div class="empty"><p>还没有售后工单。</p></div>
         <?php endif; ?>
     </div>
+
+    <?php if ($walletEnabled): ?>
+    <!-- 虚拟货币 -->
+    <div class="profile-panel" id="panel-wallet" style="display:none;">
+        <?php
+        $walletMethods = [];
+        if ($walletAlipayQr !== '') { $walletMethods['alipay'] = '支付宝收款码'; }
+        if ($walletWechatQr !== '') { $walletMethods['wechat'] = '微信收款码'; }
+        $walletDefaultMethod = (string)array_key_first($walletMethods);
+        ?>
+        <div class="wallet-summary">
+            <div class="wallet-summary-main">
+                <div class="wallet-summary-label">虚拟货币余额</div>
+                <div class="wallet-summary-value">¥<?php echo number_format($walletBalance, 2); ?></div>
+                <div class="wallet-summary-tip">1 虚拟货币 = <?php echo number_format($walletRate, 2); ?> 元人民币，下单时选择「虚拟货币」可直接扣款并自动发货。</div>
+            </div>
+            <div class="wallet-summary-actions">
+                <button type="button" class="btn btn-primary" onclick="wp_toggle_panel('wallet-recharge-box')">充值</button>
+            </div>
+        </div>
+
+        <div class="wallet-recharge" id="wallet-recharge-box" style="display:none;">
+            <h3 class="wallet-section-title">充值虚拟货币</h3>
+            <?php if ($walletNote !== ''): ?><p class="hint"><?php echo nl2br(e($walletNote)); ?></p><?php endif; ?>
+            <?php if (!$walletMethods): ?>
+                <div class="empty"><p>站长还没有配置收款码，暂时无法自助充值，请直接联系站长。</p></div>
+            <?php else: ?>
+            <form method="post" action="" class="wallet-form">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="wallet_recharge">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>充值金额（元）</label>
+                        <input type="number" name="amount" min="<?php echo e(number_format($walletMinRecharge, 2, '.', '')); ?>" step="0.01" placeholder="例如 100" required>
+                        <div class="hint" style="margin-top:4px;">最低充值 ¥<?php echo number_format($walletMinRecharge, 2); ?>。</div>
+                    </div>
+                    <div class="form-group">
+                        <label>支付方式</label>
+                        <div class="wp-select"><select name="method" onchange="wp_wallet_pick_method(this.value)">
+                            <?php foreach ($walletMethods as $methodKey => $methodLabel): ?>
+                                <option value="<?php echo e($methodKey); ?>"><?php echo e($methodLabel); ?></option>
+                            <?php endforeach; ?>
+                        </select></div>
+                    </div>
+                </div>
+                <div class="wallet-qr-list">
+                    <?php if ($walletAlipayQr !== ''): ?>
+                        <figure class="wallet-qr-item" data-method="alipay" style="<?php echo $walletDefaultMethod === 'alipay' ? '' : 'display:none;'; ?>">
+                            <img src="<?php echo e(url($walletAlipayQr)); ?>" alt="支付宝收款码">
+                            <figcaption>支付宝收款码</figcaption>
+                        </figure>
+                    <?php endif; ?>
+                    <?php if ($walletWechatQr !== ''): ?>
+                        <figure class="wallet-qr-item" data-method="wechat" style="<?php echo $walletDefaultMethod === 'wechat' ? '' : 'display:none;'; ?>">
+                            <img src="<?php echo e(url($walletWechatQr)); ?>" alt="微信收款码">
+                            <figcaption>微信收款码</figcaption>
+                        </figure>
+                    <?php endif; ?>
+                </div>
+                <div class="form-group">
+                    <label>支付订单号</label>
+                    <input type="text" name="payer_order_no" placeholder="填写付款凭证里的订单号，可只填后 6 位" required>
+                </div>
+                <button type="submit" class="btn btn-primary">提交充值申请</button>
+                <p class="hint" style="margin-top:8px;">提交后需要站长核实到账，确认后金额自动加到余额。</p>
+            </form>
+            <?php endif; ?>
+        </div>
+
+        <h3 class="wallet-section-title">充值记录</h3>
+        <?php if ($myRecharges): ?>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>申请号</th><th>金额</th><th>支付方式</th><th>支付订单号</th><th>状态</th><th>提交时间</th></tr></thead>
+                <tbody>
+                <?php foreach ($myRecharges as $rc): ?>
+                    <tr>
+                        <td><code><?php echo e($rc['recharge_no']); ?></code></td>
+                        <td>¥<?php echo number_format((float)$rc['amount'], 2); ?></td>
+                        <td><?php echo e(StoreRecharge::methodLabel((string)$rc['method'])); ?></td>
+                        <td><code style="font-size:11px;"><?php echo e($rc['payer_order_no'] ?: '—'); ?></code></td>
+                        <td><span class="badge <?php echo StoreRecharge::STATUS_BADGES[$rc['status']] ?? 'badge-gray'; ?>"><?php echo e(StoreRecharge::label((string)$rc['status'])); ?></span></td>
+                        <td><?php echo e($rc['created_at']); ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php else: ?>
+            <div class="empty"><p>还没有充值记录。</p></div>
+        <?php endif; ?>
+
+        <h3 class="wallet-section-title">余额变动</h3>
+        <?php if ($walletLogs): ?>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>时间</th><th>类型</th><th>变动</th><th>变动后余额</th><th>备注</th></tr></thead>
+                <tbody>
+                <?php foreach ($walletLogs as $log): ?>
+                    <tr>
+                        <td><?php echo e($log['created_at']); ?></td>
+                        <td><span class="badge <?php echo $log['type'] === 'recharge' ? 'badge-green' : ($log['type'] === 'consume' ? 'badge-orange' : 'badge-gray'); ?>"><?php echo e(Wallet::label((string)$log['type'])); ?></span></td>
+                        <td style="font-weight:600; color:<?php echo (float)$log['amount'] >= 0 ? '#1a7f37' : '#c0392b'; ?>;">
+                            <?php echo ((float)$log['amount'] >= 0 ? '+' : '−') . '¥' . number_format(abs((float)$log['amount']), 2); ?>
+                        </td>
+                        <td>¥<?php echo number_format((float)$log['balance_after'], 2); ?></td>
+                        <td><?php echo e($log['remark'] ?: '—'); ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php else: ?>
+            <div class="empty"><p>还没有余额变动记录。</p></div>
+        <?php endif; ?>
+    </div>
+    <?php endif; ?>
 
     <!-- 新建工单 -->
     <div class="modal-overlay" id="aftersale-modal" style="display:none;">

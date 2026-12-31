@@ -126,6 +126,14 @@ function wp_store_sync_topbar(panel) {
     if (ticketBtn) { ticketBtn.style.display = (panel === 'panel-aftersales') ? '' : 'none'; }
 }
 
+// 虚拟货币充值：按支付方式显示对应收款码
+function wp_wallet_pick_method(method) {
+    var items = document.querySelectorAll('.wallet-qr-item');
+    items.forEach(function (item) {
+        item.style.display = (item.getAttribute('data-method') === method) ? '' : 'none';
+    });
+}
+
 // 后台搜索：放大镜展开 / 收起
 function wp_toggle_search(btn) {
     var form = btn.closest('.wp-search');

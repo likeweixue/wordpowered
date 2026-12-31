@@ -25,6 +25,7 @@ $payNote = (string)setting('store_pay_note', '');
                         <?php if ((float)$order['discount_amount'] > 0): ?><span class="store-price-original">已优惠 ¥<?php echo number_format((float)$order['discount_amount'], 2); ?></span><?php endif; ?>
                     </td></tr>
                     <tr><td>下单时间</td><td><?php echo e($order['created_at']); ?></td></tr>
+                    <tr><td>支付方式</td><td><?php echo e(StoreOrder::payMethodLabel((string)($order['pay_method'] ?? 'qr'))); ?></td></tr>
                     <?php if (!empty($order['address_snapshot'])): ?>
                         <tr><td>收货信息</td><td><?php echo e($order['address_snapshot']); ?></td></tr>
                     <?php endif; ?>
@@ -33,6 +34,28 @@ $payNote = (string)setting('store_pay_note', '');
         </div>
 
         <?php if ($order['status'] === 'pending'): ?>
+            <?php
+            $walletEnabled = setting('store_wallet_enabled', '1') === '1';
+            $walletBalance = \App\Models\Wallet::balance((int)\App\Core\Auth::id());
+            $orderAmount = (float)$order['amount'];
+            ?>
+            <?php if ($walletEnabled): ?>
+            <div class="store-pay-box">
+                <h2>虚拟货币支付</h2>
+                <?php if ($walletBalance >= $orderAmount): ?>
+                    <p class="store-hint">当前余额 ¥<?php echo number_format($walletBalance, 2); ?>，支付后立即自动发货。</p>
+                    <form method="post" action="" onsubmit="return confirm('使用虚拟货币余额支付 ¥<?php echo number_format($orderAmount, 2); ?>？支付成功后立即自动发货。')">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="action" value="pay_wallet">
+                        <button type="submit" class="btn-buy">使用虚拟货币支付 ¥<?php echo number_format($orderAmount, 2); ?></button>
+                    </form>
+                <?php else: ?>
+                    <p class="store-hint">当前余额 ¥<?php echo number_format($walletBalance, 2); ?>，不足支付本单 ¥<?php echo number_format($orderAmount, 2); ?>。
+                        <a href="<?php echo url('admin/index.php?page=profile&view=store&panel=panel-wallet'); ?>">去充值</a>
+                    </p>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
             <div class="store-pay-box">
                 <h2>扫码付款</h2>
                 <?php if ($payNote !== ''): ?><p class="store-hint"><?php echo e($payNote); ?></p><?php endif; ?>

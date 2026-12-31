@@ -5,11 +5,8 @@
 
 declare(strict_types=1);
 
-use App\Models\Product;
 use App\Models\StoreOrder;
-use App\Models\StoreCoupon;
 use App\Core\Csrf;
-use App\Core\Database;
 
 $pageTitle = '订单';
 
@@ -25,23 +22,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 StoreOrder::update($id, ['status' => 'paid', 'paid_at' => date('Y-m-d H:i:s')]);
                 flash('success', '已核实收款，订单转为待发货。');
             } elseif ($action === 'ship' && in_array($order['status'], ['paid', 'pending'], true)) {
-                $product = Product::find((int)$order['product_id']);
-                $deliveryText = trim((string)($_POST['delivery_text'] ?? ''));
-                $deliveryFile = trim((string)($_POST['delivery_file'] ?? ''));
-                if ($deliveryText === '' && $deliveryFile === '' && $product) {
-                    $deliveryText = (string)($product['delivery_text'] ?? '');
-                    $deliveryFile = (string)($product['delivery_file'] ?? '');
-                }
-                StoreOrder::update($id, [
-                    'status'           => 'shipped',
-                    'shipped_at'       => date('Y-m-d H:i:s'),
-                    'delivery_text'    => $deliveryText,
-                    'delivery_file'    => $deliveryFile,
-                ]);
-                Product::addSales((int)$order['product_id'], (int)$order['quantity']);
-                if (!empty($order['coupon_id'])) {
-                    StoreCoupon::markUsed((int)$order['coupon_id']);
-                }
+                StoreOrder::ship(
+                    $id,
+                    trim((string)($_POST['delivery_text'] ?? '')),
+                    trim((string)($_POST['delivery_file'] ?? ''))
+                );
                 flash('success', '已发货，买家现在可以查看发货内容。');
             } elseif ($action === 'complete' && $order['status'] === 'shipped') {
                 StoreOrder::update($id, ['status' => 'completed', 'completed_at' => date('Y-m-d H:i:s')]);
@@ -96,6 +81,7 @@ ob_start();
                     <tr><td style="font-weight:600;">金额</td><td>¥<?php echo number_format((float)$fo['amount'], 2); ?><?php if ((float)$fo['discount_amount'] > 0): ?>（已优惠 ¥<?php echo number_format((float)$fo['discount_amount'], 2); ?>）<?php endif; ?></td></tr>
                     <tr><td style="font-weight:600;">买家</td><td><?php echo e($fo['buyer_name'] ?? $fo['buyer_username'] ?? '游客'); ?></td></tr>
                     <tr><td style="font-weight:600;">交易单号</td><td><code><?php echo e($fo['trade_no'] ?: '未填写'); ?></code></td></tr>
+                    <tr><td style="font-weight:600;">支付方式</td><td><?php echo e(StoreOrder::payMethodLabel((string)($fo['pay_method'] ?? 'qr'))); ?></td></tr>
                     <tr><td style="font-weight:600;">买家备注</td><td><?php echo e($fo['buyer_note'] ?: '—'); ?></td></tr>
                     <tr><td style="font-weight:600;">收货信息</td><td><?php echo e($fo['address_snapshot'] ?: '—'); ?></td></tr>
                     <tr><td style="font-weight:600;">状态</td><td><span class="badge badge-orange"><?php echo e(StoreOrder::label($fo['status'])); ?></span></td></tr>

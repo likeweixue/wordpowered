@@ -20,10 +20,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tab = $_POST['tab'] ?? 'overview';
         if ($tab === 'payment') {
             Setting::save([
-                'store_alipay_qr'   => wp_media_value('store_alipay_qr', (string)setting('store_alipay_qr', ''), 'store'),
-                'store_wechat_qr'   => wp_media_value('store_wechat_qr', (string)setting('store_wechat_qr', ''), 'store'),
-                'store_pay_note'    => trim((string)($_POST['store_pay_note'] ?? '')),
-                'store_pay_enabled' => !empty($_POST['store_pay_enabled']) ? '1' : '0',
+                'store_alipay_qr'            => wp_media_value('store_alipay_qr', (string)setting('store_alipay_qr', ''), 'store'),
+                'store_wechat_qr'            => wp_media_value('store_wechat_qr', (string)setting('store_wechat_qr', ''), 'store'),
+                'store_pay_note'             => trim((string)($_POST['store_pay_note'] ?? '')),
+                'store_pay_enabled'          => !empty($_POST['store_pay_enabled']) ? '1' : '0',
+                // 虚拟货币
+                'store_wallet_enabled'       => !empty($_POST['store_wallet_enabled']) ? '1' : '0',
+                'store_wallet_rate'          => (string)max(0.01, (float)($_POST['store_wallet_rate'] ?? 1)),
+                'store_wallet_min_recharge'  => (string)max(0.01, (float)($_POST['store_wallet_min_recharge'] ?? 1)),
+                'store_wallet_note'          => trim((string)($_POST['store_wallet_note'] ?? '')),
+                // 微信支付（待接入，仅保存参数）
+                'store_wechatpay_enabled'    => !empty($_POST['store_wechatpay_enabled']) ? '1' : '0',
+                'store_wechatpay_appid'      => trim((string)($_POST['store_wechatpay_appid'] ?? '')),
+                'store_wechatpay_mchid'      => trim((string)($_POST['store_wechatpay_mchid'] ?? '')),
+                'store_wechatpay_apikey'     => trim((string)($_POST['store_wechatpay_apikey'] ?? '')),
+                'store_wechatpay_notify'     => trim((string)($_POST['store_wechatpay_notify'] ?? '')),
+                // 支付宝（待接入，仅保存参数）
+                'store_alipaypay_enabled'    => !empty($_POST['store_alipaypay_enabled']) ? '1' : '0',
+                'store_alipaypay_appid'      => trim((string)($_POST['store_alipaypay_appid'] ?? '')),
+                'store_alipaypay_private_key' => trim((string)($_POST['store_alipaypay_private_key'] ?? '')),
+                'store_alipaypay_public_key' => trim((string)($_POST['store_alipaypay_public_key'] ?? '')),
+                'store_alipaypay_notify'     => trim((string)($_POST['store_alipaypay_notify'] ?? '')),
             ]);
         } elseif ($tab === 'numbering') {
             $modes = array_keys(Serial::MODES);
@@ -199,6 +216,8 @@ ob_start();
         <form method="post" action="" enctype="multipart/form-data">
             <?php echo csrf_field(); ?>
             <input type="hidden" name="tab" value="payment">
+
+            <h3 class="pay-section-title">收款码（人工确认发货）</h3>
             <div class="form-group">
                 <label class="switch-field">
                     <span class="switch-field-label">启用商店支付</span>
@@ -224,6 +243,96 @@ ob_start();
                 <label>支付说明</label>
                 <textarea name="store_pay_note" rows="3" placeholder="例如：付款后请填写交易单号，管理员核实后发货。"><?php echo e((string)setting('store_pay_note', '')); ?></textarea>
             </div>
+
+            <h3 class="pay-section-title">虚拟货币（自动发货）</h3>
+            <div class="form-group">
+                <label class="switch-field">
+                    <span class="switch-field-label">启用虚拟货币支付</span>
+                    <span class="switch">
+                        <input type="checkbox" name="store_wallet_enabled" value="1" <?php echo setting('store_wallet_enabled', '1') === '1' ? 'checked' : ''; ?>>
+                        <span class="switch-track"></span>
+                    </span>
+                </label>
+                <div class="hint" style="margin-top:4px;">开启后：个人中心显示「虚拟货币」充值入口，用户下单时可选择虚拟货币余额支付，扣款成功立即自动发货。</div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>充值汇率（1 虚拟货币 = ? 元）</label>
+                    <input type="number" name="store_wallet_rate" min="0.01" step="0.01" value="<?php echo e((string)setting('store_wallet_rate', '1')); ?>">
+                </div>
+                <div class="form-group">
+                    <label>最低充值金额（元）</label>
+                    <input type="number" name="store_wallet_min_recharge" min="0.01" step="0.01" value="<?php echo e((string)setting('store_wallet_min_recharge', '1')); ?>">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>充值说明</label>
+                <textarea name="store_wallet_note" rows="2" placeholder="例如：充值后请填写支付订单号后 6 位，管理员核实后自动到账。"><?php echo e((string)setting('store_wallet_note', '')); ?></textarea>
+                <div class="hint" style="margin-top:4px;">用户充值扫码复用上面的支付宝 / 微信收款码。管理员在「虚拟货币」菜单确认到账后，金额自动加到用户余额。</div>
+            </div>
+
+            <h3 class="pay-section-title">微信支付 <span class="badge badge-orange">待接入</span></h3>
+            <div class="form-group">
+                <label class="switch-field">
+                    <span class="switch-field-label">启用微信支付</span>
+                    <span class="switch">
+                        <input type="checkbox" name="store_wechatpay_enabled" value="1" <?php echo setting('store_wechatpay_enabled', '0') === '1' ? 'checked' : ''; ?>>
+                        <span class="switch-track"></span>
+                    </span>
+                </label>
+                <div class="hint" style="margin-top:4px;">参数由站长在微信支付商户平台自行创建后填写。当前版本仅保存配置，未实现真实下单与回调。</div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>AppID</label>
+                    <input type="text" name="store_wechatpay_appid" value="<?php echo e((string)setting('store_wechatpay_appid', '')); ?>" placeholder="微信开放平台应用 AppID">
+                </div>
+                <div class="form-group">
+                    <label>商户号（MchID）</label>
+                    <input type="text" name="store_wechatpay_mchid" value="<?php echo e((string)setting('store_wechatpay_mchid', '')); ?>" placeholder="微信支付商户号">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>API 密钥</label>
+                    <input type="text" name="store_wechatpay_apikey" value="<?php echo e((string)setting('store_wechatpay_apikey', '')); ?>" placeholder="APIv2 / APIv3 密钥">
+                </div>
+                <div class="form-group">
+                    <label>回调地址</label>
+                    <input type="url" name="store_wechatpay_notify" value="<?php echo e((string)setting('store_wechatpay_notify', '')); ?>" placeholder="<?php echo e(url('store/pay/wechat/notify')); ?>">
+                </div>
+            </div>
+
+            <h3 class="pay-section-title">支付宝 <span class="badge badge-orange">待接入</span></h3>
+            <div class="form-group">
+                <label class="switch-field">
+                    <span class="switch-field-label">启用支付宝</span>
+                    <span class="switch">
+                        <input type="checkbox" name="store_alipaypay_enabled" value="1" <?php echo setting('store_alipaypay_enabled', '0') === '1' ? 'checked' : ''; ?>>
+                        <span class="switch-track"></span>
+                    </span>
+                </label>
+                <div class="hint" style="margin-top:4px;">参数由站长在支付宝开放平台创建应用后填写。当前版本仅保存配置，未实现真实下单与回调。</div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>AppID</label>
+                    <input type="text" name="store_alipaypay_appid" value="<?php echo e((string)setting('store_alipaypay_appid', '')); ?>" placeholder="支付宝应用 AppID">
+                </div>
+                <div class="form-group">
+                    <label>回调地址</label>
+                    <input type="url" name="store_alipaypay_notify" value="<?php echo e((string)setting('store_alipaypay_notify', '')); ?>" placeholder="<?php echo e(url('store/pay/alipay/notify')); ?>">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>应用私钥</label>
+                <textarea name="store_alipaypay_private_key" rows="3" placeholder="应用私钥（PKCS8）"><?php echo e((string)setting('store_alipaypay_private_key', '')); ?></textarea>
+            </div>
+            <div class="form-group">
+                <label>支付宝公钥</label>
+                <textarea name="store_alipaypay_public_key" rows="3" placeholder="支付宝公钥，用于验签"><?php echo e((string)setting('store_alipaypay_public_key', '')); ?></textarea>
+            </div>
+
             <button type="submit" class="btn btn-primary">保存支付设置</button>
         </form>
 

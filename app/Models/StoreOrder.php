@@ -27,9 +27,43 @@ class StoreOrder
         'cancelled'  => '已取消',
     ];
 
+    public const PAY_METHOD_LABELS = [
+        'qr'     => '收款码',
+        'wallet' => '虚拟货币',
+        'wechat' => '微信支付',
+        'alipay' => '支付宝',
+    ];
+
     public static function label(string $status): string
     {
         return self::STATUS_LABELS[$status] ?? $status;
+    }
+
+    public static function payMethodLabel(string $method): string
+    {
+        return self::PAY_METHOD_LABELS[$method] ?? '收款码';
+    }
+
+    /** 懒建表：老库补上 pay_method 字段 */
+    public static function ensureSchema(): void
+    {
+        static $ready = null;
+        if ($ready !== null) {
+            return;
+        }
+        $ready = false;
+        try {
+            $col = Database::fetch(
+                "SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'store_orders' AND COLUMN_NAME = 'pay_method' LIMIT 1"
+            );
+            if (!$col) {
+                Database::execute("ALTER TABLE `store_orders` ADD COLUMN `pay_method` VARCHAR(20) NOT NULL DEFAULT 'qr' AFTER `status`");
+            }
+            $ready = true;
+        } catch (\Throwable $e) {
+            $ready = false;
+        }
     }
 
     public static function find(int $id): ?array
@@ -96,9 +130,10 @@ class StoreOrder
 
     public static function create(array $data): int
     {
+        self::ensureSchema();
         $id = Database::insert(
-            'INSERT INTO store_orders (order_no, user_id, product_id, product_title, product_cover, quantity, amount, coupon_id, discount_amount, status, trade_no, buyer_note, address_snapshot, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
+            'INSERT INTO store_orders (order_no, user_id, product_id, product_title, product_cover, quantity, amount, coupon_id, discount_amount, status, pay_method, trade_no, buyer_note, address_snapshot, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
             [
                 '',
                 $data['user_id'] ?: null,
@@ -107,9 +142,10 @@ class StoreOrder
                 $data['product_cover'] ?? '',
                 $data['quantity'] ?? 1,
                 $data['amount'] ?? 0,
-                $data['coupon_id'] ?: null,
+                $data['coupon_id'] ?? null,
                 $data['discount_amount'] ?? 0,
                 $data['status'] ?? 'pending',
+                isset(self::PAY_METHOD_LABELS[$data['pay_method'] ?? '']) ? $data['pay_method'] : 'qr',
                 $data['trade_no'] ?? '',
                 $data['buyer_note'] ?? '',
                 $data['address_snapshot'] ?? '',
@@ -117,6 +153,36 @@ class StoreOrder
         );
         self::refreshNo($id);
         return $id;
+    }
+
+    /**
+     * 发货：写入发货内容、累计销量、核销优惠券
+     * 传空发货内容时使用商品自带的自动发货内容
+     */
+    public static function ship(int $id, string $deliveryText = '', string $deliveryFile = ''): bool
+    {
+        $order = self::find($id);
+        if ($order === null) {
+            return false;
+        }
+        $product = Product::find((int)$order['product_id']);
+        if ($deliveryText === '' && $deliveryFile === '' && $product !== null) {
+            $deliveryText = (string)($product['delivery_text'] ?? '');
+            $deliveryFile = (string)($product['delivery_file'] ?? '');
+        }
+        $now = date('Y-m-d H:i:s');
+        self::update($id, [
+            'status'        => 'shipped',
+            'paid_at'       => $order['paid_at'] ?: $now,
+            'shipped_at'    => $now,
+            'delivery_text' => $deliveryText,
+            'delivery_file' => $deliveryFile,
+        ]);
+        Product::addSales((int)$order['product_id'], (int)$order['quantity']);
+        if (!empty($order['coupon_id'])) {
+            StoreCoupon::markUsed((int)$order['coupon_id']);
+        }
+        return true;
     }
 
     public static function refreshNo(int $id): void
