@@ -143,7 +143,8 @@ ob_start();
                 <span class="badge <?php echo StoreAftersale::STATUS_BADGES[$openTicket['status']] ?? 'badge-gray'; ?>"><?php echo e(StoreAftersale::label($openTicket['status'])); ?></span>
             </div>
             <div class="wp-detail-head-actions">
-                <button type="button" class="btn btn-sm btn-secondary" onclick="wp_as_tab('chat')">
+                <button type="button" class="btn btn-sm btn-secondary as-pane-btn is-active" data-as-pane="progress" onclick="wp_as_tab('progress')">进度时间线</button>
+                <button type="button" class="btn btn-sm btn-secondary as-pane-btn" data-as-pane="chat" onclick="wp_as_tab('chat')">
                     聊天<?php if ($openUnread > 0): ?><span class="btn-dot" title="<?php echo $openUnread; ?> 条未读"></span><?php endif; ?>
                 </button>
                 <a href="<?php echo url('admin/index.php?page=aftersales&status=' . $tab); ?>" class="modal-close" aria-label="关闭">×</a>
@@ -179,11 +180,6 @@ ob_start();
             </aside>
 
             <section class="wp-detail-main">
-                <div class="wp-detail-tabs">
-                    <button type="button" class="wp-detail-tab active" data-as-pane="progress" onclick="wp_as_tab('progress')">进度时间线</button>
-                    <button type="button" class="wp-detail-tab" data-as-pane="chat" onclick="wp_as_tab('chat')">聊天<?php if ($openUnread > 0): ?><span class="tab-badge"><?php echo $openUnread; ?></span><?php endif; ?></button>
-                </div>
-
                 <div class="wp-detail-pane" id="as-pane-progress">
                     <?php if ($progressLogs): ?>
                     <div class="as-timeline">

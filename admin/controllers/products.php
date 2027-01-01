@@ -293,48 +293,13 @@ ob_start();
                             </div>
                         </div>
                     </div>
-                    <div class="wp-product-editor">
-                        <div class="toolbar wp-product-toolbar" id="product-toolbar">
-                            <button type="button" onclick="wp_pedit('undo')" title="撤销" aria-label="撤销">↶</button>
-                            <button type="button" onclick="wp_pedit('redo')" title="重做" aria-label="重做">↷</button>
-                            <span class="toolbar-divider"></span>
-                            <button type="button" onclick="wp_pedit('bold')" title="加粗"><strong>B</strong></button>
-                            <button type="button" onclick="wp_pedit('italic')" title="斜体"><em>I</em></button>
-                            <button type="button" onclick="wp_pedit('underline')" title="下划线"><u>U</u></button>
-                            <button type="button" onclick="wp_pedit('strikeThrough')" title="删除线"><s>S</s></button>
-                            <span class="toolbar-divider"></span>
-                            <button type="button" onclick="wp_pedit('formatBlock', '&lt;h2&gt;')" title="大标题">H2</button>
-                            <button type="button" onclick="wp_pedit('formatBlock', '&lt;h3&gt;')" title="小标题">H3</button>
-                            <button type="button" onclick="wp_pedit('formatBlock', '&lt;p&gt;')" title="正文">正文</button>
-                            <span class="toolbar-divider"></span>
-                            <button type="button" onclick="wp_pedit('insertUnorderedList')" title="无序列表">• 列表</button>
-                            <button type="button" onclick="wp_pedit('insertOrderedList')" title="有序列表">1. 列表</button>
-                            <button type="button" onclick="wp_pedit('formatBlock', '&lt;blockquote&gt;')" title="引用">引用</button>
-                            <button type="button" onclick="wp_pedit('insertHorizontalRule')" title="分隔线">—</button>
-                            <span class="toolbar-divider"></span>
-                            <button type="button" onclick="wp_pedit('justifyLeft')" title="居左">居左</button>
-                            <button type="button" onclick="wp_pedit('justifyCenter')" title="居中">居中</button>
-                            <button type="button" onclick="wp_pedit('justifyRight')" title="居右">居右</button>
-                            <span class="toolbar-divider"></span>
-                            <select class="wp-pedit-select" onchange="wp_pedit('fontSize', this.value)" title="字号" aria-label="字号">
-                                <option value="2">小字</option>
-                                <option value="3" selected>正常</option>
-                                <option value="5">大字</option>
-                                <option value="6">特大</option>
-                            </select>
-                            <label class="wp-pedit-color" title="文字颜色">A<input type="color" value="#1f2937" onchange="wp_pedit('foreColor', this.value)"></label>
-                            <label class="wp-pedit-color" title="背景高亮">▨<input type="color" value="#fff3a3" onchange="wp_pedit('hiliteColor', this.value)"></label>
-                            <span class="toolbar-divider"></span>
-                            <button type="button" onclick="wp_pedit_link()" title="插入链接">链接</button>
-                            <button type="button" onclick="wp_pedit_image()" title="插入图片">图片</button>
-                            <button type="button" onclick="wp_pedit('formatBlock', '&lt;pre&gt;')" title="代码块">代码</button>
-                            <button type="button" onclick="wp_pedit('removeFormat')" title="清除格式">清除格式</button>
-                        </div>
-                        <div id="product-content-rich" class="wp-inline-rich" contenteditable="true"
-                             onkeyup="wp_pedit_remember()" onmouseup="wp_pedit_remember()" onblur="wp_pedit_remember()"><?php echo $editing['content'] ?? ''; ?></div>
-                    </div>
-                    <textarea name="content" id="product-content-source" rows="10" placeholder="在此粘贴源码 / Markdown / BBCode / 易文本" style="display:none;"><?php echo e($editing['content'] ?? ''); ?></textarea>
-                    <input type="hidden" name="content_type" id="product-content-type" value="<?php echo e($editingContentType); ?>">
+                    <input type="hidden" name="content" id="post-content" value="<?php echo e((string)($editing['content'] ?? '')); ?>">
+                    <input type="hidden" name="content_type" id="post-content-type" value="<?php echo e($editingContentType); ?>">
+                    <?php
+                    $esContent = (string)($editing['content'] ?? '');
+                    $esMode = $editingContentMode;
+                    include WP_ADMIN . '/includes/editor_shell.php';
+                    ?>
                     <div class="hint">前台按所选格式渲染：编辑器为所见即所得富文本，Markdown / BBCode / 易文本请在源码框内按对应语法书写。</div>
                 </div>
                 <div class="form-group">
@@ -470,6 +435,91 @@ ob_start();
                     <a href="<?php echo url('admin/index.php?page=products&tab=list'); ?>" class="btn btn-secondary">取消</a>
                 </div>
             </form>
+
+            <!-- 编辑器弹窗：链接地址 / 链接模块 / 代码块 -->
+            <div class="modal-overlay" id="url-panel" style="display:none;">
+                <div class="modal" style="width:440px;">
+                    <div class="modal-header">
+                        <span class="card-title" id="url-panel-title">插入链接</span>
+                        <button type="button" class="modal-close" onclick="wp_close_url_panel()">×</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label id="url-panel-label">链接地址</label>
+                            <input type="text" id="url-panel-input" placeholder="https://..." onkeydown="if(event.key==='Enter'){event.preventDefault();wp_confirm_url_panel();}">
+                        </div>
+                        <div class="form-group" id="url-panel-text-group" style="display:none;">
+                            <label>显示文字（可选）</label>
+                            <input type="text" id="url-panel-text" placeholder="链接文字">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="wp_close_url_panel()">取消</button>
+                        <button type="button" class="btn btn-primary" onclick="wp_confirm_url_panel()">确定</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-overlay" id="link-card-panel" style="display:none;">
+                <div class="modal" style="width:460px;">
+                    <div class="modal-header">
+                        <span class="card-title" id="link-card-title">链接小模块</span>
+                        <button type="button" class="modal-close" onclick="wp_close_modal('link-card-panel')">×</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label for="link-card-img">图片地址</label>
+                            <input type="text" id="link-card-img" placeholder="https://.../cover.png">
+                        </div>
+                        <div class="form-group">
+                            <label for="link-card-name">名称</label>
+                            <input type="text" id="link-card-name" placeholder="显示在卡片上的名称">
+                        </div>
+                        <div class="form-group">
+                            <label for="link-card-desc">注释（可选）</label>
+                            <input type="text" id="link-card-desc" placeholder="一句话说明">
+                        </div>
+                        <div class="form-group">
+                            <label for="link-card-url">链接地址</label>
+                            <input type="text" id="link-card-url" placeholder="https://...">
+                        </div>
+                        <div class="form-group">
+                            <label for="link-card-target">打开方式</label>
+                            <select id="link-card-target">
+                                <option value="_blank">新窗口打开</option>
+                                <option value="_self">当前窗口打开</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="wp_close_modal('link-card-panel')">取消</button>
+                        <button type="button" class="btn btn-primary" onclick="wp_confirm_link_card()">插入</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-overlay" id="code-panel" style="display:none;">
+                <div class="modal" style="width:520px;">
+                    <div class="modal-header">
+                        <span class="card-title">插入代码块</span>
+                        <button type="button" class="modal-close" onclick="wp_close_code_panel()">×</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label>语言（可选）</label>
+                            <input type="text" id="code-lang-input" placeholder="例如：php / js / python">
+                        </div>
+                        <div class="form-group">
+                            <label>代码内容</label>
+                            <textarea id="code-content-input" rows="8" placeholder="粘贴代码..." style="font-family:monospace;"></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="wp_close_code_panel()">取消</button>
+                        <button type="button" class="btn btn-primary" onclick="wp_confirm_code_panel()">插入</button>
+                    </div>
+                </div>
+            </div>
                     </div>
                 </div>
                 <?php endif; ?>

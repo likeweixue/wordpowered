@@ -7761,8 +7761,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
 // 售后详情：进度 / 聊天 面板切换
 function wp_as_tab(name) {
-    document.querySelectorAll('.wp-detail-tab').forEach(function (btn) {
-        btn.classList.toggle('active', btn.getAttribute('data-as-pane') === name);
+    document.querySelectorAll('.wp-detail-tab, .as-pane-btn').forEach(function (btn) {
+        var isActive = btn.getAttribute('data-as-pane') === name;
+        btn.classList.toggle('active', isActive);
+        btn.classList.toggle('is-active', isActive);
     });
     ['progress', 'chat'].forEach(function (key) {
         var pane = document.getElementById('as-pane-' + key);
@@ -7806,64 +7808,7 @@ function wp_gallery_add() {
     }
 }
 
-// ===== 商品详情编辑器（编辑器 / Markdown / BBCode / 易文本）=====
-var wp_product_mode = 'rich';
-var wp_product_range = null;
-
-function wp_product_remember_selection() {
-    var rich = document.getElementById('product-content-rich');
-    var sel = window.getSelection();
-    if (!rich || !sel || sel.rangeCount === 0) return;
-    var range = sel.getRangeAt(0);
-    if (rich.contains(range.commonAncestorContainer)) {
-        wp_product_range = range.cloneRange();
-    }
-}
-
-function wp_product_restore_selection() {
-    var rich = document.getElementById('product-content-rich');
-    if (!rich) return null;
-    rich.focus({ preventScroll: true });
-    var sel = window.getSelection();
-    var range = wp_product_range;
-    if (!range || !rich.contains(range.commonAncestorContainer)) {
-        range = document.createRange();
-        range.selectNodeContents(rich);
-        range.collapse(false);
-    }
-    sel.removeAllRanges();
-    sel.addRange(range);
-    return range;
-}
-
-function wp_pedit_remember() {
-    if (wp_product_mode === 'rich') wp_product_remember_selection();
-}
-
-// 商品详情富文本工具栏：执行排版命令
-function wp_pedit(cmd, value) {
-    if (wp_product_mode !== 'rich') return;
-    wp_product_restore_selection();
-    document.execCommand(cmd, false, value === undefined ? null : value);
-    wp_product_remember_selection();
-}
-
-function wp_pedit_link() {
-    if (wp_product_mode !== 'rich') return;
-    var link = window.prompt('请输入链接地址（含 https://）', 'https://');
-    if (!link) return;
-    var text = window.prompt('链接文字（留空则直接显示地址）', '');
-    var label = text ? wp_esc_html(text) : wp_esc_html(link);
-    wp_pedit('insertHTML', '<a href="' + wp_esc_html(link) + '">' + label + '</a>');
-}
-
-function wp_pedit_image() {
-    if (wp_product_mode !== 'rich') return;
-    var src = window.prompt('请输入图片地址（https://...）', 'https://');
-    if (!src) return;
-    wp_pedit('insertHTML', '<img src="' + wp_esc_html(src) + '" alt="">');
-}
-
+// ===== 商品详情编辑器（与文章编辑器同一套工具栏与模式切换）=====
 // 展开 / 收起模式下拉
 function wp_product_mode_toggle(event) {
     if (event) event.stopPropagation();
@@ -7877,28 +7822,13 @@ function wp_product_choose_mode(mode) {
     wp_product_switch_mode(mode);
 }
 
+// 复用文章编辑器的切换逻辑（同一套 rich-editor / source-editor 元素）
 function wp_product_switch_mode(mode) {
     var labels = { rich: '编辑器', markdown: 'Markdown', bbcode: 'BBCode', yitext: '易文本' };
-    if (!labels[mode]) return;
-    var rich = document.getElementById('product-content-rich');
-    var src = document.getElementById('product-content-source');
-    var toolbar = document.getElementById('product-toolbar');
+    if (!labels[mode]) { return; }
+    wp_switch_editor(mode);
     var label = document.getElementById('product-mode-label');
-    var ct = document.getElementById('product-content-type');
-    if (!rich || !src) return;
-    if (mode !== 'rich' && wp_product_mode === 'rich' && src.value !== rich.innerHTML) {
-        src.value = rich.innerHTML;
-    }
-    if (mode === 'rich' && wp_product_mode !== 'rich') {
-        rich.innerHTML = src.value;
-    }
-    wp_product_mode = mode;
-    var isRich = mode === 'rich';
-    rich.style.display = isRich ? '' : 'none';
-    src.style.display = isRich ? 'none' : '';
-    if (toolbar) toolbar.style.display = isRich ? '' : 'none';
-    if (label) label.textContent = labels[mode];
-    if (ct) ct.value = isRich ? 'html' : mode;
+    if (label) { label.textContent = labels[mode]; }
     document.querySelectorAll('#product-mode-menu .editor-tab').forEach(function (t) {
         t.classList.toggle('active', t.getAttribute('data-mode') === mode);
     });
@@ -7906,14 +7836,48 @@ function wp_product_switch_mode(mode) {
 
 document.addEventListener('click', function (e) {
     var menu = document.getElementById('product-mode-menu');
-    if (menu && !e.target.closest('.editor-mode-switch')) menu.style.display = 'none';
+    if (menu && !e.target.closest('.editor-mode-switch')) { menu.style.display = 'none'; }
 });
 
+// 商品详情插入图片：走编辑器自带的地址面板（富文本下也直接弹面板）
+function wp_pd_image() {
+    wp_url_panel_type = 'image';
+    var panel = document.getElementById('url-panel');
+    var title = document.getElementById('url-panel-title');
+    var label = document.getElementById('url-panel-label');
+    var textGroup = document.getElementById('url-panel-text-group');
+    var input = document.getElementById('url-panel-input');
+    if (title) { title.textContent = '插入图片'; }
+    if (label) { label.textContent = '图片地址'; }
+    if (textGroup) { textGroup.style.display = 'none'; }
+    if (input) { input.value = ''; input.focus(); }
+    if (panel) { panel.style.display = 'flex'; }
+}
+
+// 提交前把正文同步到隐藏域
 function wp_product_sync_content() {
-    var rich = document.getElementById('product-content-rich');
-    var src = document.getElementById('product-content-source');
-    if (rich && src && wp_product_mode === 'rich') {
-        src.value = rich.innerHTML;
+    var hidden = document.getElementById('post-content');
+    var rich = document.getElementById('rich-editor');
+    var src = document.getElementById('source-editor');
+    if (!hidden) { return true; }
+    if (wp_current_mode === 'rich') {
+        hidden.value = typeof wp_get_clean_rich_html === 'function'
+            ? wp_get_clean_rich_html()
+            : (rich ? rich.innerHTML : '');
+    } else {
+        hidden.value = src ? src.value : '';
     }
     return true;
 }
+
+// 商品详情初始化：按商品已保存的格式进入对应的编辑模式
+document.addEventListener('DOMContentLoaded', function () {
+    var wrap = document.querySelector('.wp-product-editor-wrap');
+    if (!wrap) { return; }
+    var typeEl = document.getElementById('post-content-type');
+    var type = typeEl ? typeEl.value : 'html';
+    if (type !== 'html' && ['markdown', 'bbcode', 'yitext'].indexOf(type) !== -1) {
+        wp_current_mode = type;
+        wp_refresh_preview();
+    }
+});

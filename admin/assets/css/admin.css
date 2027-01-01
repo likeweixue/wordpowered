@@ -3278,6 +3278,9 @@ body.wp-agreement-open { overflow: hidden; }
 .wp-detail-pane { flex: 1; min-height: 0; }
 .as-side-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 16px; }
 .as-side-actions form { margin: 0; }
+/* 售后详情：进度 / 聊天切换按钮（原标签页移入标题栏） */
+.as-pane-btn.is-active { background: var(--cf-primary); border-color: var(--cf-primary); color: #fff; }
+.as-pane-btn.is-active:hover { background: var(--cf-primary-hover); border-color: var(--cf-primary-hover); color: #fff; }
 
 /* 售后聊天 */
 .as-chat-list { display: flex; flex-direction: column; gap: 10px; padding-bottom: 10px; }
@@ -3287,8 +3290,10 @@ body.wp-agreement-open { overflow: hidden; }
 .as-chat-row.is-admin .as-chat-bubble { background: #2563eb; color: #fff; }
 .as-chat-meta { display: flex; gap: 8px; margin-bottom: 4px; font-size: 11px; opacity: .75; }
 .as-chat-text { white-space: pre-wrap; word-break: break-word; line-height: 1.6; }
-.as-chat-form { display: flex; gap: 8px; margin-top: 10px; }
-.as-chat-form input[type=text] { flex: 1; }
+.as-chat-form { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.as-chat-form > .form-group { flex: 1; min-width: 0; margin-bottom: 0; }
+.as-chat-form input[type=text] { flex: 1; width: 100%; height: 34px; }
+.as-chat-form .btn { height: 34px; padding: 0 18px; flex: 0 0 auto; }
 
 @media (max-width: 900px) {
     .wp-detail-overlay { padding: 8px; }
@@ -3350,29 +3355,27 @@ body.wp-agreement-open { overflow: hidden; }
 }
 .product-gallery-add:hover { border-color: #2563eb; color: #2563eb; }
 
-/* 商品详情：编辑器工具栏与模式切换 */
-.wp-product-editor .wp-product-toolbar {
-    display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 8px;
-    border: 1px solid #e5e5e5; border-bottom: none; background: #fafafa;
+/* 商品详情：复用文章编辑部编辑器，这里只做面板内布局微调 */
+.wp-product-editor-wrap { display: block; border: 1px solid var(--cf-border); }
+.wp-product-editor-wrap .toolbar {
+    position: static; flex-wrap: wrap; overflow: visible;
+    padding: 8px 10px; border: none; border-bottom: 1px solid var(--cf-border);
+    background: var(--cf-bg);
 }
-.wp-product-editor .wp-product-toolbar button {
-    padding: 4px 8px; border: 1px solid transparent; background: none;
-    font-size: 13px; color: var(--cf-text); cursor: pointer;
+.wp-product-editor-wrap .editor-pane { flex: none; }
+.wp-product-editor-wrap .editor-pane .rich-editor,
+.wp-product-editor-wrap .editor-pane .markdown-editor {
+    min-height: 320px; max-height: 560px; padding: 14px 16px; overflow-y: auto; border: none;
 }
-.wp-product-editor .wp-product-toolbar button:hover { background: #eef2f7; }
-.wp-product-editor .wp-inline-rich { min-height: 280px; max-height: 520px; overflow-y: auto; }
-.wp-product-editor .wp-inline-rich img { max-width: 100%; height: auto; }
-.wp-pedit-select {
-    height: 26px; padding: 0 4px; border: 1px solid #e5e5e5; background: #fff;
-    font-size: 12px; color: var(--cf-text);
-}
-.wp-pedit-color {
-    display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px;
-    font-size: 13px; color: var(--cf-text); cursor: pointer;
-}
-.wp-pedit-color input[type="color"] {
-    width: 20px; height: 20px; padding: 0; border: 1px solid #e5e5e5; background: none; cursor: pointer;
-}
+.wp-product-editor-wrap .editor-pane .source-split { min-height: 320px; max-height: 560px; }
+.wp-product-editor-wrap .source-editor { min-height: 320px; padding: 14px 16px; }
+.wp-product-editor-wrap .source-preview { padding: 14px 16px; }
+.wp-product-editor-wrap .heading-panel,
+.wp-product-editor-wrap .insert-panel,
+.wp-product-editor-wrap .emoji-panel,
+.wp-product-editor-wrap .link-style-panel,
+.wp-product-editor-wrap .color-panel,
+.wp-product-editor-wrap .size-panel { border-bottom: 1px solid var(--cf-border); }
 
 /* 新建商品：类型选择卡片 */
 .product-type-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
