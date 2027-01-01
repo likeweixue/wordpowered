@@ -1430,3 +1430,8 @@ body.dark-mode .slide.slide-plain .slide-content p,
 body.dark-mode .slide.slide-plain .slide-content span,
 body.dark-mode .slide.slide-plain .slide-content a,
 body.dark-mode .slide.slide-plain .slide-content .slide-subtitle { color: #f3f4f6 !important; }
+
+/* ===== 商品封面：悬停放大 ===== */
+.store-card-cover { overflow: hidden; }
+.store-card-cover img { transition: transform .45s ease; }
+.store-card:hover .store-card-cover img { transform: scale(1.07); }

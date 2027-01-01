@@ -25,6 +25,8 @@ class StoreOrder
         'unfinished' => '未完成',
         'completed'  => '已完成',
         'cancelled'  => '已取消',
+        'archived'   => '归档',
+        'trash'      => '回收站',
     ];
 
     public const PAY_METHOD_LABELS = [
@@ -60,6 +62,20 @@ class StoreOrder
             if (!$col) {
                 Database::execute("ALTER TABLE `store_orders` ADD COLUMN `pay_method` VARCHAR(20) NOT NULL DEFAULT 'qr' AFTER `status`");
             }
+            foreach ([
+                'archived_at' => "ALTER TABLE `store_orders` ADD COLUMN `archived_at` DATETIME NULL DEFAULT NULL",
+                'deleted_at'  => "ALTER TABLE `store_orders` ADD COLUMN `deleted_at` DATETIME NULL DEFAULT NULL",
+                'deleted_by'  => "ALTER TABLE `store_orders` ADD COLUMN `deleted_by` INT UNSIGNED NOT NULL DEFAULT 0",
+            ] as $name => $ddl) {
+                $exists = Database::fetch(
+                    "SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'store_orders' AND COLUMN_NAME = ? LIMIT 1",
+                    [$name]
+                );
+                if (!$exists) {
+                    Database::execute($ddl);
+                }
+            }
             $ready = true;
         } catch (\Throwable $e) {
             $ready = false;
@@ -93,8 +109,16 @@ class StoreOrder
         string $group = 'all',
         array $filters = []
     ): array {
+        self::ensureSchema();
         $where = [];
         $params = [];
+        if ($group === 'trash') {
+            $where[] = 'o.deleted_at IS NOT NULL';
+        } elseif ($group === 'archived') {
+            $where[] = 'o.deleted_at IS NULL AND o.archived_at IS NOT NULL';
+        } else {
+            $where[] = 'o.deleted_at IS NULL AND o.archived_at IS NULL';
+        }
         if ($group === 'unfinished') {
             $where[] = "o.status IN ('pending','paid','shipped')";
         } elseif ($group === 'completed') {
@@ -203,6 +227,46 @@ class StoreOrder
         }
         $params[] = $id;
         return Database::execute('UPDATE store_orders SET ' . implode(', ', $sets) . ' WHERE id = ?', $params);
+    }
+
+    /** 归档 / 取消归档 */
+    public static function archive(int $id): int
+    {
+        self::ensureSchema();
+        return Database::execute('UPDATE store_orders SET archived_at = NOW() WHERE id = ? AND deleted_at IS NULL', [$id]);
+    }
+
+    public static function unarchive(int $id): int
+    {
+        self::ensureSchema();
+        return Database::execute('UPDATE store_orders SET archived_at = NULL WHERE id = ?', [$id]);
+    }
+
+    /** 移入回收站（软删除） */
+    public static function trash(int $id, int $operatorId = 0): int
+    {
+        self::ensureSchema();
+        return Database::execute(
+            'UPDATE store_orders SET deleted_at = NOW(), deleted_by = ?, archived_at = NULL WHERE id = ? AND deleted_at IS NULL',
+            [$operatorId, $id]
+        );
+    }
+
+    /** 从回收站恢复 */
+    public static function restore(int $id): int
+    {
+        self::ensureSchema();
+        return Database::execute('UPDATE store_orders SET deleted_at = NULL, deleted_by = 0 WHERE id = ?', [$id]);
+    }
+
+    /** 用户侧：仅能删除自己的订单 */
+    public static function trashOwn(int $id, int $userId): int
+    {
+        self::ensureSchema();
+        return Database::execute(
+            'UPDATE store_orders SET deleted_at = NOW(), deleted_by = ?, archived_at = NULL WHERE id = ? AND user_id = ? AND deleted_at IS NULL',
+            [$userId, $id, $userId]
+        );
     }
 
     /** 概览统计 */

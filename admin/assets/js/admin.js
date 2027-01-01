@@ -7721,3 +7721,39 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     gateObserver.observe(rich, { childList: true, subtree: true });
 });
+
+// 售后详情：进度 / 聊天 面板切换
+function wp_as_tab(name) {
+    document.querySelectorAll('.wp-detail-tab').forEach(function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-as-pane') === name);
+    });
+    ['progress', 'chat'].forEach(function (key) {
+        var pane = document.getElementById('as-pane-' + key);
+        if (pane) { pane.style.display = key === name ? '' : 'none'; }
+    });
+}
+
+// 商品列表：表头筛选下拉
+function wp_th_toggle(key) {
+    var target = document.getElementById('th-menu-' + key);
+    document.querySelectorAll('.th-filter-menu').forEach(function (m) {
+        if (m !== target) { m.classList.remove('open'); }
+    });
+    if (target) { target.classList.toggle('open'); }
+}
+
+function wp_th_search(input) {
+    var menu = input.closest('.th-filter-menu');
+    if (!menu) { return; }
+    var kw = input.value.trim().toLowerCase();
+    menu.querySelectorAll('a').forEach(function (a) {
+        var text = (a.textContent || '').toLowerCase();
+        a.style.display = (kw === '' || text.indexOf(kw) !== -1) ? '' : 'none';
+    });
+}
+
+document.addEventListener('click', function (e) {
+    if (!e.target.closest('.th-filter')) {
+        document.querySelectorAll('.th-filter-menu.open').forEach(function (m) { m.classList.remove('open'); });
+    }
+});

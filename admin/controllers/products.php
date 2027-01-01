@@ -115,9 +115,58 @@ $tabs = ['list' => '商品列表', 'categories' => '分类', 'tags' => '标签']
 $pageNum = max(1, (int)($_GET['p'] ?? 1));
 $search = trim((string)($_GET['search'] ?? ''));
 $statusFilter = $_GET['status'] ?? 'all';
-$result = Product::paginate($pageNum, 20, in_array($statusFilter, ['published', 'draft'], true) ? $statusFilter : 'all', null, $search ?: null);
+if (!in_array($statusFilter, ['published', 'draft'], true)) {
+    $statusFilter = 'all';
+}
+$sortKey = (string)($_GET['sort'] ?? '');
+if (!in_array($sortKey, ['id', 'stock', 'price', 'sales'], true)) {
+    $sortKey = '';
+}
+$sortDir = ($_GET['dir'] ?? '') === 'desc' ? 'desc' : 'asc';
+$categoryFilter = (int)($_GET['category'] ?? 0);
+$tagFilter = (int)($_GET['tag'] ?? 0);
+$result = Product::paginate(
+    $pageNum,
+    20,
+    $statusFilter,
+    $categoryFilter ?: null,
+    $search ?: null,
+    ['order_by' => $sortKey, 'order_dir' => $sortDir, 'tag_id' => $tagFilter ?: null]
+);
 $products = $result['items'];
 $totalPages = max(1, (int)ceil($result['total'] / 20));
+
+// 列表链接生成器（保留筛选 / 排序条件）
+$buildListUrl = function (array $overrides = []) use ($search, $statusFilter, $sortKey, $sortDir, $categoryFilter, $tagFilter): string {
+    $params = array_filter([
+        'page'     => 'products',
+        'tab'      => 'list',
+        'search'   => $search !== '' ? $search : null,
+        'status'   => $statusFilter !== 'all' ? $statusFilter : null,
+        'sort'     => $sortKey !== '' ? $sortKey : null,
+        'dir'      => $sortKey !== '' ? $sortDir : null,
+        'category' => $categoryFilter ?: null,
+        'tag'      => $tagFilter ?: null,
+    ], fn($v) => $v !== null && $v !== '');
+    foreach ($overrides as $k => $v) {
+        if ($v === null || $v === '') {
+            unset($params[$k]);
+        } else {
+            $params[$k] = $v;
+        }
+    }
+    return url('admin/index.php?' . http_build_query($params));
+};
+$sortHeader = function (string $key, string $label) use ($sortKey, $sortDir, $buildListUrl): string {
+    $isActive = $sortKey === $key;
+    $next = ($isActive && $sortDir === 'asc') ? 'desc' : 'asc';
+    $arrow = $isActive ? ($sortDir === 'asc' ? '▲' : '▼') : '⇅';
+    return '<a href="' . $buildListUrl(['sort' => $key, 'dir' => $next]) . '" class="th-sort' . ($isActive ? ' is-active' : '') . '">'
+        . e($label) . '<span class="th-arrow">' . $arrow . '</span></a>';
+};
+
+// 顶栏「新建商品」按钮（位于「访问商店」右侧）
+$topbarAction = '<a href="' . url('admin/index.php?page=products&tab=list&new=1') . '" class="btn btn-sm btn-primary">+ 新建商品</a>';
 
 $productCategories = Database::fetchAll('SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) AS product_count FROM product_categories c ORDER BY c.name ASC');
 $productTags = Database::fetchAll('SELECT t.*, (SELECT COUNT(*) FROM product_tag pt WHERE pt.tag_id = t.id) AS product_count FROM product_tags t ORDER BY t.name ASC');
@@ -244,17 +293,52 @@ ob_start();
                 </div>
             </form>
         <?php else: ?>
-            <div class="filter-bar">
-                <a href="<?php echo url('admin/index.php?page=products&tab=list'); ?>" class="btn btn-sm <?php echo $statusFilter === 'all' ? 'btn-primary' : 'btn-secondary'; ?>">全部</a>
-                <a href="<?php echo url('admin/index.php?page=products&tab=list&status=published'); ?>" class="btn btn-sm <?php echo $statusFilter === 'published' ? 'btn-primary' : 'btn-secondary'; ?>">已上架</a>
-                <a href="<?php echo url('admin/index.php?page=products&tab=list&status=draft'); ?>" class="btn btn-sm <?php echo $statusFilter === 'draft' ? 'btn-primary' : 'btn-secondary'; ?>">草稿</a>
-                <span style="flex:1;"></span>
-                <a href="<?php echo url('admin/index.php?page=products&tab=list&new=1'); ?>" class="btn btn-sm btn-primary">+ 新建商品</a>
-            </div>
             <?php if ($products): ?>
             <div class="table-wrap">
                 <table class="data-table">
-                    <thead><tr><th style="width:64px;">封面</th><th>商品号</th><th>名称</th><th>分类</th><th>价格</th><th>库存</th><th>销量</th><th>状态</th><th>操作</th></tr></thead>
+                    <thead><tr>
+                        <th style="width:60px;">封面</th>
+                        <th><?php echo $sortHeader('id', '商品号'); ?></th>
+                        <th>名称</th>
+                        <th>
+                            <div class="th-filter">
+                                <button type="button" class="th-filter-btn" onclick="wp_th_toggle('cat')">分类<span class="th-arrow">▾</span></button>
+                                <div class="th-filter-menu" id="th-menu-cat">
+                                    <input type="text" class="th-filter-search" placeholder="搜索分类" oninput="wp_th_search(this)">
+                                    <a href="<?php echo $buildListUrl(['category' => null, 'p' => null]); ?>" class="<?php echo $categoryFilter === 0 ? 'active' : ''; ?>">全部分类</a>
+                                    <?php foreach ($productCategories as $c): ?>
+                                        <a href="<?php echo $buildListUrl(['category' => (int)$c['id'], 'p' => null]); ?>" class="<?php echo $categoryFilter === (int)$c['id'] ? 'active' : ''; ?>"><?php echo e($c['name']); ?><span class="th-count"><?php echo (int)$c['product_count']; ?></span></a>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </th>
+                        <th>
+                            <div class="th-filter">
+                                <button type="button" class="th-filter-btn" onclick="wp_th_toggle('tag')">标签<span class="th-arrow">▾</span></button>
+                                <div class="th-filter-menu" id="th-menu-tag">
+                                    <input type="text" class="th-filter-search" placeholder="搜索标签" oninput="wp_th_search(this)">
+                                    <a href="<?php echo $buildListUrl(['tag' => null, 'p' => null]); ?>" class="<?php echo $tagFilter === 0 ? 'active' : ''; ?>">全部标签</a>
+                                    <?php foreach ($productTags as $t): ?>
+                                        <a href="<?php echo $buildListUrl(['tag' => (int)$t['id'], 'p' => null]); ?>" class="<?php echo $tagFilter === (int)$t['id'] ? 'active' : ''; ?>"># <?php echo e($t['name']); ?><span class="th-count"><?php echo (int)$t['product_count']; ?></span></a>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </th>
+                        <th><?php echo $sortHeader('price', '价格'); ?></th>
+                        <th><?php echo $sortHeader('stock', '库存'); ?></th>
+                        <th><?php echo $sortHeader('sales', '销量'); ?></th>
+                        <th>
+                            <div class="th-filter">
+                                <button type="button" class="th-filter-btn" onclick="wp_th_toggle('status')">状态<span class="th-arrow">▾</span></button>
+                                <div class="th-filter-menu" id="th-menu-status">
+                                    <a href="<?php echo $buildListUrl(['status' => null, 'p' => null]); ?>" class="<?php echo $statusFilter === 'all' ? 'active' : ''; ?>">全部</a>
+                                    <a href="<?php echo $buildListUrl(['status' => 'published', 'p' => null]); ?>" class="<?php echo $statusFilter === 'published' ? 'active' : ''; ?>">已上架</a>
+                                    <a href="<?php echo $buildListUrl(['status' => 'draft', 'p' => null]); ?>" class="<?php echo $statusFilter === 'draft' ? 'active' : ''; ?>">草稿</a>
+                                </div>
+                            </div>
+                        </th>
+                        <th>操作</th>
+                    </tr></thead>
                     <tbody>
                     <?php foreach ($products as $p): ?>
                         <tr>
@@ -262,6 +346,12 @@ ob_start();
                             <td><code><?php echo e($p['product_no']); ?></code></td>
                             <td><a href="<?php echo url('admin/index.php?page=products&tab=list&id=' . $p['id']); ?>"><?php echo e($p['title']); ?></a></td>
                             <td><?php echo e($p['category_name'] ?? '—'); ?></td>
+                            <td>
+                                <?php $rowTags = Product::tags((int)$p['id']); ?>
+                                <?php if ($rowTags): ?>
+                                    <?php foreach ($rowTags as $rt): ?><span class="badge badge-gray"># <?php echo e($rt['name']); ?></span> <?php endforeach; ?>
+                                <?php else: ?>—<?php endif; ?>
+                            </td>
                             <td>¥<?php echo number_format((float)$p['price'], 2); ?></td>
                             <td><?php echo (int)$p['stock'] < 0 ? '不限' : (int)$p['stock']; ?></td>
                             <td><?php echo (int)$p['sales']; ?></td>
@@ -284,12 +374,12 @@ ob_start();
             <div class="pagination">
                 <?php for ($i = 1; $i <= $totalPages; $i++): ?>
                     <?php if ($i === $pageNum): ?><span class="current"><?php echo $i; ?></span>
-                    <?php else: ?><a href="<?php echo url('admin/index.php?page=products&tab=list&p=' . $i . ($search ? '&search=' . urlencode($search) : '')); ?>"><?php echo $i; ?></a><?php endif; ?>
+                    <?php else: ?><a href="<?php echo $buildListUrl(['p' => $i]); ?>"><?php echo $i; ?></a><?php endif; ?>
                 <?php endfor; ?>
             </div>
             <?php endif; ?>
             <?php else: ?>
-                <div class="empty"><p>还没有商品。</p></div>
+                <div class="empty"><p><?php echo ($search !== '' || $statusFilter !== 'all' || $categoryFilter || $tagFilter) ? '没有匹配的商品，试试调整筛选条件。' : '还没有商品。'; ?></p></div>
             <?php endif; ?>
         <?php endif; ?>
 

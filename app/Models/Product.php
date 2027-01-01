@@ -69,6 +69,19 @@ class Product
         }
         $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
+        // 排序：默认按排序值；支持按商品号 / 库存 / 价格 / 销量
+        $orderMap = [
+            'id'    => 'p.id',
+            'stock' => 'p.stock',
+            'price' => 'p.price',
+            'sales' => 'p.sales',
+        ];
+        $orderKey = (string)($filters['order_by'] ?? '');
+        $orderDir = strtolower((string)($filters['order_dir'] ?? 'asc')) === 'desc' ? 'DESC' : 'ASC';
+        $orderSql = isset($orderMap[$orderKey])
+            ? $orderMap[$orderKey] . ' ' . $orderDir . ', p.id DESC'
+            : 'p.sort_order DESC, p.created_at DESC';
+
         $total = (int)Database::fetch('SELECT COUNT(*) AS c FROM products p ' . $whereSql, $params)['c'];
         $offset = ($page - 1) * $perPage;
         $rows = Database::fetchAll(
@@ -77,7 +90,7 @@ class Product
              LEFT JOIN product_categories c ON p.category_id = c.id
              LEFT JOIN users u ON p.author_id = u.id
              ' . $whereSql . '
-             ORDER BY p.sort_order DESC, p.created_at DESC
+             ORDER BY ' . $orderSql . '
              LIMIT ' . $perPage . ' OFFSET ' . $offset,
             $params
         );

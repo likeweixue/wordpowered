@@ -365,6 +365,9 @@ CREATE TABLE IF NOT EXISTS `store_orders` (
   `shipped_at` DATETIME NULL,
   `completed_at` DATETIME NULL,
   `cancelled_at` DATETIME NULL,
+  `archived_at` DATETIME NULL DEFAULT NULL,
+  `deleted_at` DATETIME NULL DEFAULT NULL,
+  `deleted_by` INT UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_no` (`order_no`),
   KEY `idx_user` (`user_id`),
@@ -428,6 +431,8 @@ CREATE TABLE IF NOT EXISTS `store_aftersale_logs` (
   `role` VARCHAR(20) NOT NULL DEFAULT 'user',
   `type` VARCHAR(20) NOT NULL DEFAULT 'message',
   `content` TEXT NULL,
+  `is_read_by_admin` TINYINT(1) NOT NULL DEFAULT 1,
+  `is_read_by_user` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_aftersale` (`aftersale_id`)

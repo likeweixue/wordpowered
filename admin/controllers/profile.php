@@ -345,6 +345,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'delete_address') {
             StoreAddress::delete((int)($_POST['id'] ?? 0), (int)$user['id']);
             flash('success', '收货地址已删除。');
+        } elseif ($action === 'delete_order') {
+            // 买家只能删除自己的订单（移入回收站，后台仍可追溯）
+            $orderId = (int)($_POST['id'] ?? 0);
+            if ($orderId > 0 && StoreOrder::trashOwn($orderId, (int)$user['id']) > 0) {
+                flash('success', '订单已删除，可在「回收站」恢复。');
+            } else {
+                flash('error', '未找到可删除的订单。');
+            }
+            redirect('admin/index.php?page=profile&view=store&panel=panel-orders');
         } elseif ($action === 'add_aftersale_message') {
             $ticketId = (int)($_POST['id'] ?? 0);
             $content = trim((string)($_POST['content'] ?? ''));
@@ -451,6 +460,7 @@ $walletBalance = 0.0;
 $myRecharges = [];
 $myRefunds = [];
 $walletLogs = [];
+$asUnreadTotal = 0;
 try {
     $myOrders = StoreOrder::paginate(1, 50, 'all', ['user_id' => (int)$user['id']])['items'];
     $myAddresses = StoreAddress::byUser((int)$user['id']);
@@ -465,7 +475,9 @@ try {
         if ($ticket && (int)$ticket['user_id'] === (int)$user['id']) {
             $openAftersale = $ticket;
             $openAftersaleLogs = StoreAftersale::logs($openAftersaleId);
+            StoreAftersale::markRead($openAftersaleId, 'user');
         }
+        $asUnreadTotal = StoreAftersale::unreadTotalForUser((int)$user['id']);
     }
     foreach (StoreCoupon::all() as $cp) {
         if (StoreCoupon::isActive($cp)) {
@@ -526,7 +538,7 @@ ob_start();
             <button type="button" class="theme-tab<?php echo $storePanel === 'panel-orders' ? ' active' : ''; ?>" data-panel="panel-orders" onclick="wp_switch_profile_tab(this)">订单</button>
             <button type="button" class="theme-tab<?php echo $storePanel === 'panel-coupons' ? ' active' : ''; ?>" data-panel="panel-coupons" onclick="wp_switch_profile_tab(this)">优惠券</button>
             <button type="button" class="theme-tab<?php echo $storePanel === 'panel-addresses' ? ' active' : ''; ?>" data-panel="panel-addresses" onclick="wp_switch_profile_tab(this)">地址</button>
-            <button type="button" class="theme-tab<?php echo $storePanel === 'panel-aftersales' ? ' active' : ''; ?>" data-panel="panel-aftersales" onclick="wp_switch_profile_tab(this)">售后</button>
+            <button type="button" class="theme-tab<?php echo $storePanel === 'panel-aftersales' ? ' active' : ''; ?><?php echo $asUnreadTotal > 0 ? ' has-dot' : ''; ?>" data-panel="panel-aftersales" onclick="wp_switch_profile_tab(this)">售后<?php if ($asUnreadTotal > 0): ?><span class="btn-dot" title="<?php echo (int)$asUnreadTotal; ?> 条新消息"></span><?php endif; ?></button>
             <?php if ($walletEnabled): ?>
             <button type="button" class="theme-tab<?php echo $storePanel === 'panel-wallet' ? ' active' : ''; ?>" data-panel="panel-wallet" onclick="wp_switch_profile_tab(this)">虚拟货币</button>
             <?php endif; ?>
@@ -877,6 +889,12 @@ ob_start();
                             <?php if (in_array($o['status'], ['shipped', 'completed'], true)): ?>
                                 <button type="button" class="btn btn-sm btn-primary" data-delivery="<?php echo e(json_encode($deliveryPayload, JSON_UNESCAPED_UNICODE)); ?>" onclick="wp_open_delivery_modal(this)">发货内容</button>
                             <?php endif; ?>
+                            <form method="post" action="" style="display:inline;" onsubmit="return wp_confirm('删除后订单会移入回收站，确定删除？')">
+                                <?php echo csrf_field(); ?>
+                                <input type="hidden" name="action" value="delete_order">
+                                <input type="hidden" name="id" value="<?php echo (int)$o['id']; ?>">
+                                <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                            </form>
                         </td>
                     </tr>
                 <?php endforeach; ?>

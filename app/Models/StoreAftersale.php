@@ -28,6 +28,88 @@ class StoreAftersale
         return self::STATUS_LABELS[$status] ?? $status;
     }
 
+    /** 懒建字段：留言的已读标记（区分店家 / 买家两侧） */
+    public static function ensureSchema(): void
+    {
+        static $ready = null;
+        if ($ready !== null) {
+            return;
+        }
+        $ready = false;
+        try {
+            foreach ([
+                'is_read_by_admin' => "ALTER TABLE `store_aftersale_logs` ADD COLUMN `is_read_by_admin` TINYINT(1) NOT NULL DEFAULT 1",
+                'is_read_by_user'  => "ALTER TABLE `store_aftersale_logs` ADD COLUMN `is_read_by_user` TINYINT(1) NOT NULL DEFAULT 1",
+            ] as $name => $ddl) {
+                $exists = Database::fetch(
+                    "SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'store_aftersale_logs' AND COLUMN_NAME = ? LIMIT 1",
+                    [$name]
+                );
+                if (!$exists) {
+                    Database::execute($ddl);
+                }
+            }
+            $ready = true;
+        } catch (\Throwable $e) {
+            $ready = false;
+        }
+    }
+
+    /** 每个工单的未读买家留言数（店家侧） */
+    public static function unreadMapForAdmin(): array
+    {
+        self::ensureSchema();
+        $rows = Database::fetchAll(
+            "SELECT aftersale_id, COUNT(*) AS c FROM store_aftersale_logs
+             WHERE role = 'user' AND type = 'message' AND is_read_by_admin = 0
+             GROUP BY aftersale_id"
+        );
+        $map = [];
+        foreach ($rows as $r) {
+            $map[(int)$r['aftersale_id']] = (int)$r['c'];
+        }
+        return $map;
+    }
+
+    /** 店家侧未读总数（用于侧栏闪烁提示） */
+    public static function unreadTotalForAdmin(): int
+    {
+        self::ensureSchema();
+        return (int)(Database::fetch(
+            "SELECT COUNT(*) AS c FROM store_aftersale_logs
+             WHERE role = 'user' AND type = 'message' AND is_read_by_admin = 0"
+        )['c'] ?? 0);
+    }
+
+    /** 买家侧未读总数（店家回复） */
+    public static function unreadTotalForUser(int $userId): int
+    {
+        self::ensureSchema();
+        if ($userId <= 0) {
+            return 0;
+        }
+        return (int)(Database::fetch(
+            "SELECT COUNT(*) AS c FROM store_aftersale_logs l
+             JOIN store_aftersales a ON a.id = l.aftersale_id
+             WHERE a.user_id = ? AND l.role = 'admin' AND l.type = 'message' AND l.is_read_by_user = 0",
+            [$userId]
+        )['c'] ?? 0);
+    }
+
+    /** 打上已读：$side 为 admin / user */
+    public static function markRead(int $aftersaleId, string $side): void
+    {
+        self::ensureSchema();
+        $column = $side === 'admin' ? 'is_read_by_admin' : 'is_read_by_user';
+        $sender = $side === 'admin' ? 'user' : 'admin';
+        Database::execute(
+            "UPDATE store_aftersale_logs SET {$column} = 1
+             WHERE aftersale_id = ? AND role = ? AND type = 'message' AND {$column} = 0",
+            [$aftersaleId, $sender]
+        );
+    }
+
     public static function find(int $id): ?array
     {
         return Database::fetch(
@@ -135,14 +217,19 @@ class StoreAftersale
     /** 追加留言或进度节点 */
     public static function addLog(int $aftersaleId, array $data): int
     {
+        self::ensureSchema();
+        $role = ($data['role'] ?? 'user') === 'admin' ? 'admin' : 'user';
         $id = Database::insert(
-            'INSERT INTO store_aftersale_logs (aftersale_id, author_id, role, type, content, created_at) VALUES (?, ?, ?, ?, ?, NOW())',
+            'INSERT INTO store_aftersale_logs (aftersale_id, author_id, role, type, content, is_read_by_admin, is_read_by_user, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, NOW())',
             [
                 $aftersaleId,
                 $data['author_id'] ?? null,
-                ($data['role'] ?? 'user') === 'admin' ? 'admin' : 'user',
+                $role,
                 ($data['type'] ?? 'message') === 'progress' ? 'progress' : 'message',
                 (string)($data['content'] ?? ''),
+                $role === 'admin' ? 1 : 0,
+                $role === 'user' ? 1 : 0,
             ]
         );
         Database::execute('UPDATE store_aftersales SET updated_at = NOW() WHERE id = ?', [$aftersaleId]);

@@ -196,8 +196,22 @@ window.WP_OTP_REQUIRED = <?php echo $wpOtpRequired ? 'true' : 'false'; ?>;
                 $wpNavDots['aftersales'] = (int)(\App\Core\Database::fetch(
                     "SELECT COUNT(*) AS c FROM store_aftersales WHERE status = 'pending'"
                 )['c'] ?? 0);
+                // 追加售后聊天里买家发来的未读消息
+                try {
+                    $wpNavDots['aftersales'] += \App\Models\StoreAftersale::unreadTotalForAdmin();
+                } catch (\Throwable $e) {
+                    // 字段未就绪时忽略
+                }
             } catch (\Throwable $e) {
                 $wpNavDots = [];
+            }
+            // 虚拟货币：待确认充值提醒（表不存在时忽略，不影响其他红点）
+            try {
+                $wpNavDots['store_wallets'] = (int)(\App\Core\Database::fetch(
+                    "SELECT COUNT(*) AS c FROM store_recharges WHERE status = 'pending'"
+                )['c'] ?? 0);
+            } catch (\Throwable $e) {
+                $wpNavDots['store_wallets'] = 0;
             }
             ?>
             <?php foreach ($renderNav as $group => $items): ?>

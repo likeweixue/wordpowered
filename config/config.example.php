@@ -7,7 +7,7 @@
 return [
     'app' => [
         'name'    => 'Wordpowered',
-        'version' => '1.37.6',
+        'version' => '1.38.0',
         'debug'   => false,
         'url'     => '',        // 站点根 URL，例如 https://example.com（留空自动探测）
         'timezone'=> 'Asia/Shanghai',
