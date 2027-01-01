@@ -109,10 +109,14 @@ function store_price_info(array $product): array
     $percent = \App\Models\Promotion::globalDiscountPercent();
     $final = $percent > 0 ? round($price * (1 - $percent / 100), 2) : $price;
     $original = (float)$product['original_price'];
+    // 折扣角标：优先按原价算，没有原价则按全场折扣算
+    $markPrice = $original > $final ? $original : ($percent > 0 ? $price : 0.0);
+    $offPercent = ($markPrice > 0 && $markPrice > $final) ? (int)round((1 - $final / $markPrice) * 100) : 0;
     return [
-        'price'    => $final,
-        'original' => $original > $final ? $original : 0,
-        'discount' => $percent > 0,
+        'price'       => $final,
+        'original'    => $original > $final ? $original : 0,
+        'discount'    => $percent > 0,
+        'off_percent' => $offPercent,
     ];
 }
 
@@ -238,8 +242,34 @@ function render_store_list(array $opts = []): void{
         'SELECT t.* FROM product_tags t ORDER BY t.name ASC'
     );
     $title = $opts['title'] ?? '商店';
+    // 商店模块设置：卡片列数 / 列表模式 / 轮播图
+    $storeGridCols = (int)setting('store_grid_cols', '4');
+    if ($storeGridCols < 2 || $storeGridCols > 5) {
+        $storeGridCols = 4;
+    }
+    $storeLayoutMode = setting('store_layout_mode', 'grid') === 'list' ? 'list' : 'grid';
+    if (in_array($_GET['layout'] ?? '', ['grid', 'list'], true)) {
+        $storeLayoutMode = (string)$_GET['layout'];
+    }
+    $storeCarousel = [];
+    if ($pageNum === 1 && setting('store_carousel_enabled', '0') === '1') {
+        $rawSlides = json_decode((string)setting('store_carousel_items', '[]'), true);
+        foreach ((array)$rawSlides as $slide) {
+            $img = trim((string)($slide['img'] ?? ''));
+            if ($img === '') {
+                continue;
+            }
+            $storeCarousel[] = [
+                'img'    => $img,
+                'url'    => trim((string)($slide['url'] ?? '')),
+                'title'  => trim((string)($slide['title'] ?? '')),
+                'link'   => trim((string)($slide['link'] ?? '')),
+            ];
+        }
+    }
+    $storeCarouselInterval = max(2, (int)setting('store_carousel_interval', '5'));
     render_template('header', ['pageTitle' => $title]);
-    render_template('store', compact('products', 'pageNum', 'totalPages', 'storeCategories', 'storeTags', 'title', 'search', 'opts'));
+    render_template('store', compact('products', 'pageNum', 'totalPages', 'storeCategories', 'storeTags', 'title', 'search', 'opts', 'storeGridCols', 'storeLayoutMode', 'storeCarousel', 'storeCarouselInterval'));
     render_template('footer');
 }
 
@@ -739,6 +769,35 @@ if ($path === '/' || $path === '/index.php') {
         render_store_list(['tag' => $tg, 'title' => '标签：' . $tg['name']]);
     }
 
+} elseif ($path === '/store/library' || $path === '/store/library/') {
+    // 我的库：已购买且未退款的商品
+    $libUser = \App\Core\Auth::user();
+    if ($libUser === null) {
+        flash('error', '请先登录后查看已购内容。');
+        redirect('admin/login.php');
+    }
+    $libItems = \App\Models\StoreOrder::libraryForUser((int)$libUser['id']);
+    render_template('header', ['pageTitle' => '库']);
+    render_template('store-library', compact('libItems'));
+    render_template('footer');
+
+} elseif ($path === '/store/review' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    // 提交 / 修改评价
+    $rvUser = \App\Core\Auth::user();
+    if ($rvUser === null || !\App\Core\Csrf::verify($_POST['_token'] ?? '')) {
+        flash('error', '请先登录后再评价。');
+        redirect('admin/login.php');
+    }
+    $rvOrder = \App\Models\StoreOrder::find((int)($_POST['order_id'] ?? 0));
+    if ($rvOrder === null || (int)$rvOrder['user_id'] !== (int)$rvUser['id'] || !in_array($rvOrder['status'], ['shipped', 'completed'], true)) {
+        flash('error', '该订单暂不可评价。');
+        redirect('admin/index.php?page=profile&view=store');
+    }
+    $rvRating = ($_POST['rating'] ?? 'good') === 'bad' ? 'bad' : 'good';
+    \App\Models\StoreReview::saveForOrder($rvOrder, $rvRating, (string)($_POST['content'] ?? ''), (string)($_POST['content_type'] ?? 'html'));
+    flash('success', '评价已提交，感谢你的反馈。');
+    redirect('admin/index.php?page=profile&view=store');
+
 } elseif (preg_match('#^/store/p/([^/]+)$#', $path, $m)) {
     // 商品详情
     $product = Product::findBySlug(rawurldecode($m[1]));
@@ -750,8 +809,11 @@ if ($path === '/' || $path === '/index.php') {
     } else {
         $productTags = Product::tags((int)$product['id']);
         $priceInfo = store_price_info($product);
+        $reviewFilter = in_array($_GET['review'] ?? '', ['good', 'bad'], true) ? (string)$_GET['review'] : 'all';
+        $reviewSummary = \App\Models\StoreReview::summary((int)$product['id']);
+        $reviewList = \App\Models\StoreReview::forProduct((int)$product['id'], $reviewFilter, 30);
         render_template('header', ['pageTitle' => $product['title']]);
-        render_template('store-product', compact('product', 'productTags', 'priceInfo'));
+        render_template('store-product', compact('product', 'productTags', 'priceInfo', 'reviewSummary', 'reviewList', 'reviewFilter'));
         render_template('footer');
     }
 

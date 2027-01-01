@@ -311,6 +311,24 @@ class StoreOrder
         }
     }
 
+    /** 我的库：已购买且未取消 / 未退款的商品订单 */
+    public static function libraryForUser(int $userId): array
+    {
+        self::ensureSchema();
+        if ($userId <= 0) {
+            return [];
+        }
+        return Database::fetchAll(
+            "SELECT o.*, p.slug AS product_slug, p.cover AS product_cover_now, p.content_type AS product_content_type
+             FROM store_orders o
+             LEFT JOIN products p ON p.id = o.product_id
+             WHERE o.user_id = ? AND o.status IN ('paid','shipped','completed')
+               AND o.deleted_at IS NULL
+             ORDER BY o.id DESC",
+            [$userId]
+        );
+    }
+
     /** 买家未查看发货的订单 id 列表（用于订单行上的闪烁提醒） */
     public static function unseenOrderIds(int $userId): array
     {

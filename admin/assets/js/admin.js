@@ -1122,8 +1122,20 @@ function wp_show_logistics() {
 function wp_show_delivery_block() {
     var delivery = document.getElementById('order-delivery-block');
     var logistics = document.getElementById('order-logistics-block');
+    var review = document.getElementById('order-review-block');
     if (logistics) { logistics.style.display = 'none'; }
+    if (review) { review.style.display = 'none'; }
     if (delivery) { delivery.style.display = ''; }
+}
+
+// 订单详情：切到买家评价区
+function wp_show_review_block() {
+    var delivery = document.getElementById('order-delivery-block');
+    var logistics = document.getElementById('order-logistics-block');
+    var review = document.getElementById('order-review-block');
+    if (delivery) { delivery.style.display = 'none'; }
+    if (logistics) { logistics.style.display = 'none'; }
+    if (review) { review.style.display = ''; }
 }
 
 // 个人中心：发货内容面板
@@ -7812,6 +7824,67 @@ function wp_gallery_add() {
             return;
         }
     }
+}
+
+// 商品评价面板
+function wp_open_review_modal(btn) {
+    var modal = document.getElementById('review-modal');
+    if (!modal || !btn) { return; }
+    var data = {};
+    try { data = JSON.parse(btn.getAttribute('data-review') || '{}'); } catch (e) { data = {}; }
+    var idInput = document.getElementById('review-order-id');
+    if (idInput) { idInput.value = data.order_id || 0; }
+    var hint = document.getElementById('review-order-hint');
+    if (hint) { hint.textContent = data.title ? ('订单商品：' + data.title) : ''; }
+    modal.querySelectorAll('input[name="rating"]').forEach(function (radio) {
+        radio.checked = (radio.value === (data.rating || 'good'));
+    });
+    var rich = document.getElementById('rich-editor');
+    var src = document.getElementById('source-editor');
+    var typeEl = document.getElementById('post-content-type');
+    var type = data.content_type || 'html';
+    if (typeEl) { typeEl.value = type; }
+    if (rich) { rich.innerHTML = (type === 'html') ? (data.content || '') : ''; }
+    if (src) { src.value = (type === 'html') ? '' : (data.content || ''); }
+    wp_current_mode = (type === 'html') ? 'rich' : type;
+    document.querySelectorAll('#review-modal .editor-pane').forEach(function (pane) {
+        pane.classList.toggle('active', pane.getAttribute('data-mode') === (type === 'html' ? 'rich' : 'source'));
+    });
+    if (typeof wp_refresh_preview === 'function' && type !== 'html') { wp_refresh_preview(); }
+    modal.style.display = 'flex';
+}
+
+function wp_close_review_modal() {
+    var modal = document.getElementById('review-modal');
+    if (modal) { modal.style.display = 'none'; }
+}
+
+// 提交评价前把编辑器内容同步到隐藏域
+function wp_review_sync() {
+    var hidden = document.getElementById('post-content');
+    var rich = document.getElementById('rich-editor');
+    var src = document.getElementById('source-editor');
+    if (!hidden) { return true; }
+    if (wp_current_mode === 'rich') {
+        hidden.value = typeof wp_get_clean_rich_html === 'function' ? wp_get_clean_rich_html() : (rich ? rich.innerHTML : '');
+    } else {
+        hidden.value = src ? src.value : '';
+    }
+    return true;
+}
+
+// 商店模块：新增一行轮播图
+function wp_carousel_add() {
+    var wrap = document.getElementById('carousel-rows');
+    if (!wrap) { return; }
+    var row = document.createElement('div');
+    row.className = 'carousel-row';
+    row.style.cssText = 'display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;';
+    row.innerHTML = '<input type="text" name="carousel_img[]" placeholder="图片地址 https://..." style="flex:2; min-width:220px;">'
+        + '<input type="text" name="carousel_title[]" placeholder="标题（可选）" style="flex:1; min-width:140px;">'
+        + '<input type="text" name="carousel_url[]" placeholder="点击跳转链接，如 store/p/xxx" style="flex:1; min-width:160px;">'
+        + '<button type="button" class="btn btn-sm btn-secondary" onclick="this.parentNode.remove()">删除</button>';
+    wrap.appendChild(row);
 }
 
 // 商品：定时上下架面板

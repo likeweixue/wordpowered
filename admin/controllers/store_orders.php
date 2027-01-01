@@ -34,6 +34,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($action === 'complete' && $order['status'] === 'shipped') {
                 StoreOrder::update($id, ['status' => 'completed', 'completed_at' => date('Y-m-d H:i:s')]);
                 flash('success', '订单已完成。');
+            } elseif ($action === 'reply_review') {
+                $reviewId = (int)($_POST['review_id'] ?? 0);
+                if ($reviewId > 0) {
+                    \App\Models\StoreReview::reply($reviewId, trim((string)($_POST['reply'] ?? '')));
+                    flash('success', '评价回复已保存。');
+                }
             } elseif (in_array($action, ['cancel', 'cancel_order'], true) && in_array($order['status'], ['pending', 'paid'], true)) {
                 $reason = trim((string)($_POST['cancel_reason'] ?? ''));
                 $cancelResult = StoreOrder::cancel($id, $reason);
@@ -99,6 +105,7 @@ ob_start();
         $foProduct = Product::find((int)$fo['product_id']);
         $foType = StoreOrder::typeOf($fo);
         $foCarrier = (string)($fo['carrier'] ?? '');
+        $foReview = \App\Models\StoreReview::findByOrder((int)$fo['id']);
         $foTracking = (string)($fo['tracking_no'] ?? '');
         $foExpires = (string)($fo['expires_at'] ?? '');
         ?>
@@ -148,6 +155,16 @@ ob_start();
                                 <?php endif; ?>
                                 <tr><td style="font-weight:600;">收货信息</td><td><?php echo e($fo['address_snapshot'] ?: '—'); ?></td></tr>
                                 <tr><td style="font-weight:600;">下单时间</td><td><?php echo e($fo['created_at']); ?></td></tr>
+                                <tr><td style="font-weight:600;">评价</td><td>
+                                    <?php if ($foReview !== null): ?>
+                                        <a href="javascript:void(0)" onclick="wp_show_review_block()" title="点击查看评价内容">
+                                            <span class="badge <?php echo $foReview['rating'] === 'bad' ? 'badge-orange' : 'badge-green'; ?>"><?php echo $foReview['rating'] === 'bad' ? '差评' : '好评'; ?></span>
+                                            查看评价
+                                        </a>
+                                    <?php else: ?>
+                                        <span class="hint">买家暂未评价</span>
+                                    <?php endif; ?>
+                                </td></tr>
                                 <?php if (!empty($fo['archived_at'])): ?><tr><td style="font-weight:600;">归档时间</td><td><?php echo e($fo['archived_at']); ?></td></tr><?php endif; ?>
                                 <?php if (!empty($fo['cancel_reason'])): ?><tr><td style="font-weight:600;">取消原因</td><td><?php echo e($fo['cancel_reason']); ?></td></tr><?php endif; ?>
                                 <?php if (!empty($fo['deleted_at'])): ?><tr><td style="font-weight:600;">删除时间</td><td><?php echo e($fo['deleted_at']); ?></td></tr><?php endif; ?>
@@ -236,6 +253,43 @@ ob_start();
                                 </tbody>
                             </table>
                             <p class="hint" style="margin-top:12px;">如需查看物流轨迹，请复制快递单号到快递公司官网或第三方查询平台查询。</p>
+                        </div>
+                        <div id="order-review-block" style="display:none;">
+                            <div class="wp-detail-head" style="padding:0 0 12px; border-bottom:1px solid #eef0f2; margin-bottom:14px;">
+                                <div class="wp-detail-title">买家评价</div>
+                                <button type="button" class="btn btn-sm btn-secondary" onclick="wp_show_delivery_block()">返回发货内容</button>
+                            </div>
+                            <?php if ($foReview !== null): ?>
+                                <p class="hint" style="margin-bottom:10px;">
+                                    <span class="badge <?php echo $foReview['rating'] === 'bad' ? 'badge-orange' : 'badge-green'; ?>"><?php echo $foReview['rating'] === 'bad' ? '差评' : '好评'; ?></span>
+                                    <?php echo e(substr((string)$foReview['created_at'], 0, 16)); ?>
+                                </p>
+                                <div class="single-content" style="margin-bottom:16px;">
+                                    <?php echo render_content((string)($foReview['content'] ?? ''), in_array((string)$foReview['content_type'], ['html', 'markdown', 'bbcode', 'yitext'], true) ? (string)$foReview['content_type'] : 'html'); ?>
+                                </div>
+                                <?php if (!empty($foReview['reply'])): ?>
+                                    <div class="hint" style="padding:10px 12px; background:#f6f8fa; border-left:3px solid #2563eb; margin-bottom:14px;">
+                                        <strong>已回复：</strong><br><?php echo nl2br(e((string)$foReview['reply'])); ?>
+                                    </div>
+                                <?php endif; ?>
+                                <form method="post" action="">
+                                    <?php echo csrf_field(); ?>
+                                    <input type="hidden" name="action" value="reply_review">
+                                    <input type="hidden" name="id" value="<?php echo (int)$fo['id']; ?>">
+                                    <input type="hidden" name="review_id" value="<?php echo (int)$foReview['id']; ?>">
+                                    <input type="hidden" name="group" value="<?php echo e($group); ?>">
+                                    <div class="form-group">
+                                        <label>回复评价</label>
+                                        <textarea name="reply" rows="4" placeholder="回复会显示在商品评价下方"><?php echo e((string)($foReview['reply'] ?? '')); ?></textarea>
+                                    </div>
+                                    <div style="display:flex; gap:8px; align-items:center;">
+                                        <button type="submit" class="btn btn-primary">保存回复</button>
+                                        <span class="hint" style="margin:0;">留空保存即清除回复。</span>
+                                    </div>
+                                </form>
+                            <?php else: ?>
+                                <div class="hint">买家还没有评价该订单。</div>
+                            <?php endif; ?>
                         </div>
                     </section>
                 </div>

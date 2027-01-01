@@ -32,6 +32,7 @@
             $productType = \App\Models\Product::normalizeType($product['type'] ?? 'virtual');
             ?>
             <div class="store-product-price">
+                <?php if ((int)($priceInfo['off_percent'] ?? 0) > 0): ?><span class="store-off store-off-lg">-<?php echo (int)$priceInfo['off_percent']; ?>%</span><?php endif; ?>
                 <span class="store-price store-price-lg" data-base-price="<?php echo number_format($baseUnitPrice, 2, '.', ''); ?>">¥<?php echo number_format($priceInfo['price'], 2); ?></span>
                 <?php if ($priceInfo['original'] > 0): ?>
                     <span class="store-price-original">¥<?php echo number_format($priceInfo['original'], 2); ?></span>
@@ -155,4 +156,53 @@
         <?php echo render_content((string)$product['content'], in_array($contentType, ['html', 'markdown', 'bbcode', 'yitext'], true) ? $contentType : 'html'); ?>
     </div>
     <?php endif; ?>
+
+    <?php
+    $reviewSummary = $reviewSummary ?? ['good' => 0, 'bad' => 0, 'total' => 0, 'label' => '暂无评价'];
+    $reviewList = $reviewList ?? [];
+    $reviewFilter = $reviewFilter ?? 'all';
+    $reviewBase = url('store/p/' . rawurlencode($product['slug']));
+    ?>
+    <section class="store-reviews" id="reviews">
+        <div class="store-reviews-head">
+            <div class="store-reviews-title">
+                <h2>商品评价</h2>
+                <span class="store-review-badge"><?php echo e($reviewSummary['label']); ?></span>
+            </div>
+            <div class="store-review-filter">
+                <a href="<?php echo $reviewBase; ?>#reviews" class="<?php echo $reviewFilter === 'all' ? 'active' : ''; ?>">全部 <?php echo (int)$reviewSummary['total']; ?></a>
+                <a href="<?php echo $reviewBase; ?>?review=good#reviews" class="<?php echo $reviewFilter === 'good' ? 'active' : ''; ?>">好评 <?php echo (int)$reviewSummary['good']; ?></a>
+                <a href="<?php echo $reviewBase; ?>?review=bad#reviews" class="<?php echo $reviewFilter === 'bad' ? 'active' : ''; ?>">差评 <?php echo (int)$reviewSummary['bad']; ?></a>
+            </div>
+        </div>
+        <?php if ($reviewList): ?>
+            <div class="store-review-list">
+                <?php foreach ($reviewList as $rv): ?>
+                    <article class="store-review">
+                        <div class="store-review-side">
+                            <span class="store-review-avatar"><?php echo e(mb_substr((string)($rv['user_nickname'] ?: ($rv['user_name'] ?: '匿')), 0, 1)); ?></span>
+                            <span class="store-review-name"><?php echo e((string)($rv['user_nickname'] ?: ($rv['user_name'] ?: '匿名用户'))); ?></span>
+                        </div>
+                        <div class="store-review-main">
+                            <div class="store-review-meta">
+                                <span class="store-review-rating <?php echo $rv['rating'] === 'bad' ? 'is-bad' : 'is-good'; ?>"><?php echo $rv['rating'] === 'bad' ? '差评' : '好评'; ?></span>
+                                <span class="store-review-date"><?php echo e(substr((string)$rv['created_at'], 0, 16)); ?></span>
+                            </div>
+                            <div class="store-review-text">
+                                <?php echo render_content((string)($rv['content'] ?? ''), in_array((string)$rv['content_type'], ['html', 'markdown', 'bbcode', 'yitext'], true) ? (string)$rv['content_type'] : 'html'); ?>
+                            </div>
+                            <?php if (!empty($rv['reply'])): ?>
+                                <div class="store-review-reply">
+                                    <strong>店家回复：</strong>
+                                    <div><?php echo nl2br(e((string)$rv['reply'])); ?></div>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        <?php else: ?>
+            <p class="store-hint">还没有评价，购买后可在「个人中心 → 商店 → 订单」里评价。</p>
+        <?php endif; ?>
+    </section>
 </main>

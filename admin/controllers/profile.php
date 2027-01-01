@@ -484,6 +484,8 @@ try {
     // 先记录未查看的发货订单，再清除提醒（列表里仍会给这些行加闪烁点）
     $unseenOrderIds = StoreOrder::unseenOrderIds((int)$user['id']);
     StoreOrder::markSeenForUser((int)$user['id']);
+    // 订单对应的评价（用于「评论 / 修改评价」按钮）
+    $myReviewMap = \App\Models\StoreReview::mapForUser((int)$user['id']);
     $myAddresses = StoreAddress::byUser((int)$user['id']);
     $myTickets = StoreAftersale::byUser((int)$user['id']);
     $walletBalance = Wallet::balance((int)$user['id']);
@@ -918,6 +920,14 @@ ob_start();
                             <?php if (in_array($o['status'], ['shipped', 'completed'], true)): ?>
                                 <?php $isNewShip = in_array((int)$o['id'], $unseenOrderIds, true); ?>
                                 <button type="button" class="btn btn-sm btn-primary<?php echo $isNewShip ? ' has-dot' : ''; ?>" data-delivery="<?php echo e(json_encode($deliveryPayload, JSON_UNESCAPED_UNICODE)); ?>" onclick="wp_open_delivery_modal(this)">发货内容<?php if ($isNewShip): ?><span class="btn-dot" title="有新发货信息" aria-hidden="true"></span><?php endif; ?></button>
+                                <?php $myReview = $myReviewMap[(int)$o['id']] ?? null; ?>
+                                <button type="button" class="btn btn-sm btn-secondary" data-review="<?php echo e(json_encode([
+                                    'order_id' => (int)$o['id'],
+                                    'title'    => (string)$o['product_title'],
+                                    'rating'   => (string)($myReview['rating'] ?? 'good'),
+                                    'content'  => (string)($myReview['content'] ?? ''),
+                                    'content_type' => (string)($myReview['content_type'] ?? 'html'),
+                                ], JSON_UNESCAPED_UNICODE)); ?>" onclick="wp_open_review_modal(this)"><?php echo $myReview ? '修改评价' : '评论'; ?></button>
                             <?php endif; ?>
                             <?php if (!empty($o['auto_renew'])): ?>
                                 <form method="post" action="" style="display:inline;" onsubmit="return wp_confirm('关闭后到期将不再自动扣费，确定关闭自动续费？')">
@@ -1347,6 +1357,52 @@ ob_start();
         </div>
     </div>
 </div>
+
+<!-- 商品评价面板（好评 / 差评 + 文章编辑器） -->
+<div class="wp-detail-overlay" id="review-modal" style="display:none;" onclick="if(event.target===this){wp_close_review_modal()}">
+    <div class="wp-detail-panel">
+        <div class="wp-detail-head">
+            <div class="wp-detail-title">商品评价</div>
+            <div class="wp-detail-head-actions">
+                <button type="button" class="modal-close" onclick="wp_close_review_modal()" aria-label="关闭">×</button>
+            </div>
+        </div>
+        <div class="wp-detail-body" style="grid-template-columns:1fr;">
+            <div class="wp-detail-main" style="padding:22px 26px; overflow-y:auto;">
+                <form method="post" action="<?php echo url('store/review'); ?>" onsubmit="return wp_review_sync()">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="order_id" id="review-order-id" value="0">
+                    <input type="hidden" name="content" id="post-content">
+                    <input type="hidden" name="content_type" id="post-content-type" value="html">
+                    <div class="hint" id="review-order-hint" style="margin-bottom:14px;"></div>
+                    <div class="form-group">
+                        <label>评价</label>
+                        <div class="review-rating-picker">
+                            <label class="review-rating-opt"><input type="radio" name="rating" value="good" checked> <span>好评</span></label>
+                            <label class="review-rating-opt"><input type="radio" name="rating" value="bad"> <span>差评</span></label>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <div class="wp-field-head">
+                            <label style="margin:0;">评价内容</label>
+                            <span class="hint" style="margin:0;">支持排版、图片</span>
+                        </div>
+                        <?php
+                        $esContent = '';
+                        $esMode = 'rich';
+                        include WP_ADMIN . '/includes/editor_shell.php';
+                        ?>
+                    </div>
+                    <div style="display:flex; gap:8px; margin-top:14px;">
+                        <button type="submit" class="btn btn-primary">提交评价</button>
+                        <button type="button" class="btn btn-secondary" onclick="wp_close_review_modal()">取消</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+<?php include WP_ADMIN . '/includes/editor_modals.php'; ?>
 
 <?php if ($openAftersale): ?>
 <!-- 售后详情面板 -->

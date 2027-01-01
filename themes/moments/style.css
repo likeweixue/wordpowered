@@ -374,3 +374,136 @@ body.dark-mode .slide.slide-plain .slide-content .slide-subtitle { color: #f3f4f
 }
 @keyframes store-done-circle { to { stroke-dashoffset: 0; } }
 @keyframes store-done-mark { to { stroke-dashoffset: 0; } }
+
+/* ===== 商店前台美化（1.41.0） ===== */
+.store-off {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 1px 6px; margin-right: 6px;
+    font-size: 12px; font-weight: 700; line-height: 18px;
+    color: #fff; background: #4c6b22; border-radius: 2px;
+}
+.store-off-lg { font-size: 15px; line-height: 24px; padding: 2px 8px; }
+
+/* 卡片：去边框 + 悬浮阴影 */
+.store-card {
+    border: none !important;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, .07);
+    transition: transform .18s ease, box-shadow .18s ease;
+    overflow: hidden;
+}
+.store-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 32px rgba(15, 23, 42, .14);
+}
+
+/* 商店工具栏 */
+.store-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; margin: 6px 0 16px;
+}
+.store-toolbar-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.store-page-title { font-size: 20px; margin: 0; }
+.store-search-tag { font-size: 12px; color: var(--text-muted); }
+.store-layout-switch { display: flex; gap: 4px; }
+.store-layout-switch a {
+    width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
+    color: var(--text-muted); border-radius: 4px; background: rgba(148, 163, 184, .12);
+}
+.store-layout-switch a.active { color: #fff; background: var(--primary); }
+
+/* 卡片列数 */
+.store-grid.store-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.store-grid.store-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.store-grid.store-grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+/* 列表模块：左封面 + 右介绍 */
+.store-grid-list { grid-template-columns: 1fr !important; gap: 12px; }
+.store-grid-list .store-card { display: flex; align-items: stretch; }
+.store-grid-list .store-card-cover {
+    width: 220px; min-width: 220px; height: 124px; margin: 0;
+}
+.store-grid-list .store-card-cover img { height: 124px; width: 100%; object-fit: cover; border-radius: 0; }
+.store-grid-list .store-card-body { flex: 1; padding: 14px 18px; display: flex; flex-direction: column; gap: 6px; }
+.store-grid-list .store-card-title { font-size: 16px; }
+.store-grid-list .store-card-foot { margin-top: auto; }
+
+/* 导航分类下拉 */
+.store-cat-drop .dropdown-menu { min-width: 180px; }
+.store-cat-menu a { display: block; padding: 8px 14px; }
+.store-cat-caret { font-size: 12px; }
+
+/* 轮播图 */
+.store-carousel {
+    position: relative; margin: 4px 0 20px; overflow: hidden;
+    border-radius: 6px; box-shadow: 0 8px 28px rgba(15, 23, 42, .12);
+}
+.store-carousel-track { position: relative; aspect-ratio: 16 / 5; }
+.store-carousel-slide {
+    position: absolute; inset: 0; opacity: 0; transition: opacity .5s ease;
+    display: block; background: #0f172a;
+}
+.store-carousel-slide.active { opacity: 1; }
+.store-carousel-slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.store-carousel-title {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 20px 14px;
+    color: #fff; font-size: 16px; font-weight: 600;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .62));
+}
+.store-carousel-dots { position: absolute; right: 14px; bottom: 12px; display: flex; gap: 6px; }
+.store-carousel-dot {
+    width: 8px; height: 8px; padding: 0; border: none; border-radius: 50%;
+    background: rgba(255, 255, 255, .5); cursor: pointer;
+}
+.store-carousel-dot.active { background: #fff; }
+
+/* 商品评价 */
+.store-reviews { margin: 34px 0 10px; padding-top: 22px; border-top: 1px solid var(--border); }
+.store-reviews-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
+}
+.store-reviews-title { display: flex; align-items: center; gap: 10px; }
+.store-reviews-title h2 { font-size: 18px; margin: 0; }
+.store-review-badge {
+    font-size: 12px; padding: 2px 10px; border-radius: 2px;
+    color: #a4d007; background: rgba(76, 107, 34, .16);
+}
+.store-review-filter { display: flex; gap: 4px; flex-wrap: wrap; }
+.store-review-filter a {
+    padding: 6px 12px; font-size: 13px; color: var(--text-muted);
+    background: rgba(148, 163, 184, .12); border-radius: 3px;
+}
+.store-review-filter a.active { color: #fff; background: var(--primary); }
+.store-review-list { display: flex; flex-direction: column; gap: 14px; }
+.store-review {
+    display: flex; gap: 14px; padding: 16px;
+    background: var(--surface); border-radius: 4px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, .06);
+}
+.store-review-side { width: 120px; min-width: 120px; display: flex; flex-direction: column; gap: 6px; }
+.store-review-avatar {
+    width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 50%; background: rgba(37, 99, 235, .12); color: var(--primary); font-weight: 700;
+}
+.store-review-name { font-size: 13px; color: var(--text); word-break: break-all; }
+.store-review-main { flex: 1; min-width: 0; }
+.store-review-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.store-review-rating { font-size: 12px; padding: 1px 8px; border-radius: 2px; }
+.store-review-rating.is-good { color: #a4d007; background: rgba(76, 107, 34, .16); }
+.store-review-rating.is-bad { color: #e05a4f; background: rgba(224, 90, 79, .14); }
+.store-review-date { font-size: 12px; color: var(--text-muted); }
+.store-review-text { font-size: 14px; line-height: 1.75; word-break: break-word; }
+.store-review-text img { max-width: 100%; height: auto; }
+.store-review-reply {
+    margin-top: 10px; padding: 10px 12px; font-size: 13px;
+    background: rgba(148, 163, 184, .12); border-left: 3px solid var(--primary);
+}
+.store-lib-link { font-size: 13px; color: var(--primary); }
+
+@media (max-width: 900px) {
+    .store-grid.store-grid-4, .store-grid.store-grid-5, .store-grid.store-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .store-grid-list .store-card-cover { width: 140px; min-width: 140px; height: 96px; }
+    .store-grid-list .store-card-cover img { height: 96px; }
+    .store-review { flex-direction: column; }
+    .store-review-side { width: auto; flex-direction: row; align-items: center; }
+}

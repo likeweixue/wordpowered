@@ -37,10 +37,22 @@ $wpStoreMode = wp_is_store_path();
         <?php if (!empty($wpStoreMode)): ?>
         <nav class="main-nav submenu-<?php echo $submenuLayout; ?> store-main-nav" id="main-nav">
             <a href="<?php echo url('store'); ?>">商店</a>
-            <?php foreach (wp_store_nav_categories() as $navCat): ?>
-                <a href="<?php echo url('store/c/' . rawurlencode($navCat['slug'])); ?>"><?php echo e($navCat['name']); ?></a>
-            <?php endforeach; ?>
+            <a href="<?php echo url('store/library'); ?>">库</a>
             <a href="<?php echo url('store/cart'); ?>">购物车</a>
+            <?php $navStoreCats = wp_store_nav_categories(); ?>
+            <?php if ($navStoreCats): ?>
+            <div class="nav-dropdown store-cat-drop">
+                <a href="<?php echo url('store'); ?>">分类 <span class="store-cat-caret" aria-hidden="true">▾</span></a>
+                <div class="dropdown-menu store-cat-menu">
+                    <div class="container">
+                        <a href="<?php echo url('store'); ?>">全部</a>
+                        <?php foreach ($navStoreCats as $navCat): ?>
+                            <a href="<?php echo url('store/c/' . rawurlencode($navCat['slug'])); ?>"><?php echo e($navCat['name']); ?></a>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
         </nav>
         <?php else: ?>
         <nav class="main-nav submenu-<?php echo $submenuLayout; ?>" id="main-nav">

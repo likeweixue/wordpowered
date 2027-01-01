@@ -511,3 +511,23 @@ CREATE TABLE IF NOT EXISTS `store_wallet_logs` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+
+-- 商品评价
+CREATE TABLE IF NOT EXISTS `store_reviews` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_id` INT UNSIGNED NOT NULL DEFAULT 0,
+  `product_id` INT UNSIGNED NOT NULL DEFAULT 0,
+  `user_id` INT UNSIGNED NOT NULL DEFAULT 0,
+  `rating` VARCHAR(10) NOT NULL DEFAULT 'good',
+  `content` MEDIUMTEXT NULL,
+  `content_type` VARCHAR(20) NOT NULL DEFAULT 'html',
+  `reply` MEDIUMTEXT NULL,
+  `replied_at` DATETIME NULL DEFAULT NULL,
+  `status` VARCHAR(10) NOT NULL DEFAULT 'visible',
+  `created_at` DATETIME NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_order` (`order_id`),
+  KEY `idx_product` (`product_id`),
+  KEY `idx_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
