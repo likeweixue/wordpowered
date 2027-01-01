@@ -7757,3 +7757,43 @@ document.addEventListener('click', function (e) {
         document.querySelectorAll('.th-filter-menu.open').forEach(function (m) { m.classList.remove('open'); });
     }
 });
+
+// 商品图集：显示下一个上传方块
+function wp_gallery_add() {
+    var items = document.querySelectorAll('#product-gallery .product-gallery-item');
+    for (var i = 0; i < items.length; i++) {
+        if (items[i].style.display === 'none') {
+            items[i].style.display = '';
+            return;
+        }
+    }
+}
+
+// 商品详情：富文本 / 源码 切换
+function wp_product_mode_toggle() {
+    var rich = document.getElementById('product-content-rich');
+    var src = document.getElementById('product-content-source');
+    var label = document.getElementById('product-mode-label');
+    if (!rich || !src) { return; }
+    var richVisible = rich.style.display !== 'none';
+    if (richVisible) {
+        src.value = rich.innerHTML;
+        rich.style.display = 'none';
+        src.style.display = '';
+        if (label) { label.textContent = '源码'; }
+    } else {
+        rich.innerHTML = src.value;
+        rich.style.display = '';
+        src.style.display = 'none';
+        if (label) { label.textContent = '富文本'; }
+    }
+}
+
+function wp_product_sync_content() {
+    var rich = document.getElementById('product-content-rich');
+    var src = document.getElementById('product-content-source');
+    if (rich && src && rich.style.display !== 'none') {
+        src.value = rich.innerHTML;
+    }
+    return true;
+}

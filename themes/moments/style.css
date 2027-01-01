@@ -321,3 +321,8 @@ body.dark-mode .slide.slide-plain .slide-content .slide-subtitle { color: #f3f4f
 .store-card-cover { overflow: hidden; }
 .store-card-cover img { transition: transform .45s ease; }
 .store-card:hover .store-card-cover img { transform: scale(1.07); }
+
+/* ===== 商品图集缩略图 ===== */
+.store-product-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.store-product-thumb { width: 64px; height: 64px; object-fit: cover; border: 1px solid #e5e7eb; cursor: pointer; opacity: .72; }
+.store-product-thumb:hover, .store-product-thumb.active { opacity: 1; border-color: #2563eb; }

@@ -97,6 +97,42 @@ class Product
         return ['total' => $total, 'items' => $rows];
     }
 
+    /** 懒建字段：商品图集（轮播图，JSON 数组） */
+    public static function ensureSchema(): void
+    {
+        static $ready = null;
+        if ($ready !== null) {
+            return;
+        }
+        $ready = false;
+        try {
+            $exists = Database::fetch(
+                "SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'products' AND COLUMN_NAME = 'gallery' LIMIT 1"
+            );
+            if (!$exists) {
+                Database::execute("ALTER TABLE `products` ADD COLUMN `gallery` TEXT NULL");
+            }
+            $ready = true;
+        } catch (\Throwable $e) {
+            $ready = false;
+        }
+    }
+
+    /** 商品图集：返回图片地址数组 */
+    public static function gallery(array $product): array
+    {
+        $raw = $product['gallery'] ?? '';
+        if (!is_string($raw) || trim($raw) === '') {
+            return [];
+        }
+        $list = json_decode($raw, true);
+        if (!is_array($list)) {
+            return [];
+        }
+        return array_values(array_filter(array_map('strval', $list), fn($v) => $v !== ''));
+    }
+
     public static function create(array $data): int
     {
         self::ensureVariantsColumn();

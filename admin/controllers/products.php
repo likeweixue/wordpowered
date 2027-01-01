@@ -46,14 +46,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'variants'       => Product::normalizeVariants($_POST['variants_json'] ?? ''),
             ];
             $tagIds = array_map('intval', (array)($_POST['tags'] ?? []));
+            // 商品图集：g1 ~ g4
+            Product::ensureSchema();
+            $gallery = [];
+            for ($gi = 1; $gi <= 4; $gi++) {
+                $gv = wp_media_value('g' . $gi, trim((string)($_POST['g' . $gi] ?? '')), 'store');
+                if ($gv !== '') {
+                    $gallery[] = $gv;
+                }
+            }
+            $galleryJson = json_encode($gallery, JSON_UNESCAPED_UNICODE);
             if ($id > 0) {
                 Product::update($id, $data);
                 Product::syncTags($id, $tagIds);
+                Database::execute('UPDATE products SET gallery = ? WHERE id = ?', [$galleryJson, $id]);
                 flash('success', '商品已更新。');
             } else {
                 $data['author_id'] = Auth::id();
                 $newId = Product::create($data);
                 Product::syncTags($newId, $tagIds);
+                Database::execute('UPDATE products SET gallery = ? WHERE id = ?', [$galleryJson, $newId]);
                 flash('success', '商品已创建。');
             }
             redirect('admin/index.php?page=products&tab=list');
@@ -173,6 +185,7 @@ $productTags = Database::fetchAll('SELECT t.*, (SELECT COUNT(*) FROM product_tag
 
 $editing = $editingId > 0 ? Product::find($editingId) : null;
 $editingTagIds = $editingId > 0 ? array_map(fn($t) => (int)$t['id'], Product::tags($editingId)) : [];
+$editingGallery = $editing ? Product::gallery($editing) : [];
 
 ob_start();
 ?>
@@ -188,8 +201,17 @@ ob_start();
 
     <?php if ($tab === 'list'): ?>
         <?php if ($editingId > 0 || isset($_GET['new'])): ?>
-            <h3 style="margin-bottom:14px; font-size:15px;"><?php echo $editing ? '编辑商品' : '新建商品'; ?></h3>
-            <form method="post" action="" enctype="multipart/form-data">
+        <div class="wp-detail-overlay">
+            <div class="wp-detail-panel">
+                <div class="wp-detail-head">
+                    <div class="wp-detail-title"><?php echo $editing ? '编辑商品' : '新建商品'; ?></div>
+                    <div class="wp-detail-head-actions">
+                        <a href="<?php echo url('admin/index.php?page=products&tab=list'); ?>" class="modal-close" aria-label="关闭">×</a>
+                    </div>
+                </div>
+                <div class="wp-detail-body" style="grid-template-columns:1fr;">
+                    <div class="wp-detail-main" style="padding:22px 26px;">
+            <form method="post" action="" enctype="multipart/form-data" onsubmit="return wp_product_sync_content()">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="save_product">
                 <input type="hidden" name="id" value="<?php echo (int)($editing['id'] ?? 0); ?>">
@@ -208,13 +230,33 @@ ob_start();
                     <textarea name="description" rows="2" placeholder="一句话描述，显示在商品卡片上"><?php echo e($editing['description'] ?? ''); ?></textarea>
                 </div>
                 <div class="form-group">
-                    <label>商品详情</label>
-                    <textarea name="content" rows="6" placeholder="支持 HTML"><?php echo e($editing['content'] ?? ''); ?></textarea>
+                    <div class="wp-field-head">
+                        <label style="margin:0;">商品详情</label>
+                        <button type="button" class="btn btn-sm btn-secondary editor-mode-current" onclick="wp_product_mode_toggle()">
+                            <span id="product-mode-label">富文本</span><span aria-hidden="true">▾</span>
+                        </button>
+                    </div>
+                    <div id="product-content-rich" class="wp-inline-rich" contenteditable="true"><?php echo $editing['content'] ?? ''; ?></div>
+                    <textarea name="content" id="product-content-source" rows="6" placeholder="支持 HTML" style="display:none;"><?php echo e($editing['content'] ?? ''); ?></textarea>
                 </div>
                 <div class="form-group">
                     <label>商品封面（16:9 推荐）</label>
                     <?php echo wp_media_field('cover', (string)($editing['cover'] ?? ''), '上传商品封面'); ?>
                     <input type="hidden" name="cover" id="cover-input" value="<?php echo e((string)($editing['cover'] ?? '')); ?>">
+                </div>
+                <div class="form-group">
+                    <label>商品图集（轮播图，可选）</label>
+                    <div class="product-gallery" id="product-gallery">
+                        <?php for ($gi = 1; $gi <= 4; $gi++): ?>
+                            <?php $gv = (string)($editingGallery[$gi - 1] ?? ''); ?>
+                            <div class="product-gallery-item" data-slot="<?php echo $gi; ?>" style="<?php echo (!$gv && $gi > count($editingGallery) + 1) ? 'display:none;' : ''; ?>">
+                                <?php echo wp_media_field('g' . $gi, $gv, '上传图片'); ?>
+                                <input type="hidden" name="g<?php echo $gi; ?>" id="g<?php echo $gi; ?>-input" value="<?php echo e($gv); ?>">
+                            </div>
+                        <?php endfor; ?>
+                        <button type="button" class="product-gallery-add" onclick="wp_gallery_add()" title="添加图片" aria-label="添加图片">+</button>
+                    </div>
+                    <div class="hint">第一张作为封面之外的轮播图，前台商品页可点击切换。</div>
                 </div>
                 <div class="form-row">
                     <div class="form-group">
@@ -292,6 +334,10 @@ ob_start();
                     <a href="<?php echo url('admin/index.php?page=products&tab=list'); ?>" class="btn btn-secondary">取消</a>
                 </div>
             </form>
+                    </div>
+                </div>
+            </div>
+        </div>
         <?php else: ?>
             <?php if ($products): ?>
             <div class="table-wrap">

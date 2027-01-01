@@ -1338,34 +1338,53 @@ ob_start();
                 </aside>
 
                 <section class="wp-detail-main">
-                    <h4 class="as-section-title">进度与留言</h4>
-                    <?php if ($openAftersaleLogs): ?>
-                    <div class="as-timeline">
-                        <?php foreach ($openAftersaleLogs as $log): ?>
-                            <div class="as-timeline-item <?php echo $log['type'] === 'progress' ? 'is-progress' : ''; ?>">
-                                <span class="as-dot"></span>
-                                <div class="as-log-head">
-                                    <span class="as-log-author"><?php echo $log['role'] === 'admin' ? '店家' : '我'; ?></span>
-                                    <?php if ($log['type'] === 'progress'): ?><span class="badge badge-blue">进度</span><?php endif; ?>
-                                    <span class="as-log-time"><?php echo e($log['created_at']); ?></span>
+                    <?php
+                    $asMessages = array_values(array_filter($openAftersaleLogs, fn($l) => ($l['type'] ?? 'message') !== 'progress'));
+                    $asProgress = array_values(array_filter($openAftersaleLogs, fn($l) => ($l['type'] ?? '') === 'progress'));
+                    ?>
+                    <?php if ($asProgress): ?>
+                        <h4 class="as-section-title">处理进度</h4>
+                        <div class="as-timeline" style="margin-bottom:14px;">
+                            <?php foreach ($asProgress as $log): ?>
+                                <div class="as-timeline-item is-progress">
+                                    <span class="as-dot"></span>
+                                    <div class="as-log-head">
+                                        <span class="as-log-author"><?php echo $log['role'] === 'admin' ? '店家' : '我'; ?></span>
+                                        <span class="as-log-time"><?php echo e($log['created_at']); ?></span>
+                                    </div>
+                                    <div class="as-log-content"><?php echo nl2br(e($log['content'])); ?></div>
                                 </div>
-                                <div class="as-log-content"><?php echo nl2br(e($log['content'])); ?></div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                    <?php else: ?>
-                        <div class="hint" style="margin-bottom:14px;">还没有进度记录，店家处理后会显示在这里。</div>
+                            <?php endforeach; ?>
+                        </div>
                     <?php endif; ?>
 
-                    <form method="post" action="" class="as-form" style="margin-top:auto; padding-top:16px;">
+                    <h4 class="as-section-title">聊天记录</h4>
+                    <div class="as-chat-list">
+                        <?php if ($asMessages): ?>
+                            <?php foreach ($asMessages as $log): ?>
+                                <div class="as-chat-row <?php echo $log['role'] === 'admin' ? 'is-admin' : 'is-user'; ?>">
+                                    <div class="as-chat-bubble">
+                                        <div class="as-chat-meta">
+                                            <?php echo $log['role'] === 'admin' ? '店家' : '我'; ?>
+                                            <span><?php echo e($log['created_at']); ?></span>
+                                        </div>
+                                        <div class="as-chat-text"><?php echo nl2br(e($log['content'])); ?></div>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <div class="hint">还没有聊天消息，发一条试试。</div>
+                        <?php endif; ?>
+                    </div>
+
+                    <form method="post" action="" class="as-form as-chat-form" style="margin-top:auto; padding-top:16px;">
                         <?php echo csrf_field(); ?>
                         <input type="hidden" name="action" value="add_aftersale_message">
                         <input type="hidden" name="id" value="<?php echo (int)$openAftersale['id']; ?>">
                         <div class="form-group">
-                            <label>继续留言</label>
-                            <textarea name="content" rows="3" placeholder="补充说明或追问" required></textarea>
+                            <input type="text" name="content" placeholder="输入消息，与店家沟通" required>
                         </div>
-                        <button type="submit" class="btn btn-primary btn-sm">发送留言</button>
+                        <button type="submit" class="btn btn-primary btn-sm">发送</button>
                     </form>
                 </section>
             </div>

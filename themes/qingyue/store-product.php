@@ -7,9 +7,18 @@
     <div class="store-product">
         <div class="store-product-media">
             <?php if (!empty($product['cover'])): ?>
-                <img src="<?php echo e(url($product['cover'])); ?>" alt="<?php echo e($product['title']); ?>">
+                <img class="store-product-cover" src="<?php echo e(url($product['cover'])); ?>" alt="<?php echo e($product['title']); ?>">
             <?php else: ?>
                 <div class="store-card-placeholder store-product-placeholder"><?php echo e(mb_substr($product['title'], 0, 1)); ?></div>
+            <?php endif; ?>
+            <?php $galleryImages = \App\Models\Product::gallery($product); ?>
+            <?php if ($galleryImages): ?>
+            <div class="store-product-thumbs">
+                <?php foreach ($galleryImages as $gIdx => $gImg): ?>
+                    <img src="<?php echo e(url($gImg)); ?>" alt="" class="store-product-thumb<?php echo $gIdx === 0 ? ' active' : ''; ?>"
+                         onclick="var media=this.closest('.store-product-media');var cover=media.querySelector('.store-product-cover');if(cover){cover.src=this.src;}this.parentNode.querySelectorAll('.store-product-thumb').forEach(function(el){el.classList.remove('active');});this.classList.add('active');">
+                <?php endforeach; ?>
+            </div>
             <?php endif; ?>
         </div>
         <div class="store-product-info">
