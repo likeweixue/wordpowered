@@ -480,6 +480,8 @@ try {
         flash(strpos($renewNotice, '失败') !== false ? 'error' : 'success', $renewNotice);
     }
     $myOrders = StoreOrder::paginate(1, 50, 'all', ['user_id' => (int)$user['id']])['items'];
+    // 进入商店视图即视为已查看订单，清除「商店」红点
+    StoreOrder::markSeenForUser((int)$user['id']);
     $myAddresses = StoreAddress::byUser((int)$user['id']);
     $myTickets = StoreAftersale::byUser((int)$user['id']);
     $walletBalance = Wallet::balance((int)$user['id']);

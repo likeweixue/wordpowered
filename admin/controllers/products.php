@@ -29,15 +29,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('error', '请填写商品名称。');
                 redirect('admin/index.php?page=products&tab=list');
             }
-            // 商品类型创建后不可修改，编辑时沿用原类型
+            // 商品类型：新建时选择；已有订单后锁定，无订单时可修正
             $existing = $id > 0 ? Product::find($id) : null;
-            $productType = $existing !== null
+            $orderCount = 0;
+            if ($id > 0) {
+                try {
+                    $orderCount = (int)(Database::fetch('SELECT COUNT(*) AS c FROM store_orders WHERE product_id = ?', [$id])['c'] ?? 0);
+                } catch (\Throwable $e) {
+                    $orderCount = 1;
+                }
+            }
+            $typeLocked = $id > 0 && $orderCount > 0;
+            $productType = $typeLocked
                 ? Product::normalizeType($existing['type'] ?? 'virtual')
-                : Product::normalizeType($_POST['type'] ?? 'virtual');
+                : Product::normalizeType($_POST['type'] ?? ($existing['type'] ?? 'virtual'));
             $contentType = (string)($_POST['content_type'] ?? 'html');
             if (!in_array($contentType, ['html', 'markdown', 'bbcode', 'yitext'], true)) {
                 $contentType = 'html';
             }
+            // 定时上下架：datetime-local 转标准时间，留空表示立即上架 / 永久不下架
+            $normalizeTime = function (mixed $value): ?string {
+                $raw = trim((string)$value);
+                if ($raw === '') {
+                    return null;
+                }
+                $ts = strtotime(str_replace('T', ' ', $raw));
+                return $ts !== false ? date('Y-m-d H:i:s', $ts) : null;
+            };
             $data = [
                 'title'          => $title,
                 'slug'           => Product::uniqueSlug($title, (string)($_POST['slug'] ?? ''), $id),
@@ -46,16 +64,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'content_type'   => $contentType,
                 'cover'          => wp_media_value('cover', '', 'store'),
                 'price'          => (float)($_POST['price'] ?? 0),
-                'original_price' => (float)($_POST['original_price'] ?? 0),
+                'original_price' => isset($_POST['original_price']) ? (float)$_POST['original_price'] : (float)($existing['original_price'] ?? 0),
                 'category_id'    => (int)($_POST['category_id'] ?? 0) ?: null,
                 'status'         => ($_POST['status'] ?? 'draft') === 'published' ? 'published' : 'draft',
-                'stock'          => (int)($_POST['stock'] ?? -1),
+                'stock'          => isset($_POST['stock']) ? (int)$_POST['stock'] : (int)($existing['stock'] ?? -1),
                 'delivery_text'  => (string)($_POST['delivery_text'] ?? ''),
                 'delivery_file'  => trim((string)($_POST['delivery_file'] ?? '')),
                 'sort_order'     => (int)($_POST['sort_order'] ?? 0),
                 'variants'       => Product::normalizeVariants($_POST['variants_json'] ?? ''),
                 'sub_months'     => Product::normalizeMonths($_POST['sub_months'] ?? '1'),
                 'sub_auto_renew' => isset($_POST['sub_auto_renew']) ? 1 : ($productType === 'subscription' ? 0 : 1),
+                'type'           => $productType,
+                'publish_at'     => $normalizeTime($_POST['publish_at'] ?? ''),
+                'unpublish_at'   => $normalizeTime($_POST['unpublish_at'] ?? ''),
             ];
             $tagIds = array_map('intval', (array)($_POST['tags'] ?? []));
             // 商品图集：g1 ~ g4
@@ -219,6 +240,15 @@ ob_start();
         $isNewFlow = $editing === null;
         $chosenType = Product::normalizeType($_GET['type'] ?? '');
         $currentType = $editing !== null ? Product::normalizeType($editing['type'] ?? 'virtual') : $chosenType;
+        // 有订单后属性锁定；无订单时允许修正（兼容早期版本属性未正确保存的商品）
+        $editingTypeLocked = true;
+        if ($editing !== null) {
+            try {
+                $editingTypeLocked = (int)(Database::fetch('SELECT COUNT(*) AS c FROM store_orders WHERE product_id = ?', [(int)$editing['id']])['c'] ?? 0) > 0;
+            } catch (\Throwable $e) {
+                $editingTypeLocked = true;
+            }
+        }
         $editingContentType = (string)($editing['content_type'] ?? 'html');
         if (!in_array($editingContentType, ['html', 'markdown', 'bbcode', 'yitext'], true)) {
             $editingContentType = 'html';
@@ -264,7 +294,9 @@ ob_start();
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="save_product">
                 <input type="hidden" name="id" value="<?php echo (int)($editing['id'] ?? 0); ?>">
-                <input type="hidden" name="type" value="<?php echo e($editing ? Product::normalizeType($editing['type'] ?? 'virtual') : $chosenType); ?>">
+                <?php if ($editingTypeLocked || $editing === null): ?>
+                    <input type="hidden" name="type" value="<?php echo e($currentType); ?>">
+                <?php endif; ?>
                 <div class="form-row">
                     <div class="form-group">
                         <label>商品名称</label>
@@ -275,6 +307,17 @@ ob_start();
                         <input type="text" name="slug" value="<?php echo e($editing['slug'] ?? ''); ?>" placeholder="留空自动生成">
                     </div>
                 </div>
+                <?php if (!$editingTypeLocked && $editing !== null): ?>
+                <div class="form-group">
+                    <label>商品属性</label>
+                    <select name="type">
+                        <?php foreach (Product::TYPES as $tk => $tl): ?>
+                            <option value="<?php echo e($tk); ?>" <?php echo $currentType === $tk ? 'selected' : ''; ?>><?php echo e($tl); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <div class="hint">该商品还没有订单，可在此修正属性；一旦产生订单，属性将永久锁定。</div>
+                </div>
+                <?php endif; ?>
                 <div class="form-group">
                     <label>商品简介</label>
                     <textarea name="description" rows="2" placeholder="一句话描述，显示在商品卡片上"><?php echo e($editing['description'] ?? ''); ?></textarea>
@@ -325,14 +368,7 @@ ob_start();
                     <div class="form-group">
                         <label>售价（<?php echo $currentType === 'subscription' ? '元 / 月' : '元'; ?>）</label>
                         <input type="number" step="0.01" min="0" name="price" value="<?php echo e((string)($editing['price'] ?? '0.00')); ?>">
-                    </div>
-                    <div class="form-group">
-                        <label>原价（元，可选）</label>
-                        <input type="number" step="0.01" min="0" name="original_price" value="<?php echo e((string)($editing['original_price'] ?? '0.00')); ?>">
-                    </div>
-                    <div class="form-group">
-                        <label>库存（-1 表示不限）</label>
-                        <input type="number" name="stock" value="<?php echo (int)($editing['stock'] ?? -1); ?>">
+                        <div class="hint">未添加套餐时按此价出售，添加套餐后以套餐价为准。</div>
                     </div>
                 </div>
                 <?php
@@ -359,10 +395,28 @@ ob_start();
                     </div>
                     <div class="form-group">
                         <label>状态</label>
-                        <select name="status">
-                            <option value="published" <?php echo ($editing['status'] ?? '') === 'published' ? 'selected' : ''; ?>>已上架</option>
-                            <option value="draft" <?php echo ($editing['status'] ?? 'draft') === 'draft' ? 'selected' : ''; ?>>草稿</option>
-                        </select>
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            <select name="status" style="flex:1;">
+                                <option value="published" <?php echo ($editing['status'] ?? '') === 'published' ? 'selected' : ''; ?>>已上架</option>
+                                <option value="draft" <?php echo ($editing['status'] ?? 'draft') === 'draft' ? 'selected' : ''; ?>>草稿</option>
+                            </select>
+                            <button type="button" class="btn btn-sm btn-secondary publish-schedule-btn" onclick="wp_toggle_publish_panel(event)" title="定时上架 / 下架" aria-label="定时上下架">
+                                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-6-6V4zm1 3v5.6l4.2 2.5 1-1.7-3.2-1.9V7h-2z"/><path fill="currentColor" d="M4 2l3 3-1.4 1.4-3-3z"/><path fill="currentColor" d="M20 2l-3 3 1.4 1.4 3-3z"/></svg>
+                            </button>
+                        </div>
+                        <div class="publish-schedule-panel" id="publish-schedule-panel" style="display:none;">
+                            <div class="form-row" style="margin-top:10px;">
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label style="font-size:12px;">开始上架时间</label>
+                                    <input type="datetime-local" name="publish_at" value="<?php echo e(Product::datetimeLocal($editing['publish_at'] ?? null)); ?>">
+                                </div>
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label style="font-size:12px;">自动下架时间</label>
+                                    <input type="datetime-local" name="unpublish_at" value="<?php echo e(Product::datetimeLocal($editing['unpublish_at'] ?? null)); ?>">
+                                </div>
+                            </div>
+                            <div class="hint">留空表示立即上架 / 永久不下架；需状态为「已上架」才会生效。</div>
+                        </div>
                     </div>
                     <div class="form-group">
                         <label>排序（越大越靠前）</label>
@@ -591,7 +645,19 @@ ob_start();
                             <td>¥<?php echo number_format((float)$p['price'], 2); ?></td>
                             <td><?php echo (int)$p['stock'] < 0 ? '不限' : (int)$p['stock']; ?></td>
                             <td><?php echo (int)$p['sales']; ?></td>
-                            <td><?php echo $p['status'] === 'published' ? '<span class="badge badge-green">已上架</span>' : '<span class="badge badge-gray">草稿</span>'; ?></td>
+                            <td>
+                                <?php echo $p['status'] === 'published' ? '<span class="badge badge-green">已上架</span>' : '<span class="badge badge-gray">草稿</span>'; ?>
+                                <?php
+                                $pPublish = (string)($p['publish_at'] ?? '');
+                                $pUnpublish = (string)($p['unpublish_at'] ?? '');
+                                if ($p['status'] === 'published' && $pPublish !== '' && strtotime($pPublish) > time()) {
+                                    echo '<div class="hint">将于 ' . e(substr($pPublish, 0, 16)) . ' 上架</div>';
+                                }
+                                if ($pUnpublish !== '') {
+                                    echo '<div class="hint">' . e(substr($pUnpublish, 0, 16)) . ' 自动下架</div>';
+                                }
+                                ?>
+                            </td>
                             <td class="actions">
                                 <a href="<?php echo url('store/p/' . rawurlencode($p['slug'])); ?>" target="_blank" class="btn btn-sm btn-secondary">预览</a>
                                 <form method="post" action="" style="display:inline;" onsubmit="return wp_confirm('删除该商品？')">

@@ -56,7 +56,10 @@ class Product
              FROM products p
              LEFT JOIN product_categories c ON p.category_id = c.id
              LEFT JOIN users u ON p.author_id = u.id
-             WHERE p.slug = ? AND p.status = ? LIMIT 1',
+             WHERE p.slug = ? AND p.status = ?
+               AND (p.publish_at IS NULL OR p.publish_at <= NOW())
+               AND (p.unpublish_at IS NULL OR p.unpublish_at > NOW())
+             LIMIT 1',
             [$slug, 'published']
         );
     }
@@ -91,6 +94,11 @@ class Product
         if (!empty($filters['tag_id'])) {
             $where[] = 'p.id IN (SELECT product_id FROM product_tag WHERE tag_id = ?)';
             $params[] = (int)$filters['tag_id'];
+        }
+        // 前台按定时上下架时间过滤（后台列表不过滤，便于预览定时商品）
+        if (!empty($filters['publish_window'])) {
+            $where[] = '(p.publish_at IS NULL OR p.publish_at <= NOW())';
+            $where[] = '(p.unpublish_at IS NULL OR p.unpublish_at > NOW())';
         }
         $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
@@ -137,6 +145,8 @@ class Product
                 'content_type'  => "ALTER TABLE `products` ADD COLUMN `content_type` VARCHAR(20) NOT NULL DEFAULT 'html'",
                 'sub_months'    => "ALTER TABLE `products` ADD COLUMN `sub_months` VARCHAR(120) NOT NULL DEFAULT '1,3,6,12'",
                 'sub_auto_renew' => "ALTER TABLE `products` ADD COLUMN `sub_auto_renew` TINYINT(1) NOT NULL DEFAULT 1",
+                'publish_at'    => "ALTER TABLE `products` ADD COLUMN `publish_at` DATETIME NULL DEFAULT NULL",
+                'unpublish_at'  => "ALTER TABLE `products` ADD COLUMN `unpublish_at` DATETIME NULL DEFAULT NULL",
             ];
             foreach ($columns as $name => $ddl) {
                 $exists = Database::fetch(
@@ -170,6 +180,17 @@ class Product
         }
         sort($list);
         return $list ?: [1];
+    }
+
+    /** 时间值转 datetime-local 输入框格式 */
+    public static function datetimeLocal(mixed $value): string
+    {
+        $raw = trim((string)$value);
+        if ($raw === '' || $raw === '0000-00-00 00:00:00') {
+            return '';
+        }
+        $ts = strtotime($raw);
+        return $ts !== false ? date('Y-m-d\TH:i', $ts) : '';
     }
 
     /** 规范化「可选月数」输入 */

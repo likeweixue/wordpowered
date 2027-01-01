@@ -227,7 +227,7 @@ function render_store_list(array $opts = []): void{
     $search = trim((string)($_GET['q'] ?? ''));
     $categoryId = isset($opts['category']) ? (int)$opts['category']['id'] : null;
     $tagId = isset($opts['tag']) ? (int)$opts['tag']['id'] : null;
-    $result = Product::paginate($pageNum, 12, 'published', $categoryId, $search ?: null, ['tag_id' => $tagId]);
+    $result = Product::paginate($pageNum, 12, 'published', $categoryId, $search ?: null, ['tag_id' => $tagId, 'publish_window' => true]);
     $products = $result['items'];
     $totalPages = max(1, (int)ceil($result['total'] / 12));
     $storeCategories = \App\Core\Database::fetchAll(

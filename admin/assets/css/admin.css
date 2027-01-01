@@ -3355,6 +3355,14 @@ body.wp-agreement-open { overflow: hidden; }
 }
 .product-gallery-add:hover { border-color: #2563eb; color: #2563eb; }
 
+/* 商品：定时上下架 */
+.publish-schedule-btn { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; padding: 6px 8px; }
+.publish-schedule-btn.is-on { border-color: #2563eb; color: #2563eb; }
+.publish-schedule-panel {
+    margin-top: 10px; padding: 12px; border: 1px solid #e5e5e5; background: #fafafa;
+}
+.publish-schedule-panel input[type="datetime-local"] { height: 34px; padding: 0 8px; }
+
 /* 商品详情：复用文章编辑部编辑器，这里只做面板内布局微调 */
 .wp-product-editor-wrap { display: block; border: 1px solid var(--cf-border); }
 .wp-product-editor-wrap .toolbar {

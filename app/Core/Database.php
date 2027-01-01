@@ -35,6 +35,12 @@ class Database
                 http_response_code(500);
                 die('数据库连接失败，请检查 config/config.php 中的数据库配置。');
             }
+            // 让数据库的 NOW() 与 PHP 时区保持一致，避免定时上下架 / 发货时间判断错位
+            try {
+                self::$instance->exec("SET time_zone = '" . date('P') . "'");
+            } catch (\Throwable $e) {
+                // 部分数据库不允许设置会话时区，忽略即可
+            }
         }
         return self::$instance;
     }

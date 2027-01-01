@@ -236,6 +236,9 @@ ob_start();
                                 </tbody>
                             </table>
                             <p class="hint" style="margin-top:12px;">如需查看物流轨迹，请复制快递单号到快递公司官网或第三方查询平台查询。</p>
+                            <?php if ($foTracking !== ''): ?>
+                                <p><a class="btn btn-sm btn-secondary" target="_blank" rel="noopener" href="https://www.kuaidi100.com/chaxun?com=&amp;nu=<?php echo rawurlencode($foTracking); ?>">在快递100查询轨迹</a></p>
+                            <?php endif; ?>
                         </div>
                     </section>
                 </div>

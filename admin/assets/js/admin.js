@@ -1137,6 +1137,10 @@ function wp_open_delivery_modal(btn) {
             + '<tr><td style="font-weight:600;">快递单号</td><td><code>' + wp_esc_html(d.tracking_no || '—') + '</code></td></tr>'
             + (d.shipped_at ? '<tr><td style="font-weight:600;">发货时间</td><td>' + wp_esc_html(d.shipped_at) + '</td></tr>' : '')
             + '</tbody></table>'
+            + (d.tracking_no
+                ? '<p style="margin-bottom:16px;"><a class="btn btn-sm btn-secondary" target="_blank" rel="noopener" href="https://www.kuaidi100.com/chaxun?com=&nu='
+                    + encodeURIComponent(d.tracking_no) + '">查看物流轨迹（快递100）</a></p>'
+                : '')
             + '<p class="hint" style="margin-bottom:16px;">如需查看物流轨迹，请复制快递单号到快递公司官网或第三方查询平台查询。</p>';
     }
     if (d.expires_at) {
@@ -7814,7 +7818,22 @@ function wp_gallery_add() {
     }
 }
 
-// ===== 商品详情编辑器（与文章编辑器同一套工具栏与模式切换）=====
+// 商品：定时上下架面板
+function wp_toggle_publish_panel(event) {
+    if (event) event.stopPropagation();
+    var panel = document.getElementById('publish-schedule-panel');
+    if (panel) panel.style.display = panel.style.display === 'none' ? '' : 'none';
+}
+
+// 佣金 / 提现等其它面板点击外部收起
+document.addEventListener('click', function (e) {
+    var panel = document.getElementById('publish-schedule-panel');
+    if (panel && panel.style.display !== 'none' && !e.target.closest('.publish-schedule-btn') && !e.target.closest('#publish-schedule-panel')) {
+        panel.style.display = 'none';
+    }
+});
+
+// 商品详情编辑器（与文章编辑器同一套工具栏与模式切换）
 // 展开 / 收起模式下拉
 function wp_product_mode_toggle(event) {
     if (event) event.stopPropagation();

@@ -111,6 +111,9 @@ $hasLogistics = trim((string)($order['carrier'] ?? '') . (string)($order['tracki
                 <h2>已发货</h2>
                 <?php if ($hasLogistics): ?>
                     <p class="store-hint">物流公司：<?php echo e((string)$order['carrier']); ?><br>快递单号：<code><?php echo e((string)$order['tracking_no']); ?></code><?php echo !empty($order['shipped_at']) ? '<br>发货时间：' . e((string)$order['shipped_at']) : ''; ?></p>
+                    <?php if ((string)$order['tracking_no'] !== ''): ?>
+                        <p><a class="btn-cart" target="_blank" rel="noopener" href="https://www.kuaidi100.com/chaxun?com=&amp;nu=<?php echo rawurlencode((string)$order['tracking_no']); ?>">查看物流轨迹</a></p>
+                    <?php endif; ?>
                 <?php endif; ?>
                 <p class="store-hint">站长已发货，请前往「个人中心 → 订单 → 发货内容」查看发货信息与附件。</p>
             </div>
@@ -130,18 +133,23 @@ $hasLogistics = trim((string)($order['carrier'] ?? '') . (string)($order['tracki
 <?php if ($justPaid || $justSubmitted): ?>
 <?php
 $ordersUrl = url('admin/index.php?page=profile&view=store&panel=panel-orders');
-$doneTitle = $justPaid ? '支付完成' : '交易单号已提交';
+$doneTitle = $justPaid ? '支付成功' : '交易单号已提交';
 if ($justPaid) {
     $doneDesc = $orderType === 'physical'
-        ? '付款成功，站长填写物流单号后会通知你发货进度。'
-        : ($orderType === 'subscription' ? '付款成功，订阅已开通，可在「我的订单」查看有效期。' : '付款成功，发货内容已生成，可在「我的订单」查看。');
+        ? '谢谢你的购买，我们将尽快通过物流发货！'
+        : ($orderType === 'subscription' ? '谢谢你的购买，订阅已开通，可在「我的订单」查看有效期。' : '谢谢你的购买，发货内容已生成，可在「我的订单」查看。');
 } else {
-    $doneDesc = '交易单号已提交，站长核实收款后发货。';
+    $doneDesc = '谢谢你的购买，我们将尽快处理您的订单！';
 }
 ?>
 <div class="store-done-overlay" id="store-done-overlay">
     <div class="store-done-card">
-        <div class="store-done-icon"><?php echo $justPaid ? '✓' : '⏳'; ?></div>
+        <div class="store-done-check" aria-hidden="true">
+            <svg viewBox="0 0 52 52">
+                <circle class="store-done-circle" cx="26" cy="26" r="23" fill="none" stroke-width="2.5"></circle>
+                <path class="store-done-mark" fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" d="M15 27l7.4 7.4L37 20.5"></path>
+            </svg>
+        </div>
         <h2 class="store-done-title"><?php echo e($doneTitle); ?></h2>
         <p class="store-done-desc"><?php echo e($doneDesc); ?></p>
         <p class="store-done-count">将在 <strong id="store-done-count">10</strong> 秒后自动前往「我的订单」</p>

@@ -73,6 +73,7 @@ class StoreOrder
                 'expires_at'  => "ALTER TABLE `store_orders` ADD COLUMN `expires_at` DATETIME NULL DEFAULT NULL",
                 'product_type' => "ALTER TABLE `store_orders` ADD COLUMN `product_type` VARCHAR(20) NOT NULL DEFAULT ''",
                 'cancel_reason' => "ALTER TABLE `store_orders` ADD COLUMN `cancel_reason` VARCHAR(255) NOT NULL DEFAULT ''",
+                'buyer_seen_at' => "ALTER TABLE `store_orders` ADD COLUMN `buyer_seen_at` DATETIME NULL DEFAULT NULL",
             ] as $name => $ddl) {
                 $exists = Database::fetch(
                     "SELECT COLUMN_NAME FROM information_schema.COLUMNS
@@ -288,6 +289,40 @@ class StoreOrder
                 ? '订单已取消，¥' . number_format($refunded, 2) . ' 已退回买家虚拟货币余额。'
                 : '订单已取消。',
         ];
+    }
+
+    /** 买家未查看的发货 / 状态更新订单数（用于侧边栏红点） */
+    public static function unseenForUser(int $userId): int
+    {
+        self::ensureSchema();
+        if ($userId <= 0) {
+            return 0;
+        }
+        try {
+            return (int)(Database::fetch(
+                "SELECT COUNT(*) AS c FROM store_orders
+                 WHERE user_id = ? AND status IN ('shipped','completed')
+                   AND shipped_at IS NOT NULL
+                   AND (buyer_seen_at IS NULL OR buyer_seen_at < shipped_at)",
+                [$userId]
+            )['c'] ?? 0);
+        } catch (\Throwable $e) {
+            return 0;
+        }
+    }
+
+    /** 买家查看订单列表后清除发货提醒 */
+    public static function markSeenForUser(int $userId): void
+    {
+        self::ensureSchema();
+        if ($userId <= 0) {
+            return;
+        }
+        try {
+            Database::execute('UPDATE store_orders SET buyer_seen_at = NOW() WHERE user_id = ? AND buyer_seen_at IS NULL', [$userId]);
+        } catch (\Throwable $e) {
+            // 字段未就绪时忽略
+        }
     }
 
     /** 关闭 / 开启自动续费 */
