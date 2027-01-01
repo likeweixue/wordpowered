@@ -106,14 +106,13 @@ function render_tag_archive(array $tag): void
 function store_price_info(array $product): array
 {
     $price = (float)$product['price'];
-    $enabled = setting('store_global_discount_enabled', '0') === '1';
-    $percent = (float)setting('store_global_discount', '0');
-    $final = ($enabled && $percent > 0) ? round($price * (1 - $percent / 100), 2) : $price;
+    $percent = \App\Models\Promotion::globalDiscountPercent();
+    $final = $percent > 0 ? round($price * (1 - $percent / 100), 2) : $price;
     $original = (float)$product['original_price'];
     return [
         'price'    => $final,
         'original' => $original > $final ? $original : 0,
-        'discount' => $enabled && $percent > 0,
+        'discount' => $percent > 0,
     ];
 }
 
@@ -898,6 +897,11 @@ if ($path === '/' || $path === '/index.php') {
                         $payMethod = ($_POST['pay_method'] ?? '') === 'wallet' ? 'wallet' : 'qr';
                         $payTotal = round(max(0, $amount - $discount), 2);
                         if ($payMethod === 'wallet') {
+                            // 虚拟货币支付优惠（在优惠券之后计算）
+                            $walletPercent = \App\Models\Promotion::walletDiscountPercent();
+                            if ($walletPercent > 0) {
+                                $payTotal = round($payTotal * (1 - $walletPercent / 100), 2);
+                            }
                             if (!store_wallet_enabled()) {
                                 $error = '虚拟货币支付暂未开启。';
                             } elseif (\App\Models\Wallet::balance($userId) < $payTotal) {

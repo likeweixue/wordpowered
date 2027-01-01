@@ -134,6 +134,117 @@ function wp_wallet_pick_method(method) {
     });
 }
 
+// 虚拟货币：按设置频率决定是否需要先展示协议面板
+function wp_wallet_today() {
+    var d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+}
+
+function wp_wallet_agreement_needed(modal) {
+    var freq = modal.getAttribute('data-freq') || 'always';
+    if (freq === 'never') { return false; }
+    if (freq === 'always') { return true; }
+    var key = 'wp_wallet_agreement_' + (modal.getAttribute('data-version') || '');
+    try {
+        if (freq === 'once') { return !localStorage.getItem(key); }
+        if (freq === 'daily') { return localStorage.getItem(key) !== wp_wallet_today(); }
+        if (freq === 'session') { return sessionStorage.getItem(key) !== '1'; }
+    } catch (e) { return true; }
+    return true;
+}
+
+function wp_wallet_start_recharge() {
+    var modal = document.getElementById('wallet-agreement-modal');
+    if (modal && wp_wallet_agreement_needed(modal)) {
+        modal.style.display = 'flex';
+        document.body.classList.add('wp-agreement-open');
+        return;
+    }
+    wp_wallet_focus_recharge();
+}
+
+function wp_wallet_focus_recharge() {
+    var box = document.getElementById('wallet-recharge-box');
+    if (!box) { return; }
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    var input = box.querySelector('input[name="amount"]');
+    if (input) { setTimeout(function () { input.focus(); }, 300); }
+}
+
+function wp_wallet_agreement_close() {
+    var modal = document.getElementById('wallet-agreement-modal');
+    if (modal) { modal.style.display = 'none'; }
+    document.body.classList.remove('wp-agreement-open');
+}
+
+function wp_wallet_agreement_accept() {
+    var modal = document.getElementById('wallet-agreement-modal');
+    if (modal) {
+        var freq = modal.getAttribute('data-freq') || 'always';
+        var key = 'wp_wallet_agreement_' + (modal.getAttribute('data-version') || '');
+        try {
+            if (freq === 'once') { localStorage.setItem(key, '1'); }
+            else if (freq === 'daily') { localStorage.setItem(key, wp_wallet_today()); }
+            else if (freq === 'session') { sessionStorage.setItem(key, '1'); }
+        } catch (e) { /* 忽略 */ }
+    }
+    wp_wallet_agreement_close();
+    var pending = window._wp_wallet_pending_form;
+    window._wp_wallet_pending_form = null;
+    if (pending) {
+        pending.submit();
+        return;
+    }
+    wp_wallet_focus_recharge();
+}
+
+// 提交充值前：未确认协议时先弹出协议面板
+function wp_wallet_recharge_submit(form) {
+    var modal = document.getElementById('wallet-agreement-modal');
+    if (modal && wp_wallet_agreement_needed(modal)) {
+        window._wp_wallet_pending_form = form;
+        modal.style.display = 'flex';
+        document.body.classList.add('wp-agreement-open');
+        return false;
+    }
+    return true;
+}
+
+// 虚拟货币退款：实时估算手续费
+function wp_wallet_refund_calc() {
+    var input = document.getElementById('wallet-refund-amount');
+    var box = document.getElementById('wallet-refund-fee');
+    if (!input || !box) { return; }
+    var amount = parseFloat(input.value || '0');
+    if (isNaN(amount) || amount < 0) { amount = 0; }
+    var enabled = box.getAttribute('data-fee-enabled') === '1';
+    var rate = parseFloat(box.getAttribute('data-fee-rate') || '0');
+    if (isNaN(rate)) { rate = 0; }
+    var fee = enabled ? Math.round(amount * rate) / 100 : 0;
+    if (fee > amount) { fee = amount; }
+    box.textContent = '手续费 ¥' + fee.toFixed(2) + '，实退 ¥' + (amount - fee).toFixed(2);
+}
+
+function wp_wallet_refund_submit() {
+    var form = document.getElementById('wallet-refund-form');
+    var input = document.getElementById('wallet-refund-amount');
+    if (!form || !input) { return true; }
+    var amount = parseFloat(input.value || '0');
+    var max = parseFloat(input.getAttribute('max') || '0');
+    if (isNaN(amount) || amount <= 0) {
+        wp_alert('请填写正确的退款金额。');
+        return false;
+    }
+    if (max > 0 && amount > max) {
+        wp_alert('退款金额不能超过可退余额 ¥' + max.toFixed(2) + '。');
+        return false;
+    }
+    wp_confirm_dialog('确认申请退款 ¥' + amount.toFixed(2) + '？提交后需等待站长审核。', function () {
+        form.submit();
+    });
+    return false;
+}
+
 // 后台搜索：放大镜展开 / 收起
 function wp_toggle_search(btn) {
     var form = btn.closest('.wp-search');

@@ -49,13 +49,14 @@
                 <?php
                 $walletEnabled = setting('store_wallet_enabled', '1') === '1';
                 $walletBalance = \App\Models\Wallet::balance((int)\App\Core\Auth::id());
+                $walletPercent = \App\Models\Promotion::walletDiscountPercent();
                 ?>
                 <?php if ($walletEnabled): ?>
                 <div class="form-group">
                     <label>支付方式</label>
                     <select name="pay_method">
                         <option value="qr">收款码转账（提交订单号，站长确认后发货）</option>
-                        <option value="wallet">虚拟货币余额（自动发货，当前余额 ¥<?php echo number_format($walletBalance, 2); ?>）</option>
+                        <option value="wallet">虚拟货币余额（自动发货，当前余额 <?php echo e(\App\Models\Wallet::format($walletBalance)); ?><?php echo $walletPercent > 0 ? '，支付立减 ' . e(rtrim(rtrim(number_format($walletPercent, 2, '.', ''), '0'), '.')) . '%' : ''; ?>）</option>
                     </select>
                     <p class="store-hint" style="margin-top:6px;">余额不足时请先去「个人中心 → 虚拟货币」充值。</p>
                 </div>

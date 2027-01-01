@@ -270,6 +270,7 @@ ob_start();
                 <textarea name="store_wallet_note" rows="2" placeholder="例如：充值后请填写支付订单号后 6 位，管理员核实后自动到账。"><?php echo e((string)setting('store_wallet_note', '')); ?></textarea>
                 <div class="hint" style="margin-top:4px;">用户充值扫码复用上面的支付宝 / 微信收款码。管理员在「虚拟货币」菜单确认到账后，金额自动加到用户余额。</div>
             </div>
+            <div class="hint">计价币种与汇率、虚拟货币使用协议、退款开关与手续费，请在「商店 → 虚拟货币 → 设置」中配置。</div>
 
             <h3 class="pay-section-title">微信支付 <span class="badge badge-orange">待接入</span></h3>
             <div class="form-group">

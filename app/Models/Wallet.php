@@ -19,6 +19,34 @@ class Wallet
         'adjust'   => '调整',
     ];
 
+    /** 可选计价币种（展示用，站内金额仍以人民币结算） */
+    public const CURRENCIES = [
+        'CNY' => ['name' => '人民币', 'symbol' => '¥',   'decimals' => 2],
+        'USD' => ['name' => '美元',   'symbol' => '$',   'decimals' => 2],
+        'JPY' => ['name' => '日元',   'symbol' => 'JP¥', 'decimals' => 0],
+        'HKD' => ['name' => '港元',   'symbol' => 'HK$', 'decimals' => 2],
+        'TWD' => ['name' => '新台币', 'symbol' => 'NT$', 'decimals' => 0],
+        'EUR' => ['name' => '欧元',   'symbol' => '€',   'decimals' => 2],
+        'GBP' => ['name' => '英镑',   'symbol' => '£',   'decimals' => 2],
+    ];
+
+    /** 协议显示频率 */
+    public const AGREEMENT_FREQS = [
+        'always'  => '每次点击「充值」都显示',
+        'daily'   => '每天显示一次',
+        'session' => '每个会话显示一次',
+        'once'    => '只显示一次',
+        'never'   => '不显示',
+    ];
+
+    /** 协议内容格式 */
+    public const AGREEMENT_FORMATS = [
+        'markdown' => 'Markdown',
+        'html'     => '富文本（HTML）',
+        'bbcode'   => 'BBCode',
+        'yitext'   => '易文本（YiText）',
+    ];
+
     /** 懒建表：users.balance 字段 + 流水表 */
     public static function ensureSchema(): void
     {
@@ -195,5 +223,101 @@ class Wallet
         } catch (\Throwable $e) {
             return ['total' => 0.0, 'recharged' => 0.0, 'consumed' => 0.0];
         }
+    }
+
+    // ===== 配置读取（币种 / 协议 / 退款） =====
+
+    /** 计价币种（汇率表示 1 元人民币 = X 该币种，仅影响前台展示） */
+    public static function currency(): array
+    {
+        $code = (string)setting('store_wallet_currency', 'CNY');
+        if (!isset(self::CURRENCIES[$code])) {
+            $code = 'CNY';
+        }
+        $rate = (float)setting('store_wallet_currency_rate', '1');
+        if ($rate <= 0) {
+            $rate = 1.0;
+        }
+        return [
+            'code'     => $code,
+            'name'     => self::CURRENCIES[$code]['name'],
+            'symbol'   => self::CURRENCIES[$code]['symbol'],
+            'decimals' => self::CURRENCIES[$code]['decimals'],
+            'rate'     => $rate,
+        ];
+    }
+
+    /** 按币种格式化金额（入参为人民币金额） */
+    public static function format(float $amount): string
+    {
+        $currency = self::currency();
+        return $currency['symbol'] . number_format($amount * $currency['rate'], $currency['decimals']);
+    }
+
+    /** 默认的虚拟货币使用协议 */
+    public static function defaultAgreement(): string
+    {
+        $site = (string)setting('site_name', '本站');
+        return "## 虚拟货币使用协议\n\n"
+            . "1. **{$site}** 的虚拟货币是本站发行的、仅在本站内部流通的**私有虚拟凭证**，不具备法定货币地位。\n"
+            . "2. 虚拟货币**只能用于购买本站提供的商品与服务**，不得用于站外交易、转让、提现或兑换。\n"
+            . "3. 虚拟货币**不能兑换人民币**（或任何其他法定货币），本站不提供任何形式的提现服务。\n"
+            . "4. 充值成功后余额将计入你的账户，下单时选择「虚拟货币」支付即可即时自动发货。\n"
+            . "5. 如需退款，请按本站退款规则提交申请，审核通过后按原支付渠道退回；已消费部分不予退还，退款可能按比例收取手续费。\n"
+            . "6. 本站保留在法律允许的范围内对本协议及虚拟货币规则的最终解释权。\n\n"
+            . "点击「我已知晓」即表示你已阅读并同意上述内容。";
+    }
+
+    /** 协议配置（原文、格式、显示频率、渲染后的 HTML） */
+    public static function agreement(): array
+    {
+        $text = (string)setting('store_wallet_agreement', '');
+        if (trim($text) === '') {
+            $text = self::defaultAgreement();
+        }
+        $format = (string)setting('store_wallet_agreement_format', 'markdown');
+        if (!isset(self::AGREEMENT_FORMATS[$format])) {
+            $format = 'markdown';
+        }
+        $freq = (string)setting('store_wallet_agreement_freq', 'always');
+        if (!isset(self::AGREEMENT_FREQS[$freq])) {
+            $freq = 'always';
+        }
+        $html = '';
+        if (function_exists('render_content')) {
+            try {
+                $html = (string)render_content($text, $format);
+            } catch (\Throwable $e) {
+                $html = '';
+            }
+        }
+        if (trim($html) === '') {
+            $html = nl2br(e($text));
+        }
+        return ['text' => $text, 'format' => $format, 'freq' => $freq, 'html' => $html];
+    }
+
+    /** 退款功能是否开启 */
+    public static function refundEnabled(): bool
+    {
+        return setting('store_wallet_refund_enabled', '1') === '1';
+    }
+
+    /** 退款手续费配置 */
+    public static function refundFee(): array
+    {
+        $enabled = setting('store_wallet_refund_fee_enabled', '1') === '1';
+        $rate = max(0.0, min(100.0, (float)setting('store_wallet_refund_fee_rate', '0.1')));
+        return ['enabled' => $enabled, 'rate' => $rate];
+    }
+
+    /** 按退款金额计算手续费与实退金额 */
+    public static function refundAmounts(float $amount): array
+    {
+        $amount = round(max(0.0, $amount), 2);
+        $fee = self::refundFee();
+        $feeAmount = $fee['enabled'] ? round($amount * $fee['rate'] / 100, 2) : 0.0;
+        $feeAmount = min($feeAmount, $amount);
+        return ['amount' => $amount, 'fee' => $feeAmount, 'net' => round($amount - $feeAmount, 2)];
     }
 }

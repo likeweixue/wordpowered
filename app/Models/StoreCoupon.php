@@ -11,31 +11,82 @@ use App\Core\Database;
 
 class StoreCoupon
 {
+    /** 懒升级：补充定时启用 / 停用时间字段 */
+    public static function ensureSchema(): void
+    {
+        static $ready = null;
+        if ($ready !== null) {
+            return;
+        }
+        $ready = false;
+        try {
+            $columns = Database::fetchAll(
+                "SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'store_coupons'"
+            );
+            $names = array_map(static fn (array $row): string => (string)$row['COLUMN_NAME'], $columns);
+            if (!$names) {
+                $ready = true;
+                return;
+            }
+            if (!in_array('start_at', $names, true)) {
+                Database::execute('ALTER TABLE `store_coupons` ADD COLUMN `start_at` DATETIME NULL AFTER `expires_at`');
+            }
+            if (!in_array('end_at', $names, true)) {
+                Database::execute('ALTER TABLE `store_coupons` ADD COLUMN `end_at` DATETIME NULL AFTER `start_at`');
+            }
+            $ready = true;
+        } catch (\Throwable $e) {
+            $ready = false;
+        }
+    }
+
     public static function all(): array
     {
+        self::ensureSchema();
         return Database::fetchAll('SELECT * FROM store_coupons ORDER BY created_at DESC');
     }
 
     public static function find(int $id): ?array
     {
+        self::ensureSchema();
         return Database::fetch('SELECT * FROM store_coupons WHERE id = ? LIMIT 1', [$id]);
+    }
+
+    /** 优惠券当前是否可用（启用状态 + 定时窗口 + 到期时间 + 总量） */
+    public static function isActive(array $coupon): bool
+    {
+        if ((int)$coupon['status'] !== 1) {
+            return false;
+        }
+        $now = time();
+        $start = (string)($coupon['start_at'] ?? '');
+        if ($start !== '' && strtotime($start) !== false && strtotime($start) > $now) {
+            return false;
+        }
+        $end = (string)($coupon['end_at'] ?? '');
+        if ($end !== '' && strtotime($end) !== false && strtotime($end) < $now) {
+            return false;
+        }
+        if (!empty($coupon['expires_at']) && strtotime((string)$coupon['expires_at']) < $now) {
+            return false;
+        }
+        if ((int)$coupon['total'] > 0 && (int)$coupon['used'] >= (int)$coupon['total']) {
+            return false;
+        }
+        return true;
     }
 
     /** 按券码查找可用优惠券 */
     public static function findUsable(string $code): ?array
     {
+        self::ensureSchema();
         $code = strtoupper(trim($code));
         if ($code === '') {
             return null;
         }
         $coupon = Database::fetch('SELECT * FROM store_coupons WHERE code = ? LIMIT 1', [$code]);
-        if ($coupon === null || (int)$coupon['status'] !== 1) {
-            return null;
-        }
-        if ($coupon['expires_at'] && strtotime((string)$coupon['expires_at']) < time()) {
-            return null;
-        }
-        if ((int)$coupon['total'] > 0 && (int)$coupon['used'] >= (int)$coupon['total']) {
+        if ($coupon === null || !self::isActive($coupon)) {
             return null;
         }
         return $coupon;
@@ -58,9 +109,10 @@ class StoreCoupon
 
     public static function create(array $data): int
     {
+        self::ensureSchema();
         return Database::insert(
-            'INSERT INTO store_coupons (code, type, value, min_amount, total, used, status, expires_at, created_at)
-             VALUES (?, ?, ?, ?, ?, 0, ?, ?, NOW())',
+            'INSERT INTO store_coupons (code, type, value, min_amount, total, used, status, expires_at, start_at, end_at, created_at)
+             VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, NOW())',
             [
                 strtoupper($data['code']),
                 $data['type'] ?? 'fixed',
@@ -68,7 +120,9 @@ class StoreCoupon
                 $data['min_amount'] ?? 0,
                 $data['total'] ?? 0,
                 $data['status'] ?? 1,
-                $data['expires_at'] ?: null,
+                ($data['expires_at'] ?? '') ?: null,
+                ($data['start_at'] ?? '') ?: null,
+                ($data['end_at'] ?? '') ?: null,
             ]
         );
     }

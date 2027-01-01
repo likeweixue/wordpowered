@@ -377,6 +377,8 @@ CREATE TABLE IF NOT EXISTS `store_coupons` (
   `used` INT UNSIGNED NOT NULL DEFAULT 0,
   `status` TINYINT(1) NOT NULL DEFAULT 1,
   `expires_at` DATETIME NULL,
+  `start_at` DATETIME NULL,
+  `end_at` DATETIME NULL,
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_code` (`code`)
@@ -426,6 +428,28 @@ CREATE TABLE IF NOT EXISTS `store_recharges` (
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_recharge_no` (`recharge_no`),
+  KEY `idx_user` (`user_id`),
+  KEY `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 虚拟货币退款申请
+CREATE TABLE IF NOT EXISTS `store_refunds` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `refund_no` VARCHAR(64) NOT NULL,
+  `user_id` INT UNSIGNED NOT NULL,
+  `amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `fee` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `net_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `method` VARCHAR(20) NOT NULL DEFAULT 'alipay',
+  `account` VARCHAR(160) NOT NULL DEFAULT '',
+  `reason` VARCHAR(255) NOT NULL DEFAULT '',
+  `status` VARCHAR(20) NOT NULL DEFAULT 'pending',
+  `admin_note` VARCHAR(255) NOT NULL DEFAULT '',
+  `reviewed_by` INT UNSIGNED NULL,
+  `reviewed_at` DATETIME NULL,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_refund_no` (`refund_no`),
   KEY `idx_user` (`user_id`),
   KEY `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

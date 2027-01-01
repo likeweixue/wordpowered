@@ -3146,3 +3146,58 @@ body.sidebar-collapsed .sidebar .nav-dot {
     border-bottom: 1px solid var(--cf-border);
 }
 .pay-section-title:first-of-type { margin-top: 0; }
+
+/* ===== 虚拟货币：退款 / 协议 / 设置 ===== */
+.wallet-summary-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.wallet-refund-fee {
+    margin: 4px 0 14px; padding: 10px 14px;
+    border: 1px dashed var(--cf-border); background: var(--cf-bg);
+    font-size: 13px;
+}
+.wallet-agreement-preview {
+    margin: 6px 0 18px; border: 1px solid var(--cf-border); background: var(--cf-bg);
+}
+.wallet-agreement-preview summary { padding: 10px 14px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.wallet-agreement-preview .wallet-agreement-body { padding: 4px 16px 16px; font-size: 13.5px; line-height: 1.75; }
+
+/* 协议面板：铺满屏幕、四周留缝 */
+.wp-agreement-overlay {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+    padding: 3vh 3vw;
+    background: rgba(0, 0, 0, .5);
+    display: flex; align-items: stretch; justify-content: center;
+    z-index: 2000;
+}
+.wp-agreement-card {
+    display: flex; flex-direction: column; min-height: 0;
+    width: 100%; max-width: 1080px;
+    background: var(--cf-surface); border: 1px solid var(--cf-border);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .25);
+}
+.wp-agreement-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 22px; border-bottom: 1px solid var(--cf-border);
+}
+.wp-agreement-body {
+    flex: 1; min-height: 0; overflow-y: auto;
+    padding: 20px 24px; font-size: 14px; line-height: 1.8;
+}
+.wp-agreement-body h1, .wp-agreement-body h2, .wp-agreement-body h3 { margin: 14px 0 8px; line-height: 1.4; }
+.wp-agreement-body h2 { font-size: 17px; }
+.wp-agreement-body h3 { font-size: 15px; }
+.wp-agreement-body ol, .wp-agreement-body ul { padding-left: 22px; margin: 8px 0; }
+.wp-agreement-body img { max-width: 100%; height: auto; }
+.wp-agreement-body a { color: var(--cf-primary); }
+.wp-agreement-foot {
+    display: flex; justify-content: flex-end; gap: 10px;
+    padding: 14px 22px; border-top: 1px solid var(--cf-border);
+}
+body.wp-agreement-open { overflow: hidden; }
+
+@media (max-width: 767px) {
+    .wp-agreement-overlay { padding: 10px; }
+    .wp-agreement-body { padding: 16px; font-size: 13.5px; }
+    .wallet-summary { flex-direction: column; align-items: flex-start; }
+    .wallet-summary-actions { width: 100%; }
+    .wallet-summary-actions .btn { flex: 1; }
+}

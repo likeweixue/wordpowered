@@ -14,6 +14,7 @@ use App\Models\StoreAddress;
 use App\Models\StoreCoupon;
 use App\Models\StoreAftersale;
 use App\Models\StoreRecharge;
+use App\Models\StoreRefund;
 use App\Models\Wallet;
 
 $pageTitle = '我的';
@@ -383,6 +384,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('success', '充值申请已提交，管理员确认到账后会自动加到你的虚拟货币余额。');
             }
             redirect('admin/index.php?page=profile&view=store&panel=panel-wallet');
+        } elseif ($action === 'wallet_refund') {
+            $amount = round((float)($_POST['amount'] ?? 0), 2);
+            $method = isset(StoreRefund::METHOD_LABELS[$_POST['method'] ?? '']) ? (string)$_POST['method'] : '';
+            $account = trim((string)($_POST['account'] ?? ''));
+            $reason = trim((string)($_POST['reason'] ?? ''));
+            $balance = Wallet::balance((int)$user['id']);
+            $pendingAmount = 0.0;
+            foreach (StoreRefund::byUser((int)$user['id'], 50) as $existing) {
+                if ((string)$existing['status'] === 'pending') {
+                    $pendingAmount += (float)$existing['amount'];
+                }
+            }
+            if (!Wallet::refundEnabled()) {
+                flash('error', '本站暂未开启退款功能。');
+            } elseif ($amount < 0.01) {
+                flash('error', '请填写正确的退款金额。');
+            } elseif ($amount > round($balance - $pendingAmount, 2)) {
+                flash('error', '退款金额不能超过可退余额（当前可退 ¥' . number_format(max(0, $balance - $pendingAmount), 2) . '）。');
+            } elseif ($method === '') {
+                flash('error', '请选择收款方式。');
+            } elseif (mb_strlen($account) < 4) {
+                flash('error', '请填写收款账号（支付宝 / 微信 / 银行卡号）。');
+            } else {
+                StoreRefund::create([
+                    'user_id' => (int)$user['id'],
+                    'amount'  => $amount,
+                    'method'  => $method,
+                    'account' => $account,
+                    'reason'  => $reason,
+                ]);
+                flash('success', '退款申请已提交，站长审核通过后会按原支付渠道退回。');
+            }
+            redirect('admin/index.php?page=profile&view=store&panel=panel-wallet');
         } elseif ($action === 'add_aftersale') {
             $orderId = (int)($_POST['order_id'] ?? 0);
             $content = trim((string)($_POST['content'] ?? ''));
@@ -415,6 +449,7 @@ $openAftersaleLogs = [];
 $availableCoupons = [];
 $walletBalance = 0.0;
 $myRecharges = [];
+$myRefunds = [];
 $walletLogs = [];
 try {
     $myOrders = StoreOrder::paginate(1, 50, 'all', ['user_id' => (int)$user['id']])['items'];
@@ -422,6 +457,7 @@ try {
     $myTickets = StoreAftersale::byUser((int)$user['id']);
     $walletBalance = Wallet::balance((int)$user['id']);
     $myRecharges = StoreRecharge::byUser((int)$user['id'], 30);
+    $myRefunds = StoreRefund::byUser((int)$user['id'], 30);
     $walletLogs = Wallet::logs((int)$user['id'], 30);
     $openAftersaleId = (int)($_GET['open_aftersale'] ?? 0);
     if ($openAftersaleId > 0) {
@@ -432,9 +468,7 @@ try {
         }
     }
     foreach (StoreCoupon::all() as $cp) {
-        $expired = !empty($cp['expires_at']) && strtotime((string)$cp['expires_at']) < time();
-        $soldOut = (int)$cp['total'] > 0 && (int)$cp['used'] >= (int)$cp['total'];
-        if ((int)$cp['status'] === 1 && !$expired && !$soldOut) {
+        if (StoreCoupon::isActive($cp)) {
             $availableCoupons[] = $cp;
         }
     }
@@ -444,11 +478,22 @@ try {
 
 // 虚拟货币充值配置
 $walletEnabled = setting('store_wallet_enabled', '1') === '1';
-$walletRate = (float)setting('store_wallet_rate', '1');
 $walletMinRecharge = max(0.01, (float)setting('store_wallet_min_recharge', '1'));
 $walletNote = (string)setting('store_wallet_note', '');
 $walletAlipayQr = (string)setting('store_alipay_qr', '');
 $walletWechatQr = (string)setting('store_wechat_qr', '');
+$walletCurrency = Wallet::currency();
+$walletAgreement = Wallet::agreement();
+$walletRefundEnabled = Wallet::refundEnabled();
+$walletRefundFee = Wallet::refundFee();
+$walletDiscountPercent = \App\Models\Promotion::walletDiscountPercent();
+$walletPendingRefund = 0.0;
+foreach ($myRefunds as $rfRow) {
+    if ((string)$rfRow['status'] === 'pending') {
+        $walletPendingRefund += (float)$rfRow['amount'];
+    }
+}
+$walletRefundable = max(0, round($walletBalance - $walletPendingRefund, 2));
 $storePanel = (string)($_GET['panel'] ?? 'panel-orders');
 if (!in_array($storePanel, ['panel-orders', 'panel-coupons', 'panel-addresses', 'panel-aftersales', 'panel-wallet'], true)
     || ($storePanel === 'panel-wallet' && !$walletEnabled)) {
@@ -963,29 +1008,36 @@ ob_start();
         ?>
         <div class="wallet-summary">
             <div class="wallet-summary-main">
-                <div class="wallet-summary-label">虚拟货币余额</div>
-                <div class="wallet-summary-value">¥<?php echo number_format($walletBalance, 2); ?></div>
-                <div class="wallet-summary-tip">1 虚拟货币 = <?php echo number_format($walletRate, 2); ?> 元人民币，下单时选择「虚拟货币」可直接扣款并自动发货。</div>
+                <div class="wallet-summary-label">虚拟货币余额（<?php echo e($walletCurrency['name']); ?>）</div>
+                <div class="wallet-summary-value"><?php echo e(Wallet::format($walletBalance)); ?></div>
+                <div class="wallet-summary-tip">
+                    <?php if ($walletCurrency['code'] !== 'CNY'): ?>按 1 元 = <?php echo e(rtrim(rtrim(number_format($walletCurrency['rate'], 4, '.', ''), '0'), '.')); ?> <?php echo e($walletCurrency['name']); ?> 展示；<?php endif; ?>
+                    下单时选择「虚拟货币」可直接扣款并自动发货<?php if ($walletDiscountPercent > 0): ?>，当前虚拟货币支付立减 <?php echo e(rtrim(rtrim(number_format($walletDiscountPercent, 2, '.', ''), '0'), '.')); ?>%<?php endif; ?>。
+                    <?php if ($walletPendingRefund > 0): ?><br>待处理退款 <?php echo e(Wallet::format($walletPendingRefund)); ?>，处理完成前不可重复申请。<?php endif; ?>
+                </div>
             </div>
             <div class="wallet-summary-actions">
-                <button type="button" class="btn btn-primary" onclick="wp_toggle_panel('wallet-recharge-box')">充值</button>
+                <?php if ($walletRefundEnabled): ?>
+                <button type="button" class="btn btn-secondary" onclick="wp_toggle_panel('wallet-refund-box')">退款</button>
+                <?php endif; ?>
+                <button type="button" class="btn btn-primary" onclick="wp_wallet_start_recharge()">充值</button>
             </div>
         </div>
 
-        <div class="wallet-recharge" id="wallet-recharge-box" style="display:none;">
+        <div class="wallet-recharge" id="wallet-recharge-box">
             <h3 class="wallet-section-title">充值虚拟货币</h3>
             <?php if ($walletNote !== ''): ?><p class="hint"><?php echo nl2br(e($walletNote)); ?></p><?php endif; ?>
             <?php if (!$walletMethods): ?>
                 <div class="empty"><p>站长还没有配置收款码，暂时无法自助充值，请直接联系站长。</p></div>
             <?php else: ?>
-            <form method="post" action="" class="wallet-form">
+            <form method="post" action="" class="wallet-form" onsubmit="return wp_wallet_recharge_submit(this)">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="wallet_recharge">
                 <div class="form-row">
                     <div class="form-group">
                         <label>充值金额（元）</label>
                         <input type="number" name="amount" min="<?php echo e(number_format($walletMinRecharge, 2, '.', '')); ?>" step="0.01" placeholder="例如 100" required>
-                        <div class="hint" style="margin-top:4px;">最低充值 ¥<?php echo number_format($walletMinRecharge, 2); ?>。</div>
+                        <div class="hint" style="margin-top:4px;">最低充值 ¥<?php echo number_format($walletMinRecharge, 2); ?>。<?php if ($walletCurrency['code'] !== 'CNY'): ?>余额按所设币种显示。<?php endif; ?></div>
                     </div>
                     <div class="form-group">
                         <label>支付方式</label>
@@ -1015,10 +1067,59 @@ ob_start();
                     <input type="text" name="payer_order_no" placeholder="填写付款凭证里的订单号，可只填后 6 位" required>
                 </div>
                 <button type="submit" class="btn btn-primary">提交充值申请</button>
-                <p class="hint" style="margin-top:8px;">提交后需要站长核实到账，确认后金额自动加到余额。</p>
+                <p class="hint" style="margin-top:8px;">提交后需要站长核实到账，确认后金额自动加到余额。充值即表示同意《虚拟货币使用协议》，虚拟货币仅可用于消费本站内容。</p>
             </form>
             <?php endif; ?>
         </div>
+
+        <?php if ($walletRefundEnabled): ?>
+        <div class="wallet-recharge" id="wallet-refund-box" style="display:none;">
+            <h3 class="wallet-section-title">申请退款</h3>
+            <p class="hint">
+                可退余额 <?php echo e(Wallet::format($walletRefundable)); ?>。
+                <?php if ($walletRefundFee['enabled']): ?>按 <?php echo e(rtrim(rtrim(number_format($walletRefundFee['rate'], 2, '.', ''), '0'), '.')); ?>% 收取手续费，<?php endif; ?>
+                审核通过后从余额扣减，并按你填写的账号原路退回。
+            </p>
+            <?php if ($walletRefundable <= 0): ?>
+                <div class="empty"><p>当前没有可退款余额。</p></div>
+            <?php else: ?>
+            <form method="post" action="" class="wallet-form" id="wallet-refund-form" onsubmit="return wp_wallet_refund_submit()">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="wallet_refund">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>退款金额（元）</label>
+                        <input type="number" name="amount" id="wallet-refund-amount" min="0.01" max="<?php echo e(number_format($walletRefundable, 2, '.', '')); ?>" step="0.01" placeholder="例如 100" required oninput="wp_wallet_refund_calc()">
+                        <div class="hint" style="margin-top:4px;">最多可退 <?php echo e(Wallet::format($walletRefundable)); ?>。</div>
+                    </div>
+                    <div class="form-group">
+                        <label>收款方式</label>
+                        <div class="wp-select"><select name="method">
+                            <?php foreach (StoreRefund::METHOD_LABELS as $refundMethodKey => $refundMethodLabel): ?>
+                                <option value="<?php echo e($refundMethodKey); ?>"><?php echo e($refundMethodLabel); ?></option>
+                            <?php endforeach; ?>
+                        </select></div>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>收款账号</label>
+                    <input type="text" name="account" placeholder="支付宝 / 微信号或银行卡号（含开户人姓名）" required>
+                </div>
+                <div class="form-group">
+                    <label>退款说明（可选）</label>
+                    <input type="text" name="reason" placeholder="例如：充值后未使用，申请退回">
+                </div>
+                <div class="wallet-refund-fee" id="wallet-refund-fee"
+                     data-fee-enabled="<?php echo $walletRefundFee['enabled'] ? '1' : '0'; ?>"
+                     data-fee-rate="<?php echo e((string)$walletRefundFee['rate']); ?>">
+                    手续费 ¥0.00，实退 ¥0.00
+                </div>
+                <button type="submit" class="btn btn-primary">提交退款申请</button>
+                <p class="hint" style="margin-top:8px;">提交后由站长审核并打款；审核通过时余额会被扣除，手续费由本站收取。</p>
+            </form>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
 
         <h3 class="wallet-section-title">充值记录</h3>
         <?php if ($myRecharges): ?>
@@ -1043,6 +1144,29 @@ ob_start();
             <div class="empty"><p>还没有充值记录。</p></div>
         <?php endif; ?>
 
+        <?php if ($myRefunds): ?>
+        <h3 class="wallet-section-title">退款记录</h3>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>申请号</th><th>退款金额</th><th>手续费</th><th>实退</th><th>收款方式</th><th>状态</th><th>提交时间</th><th>备注</th></tr></thead>
+                <tbody>
+                <?php foreach ($myRefunds as $rf): ?>
+                    <tr>
+                        <td><code><?php echo e($rf['refund_no']); ?></code></td>
+                        <td><?php echo e(Wallet::format((float)$rf['amount'])); ?></td>
+                        <td><?php echo e(Wallet::format((float)$rf['fee'])); ?></td>
+                        <td style="font-weight:600;"><?php echo e(Wallet::format((float)$rf['net_amount'])); ?></td>
+                        <td><?php echo e(StoreRefund::methodLabel((string)$rf['method'])); ?></td>
+                        <td><span class="badge <?php echo StoreRefund::STATUS_BADGES[$rf['status']] ?? 'badge-gray'; ?>"><?php echo e(StoreRefund::label((string)$rf['status'])); ?></span></td>
+                        <td><?php echo e($rf['created_at']); ?></td>
+                        <td><?php echo e($rf['admin_note'] ?: '—'); ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php endif; ?>
+
         <h3 class="wallet-section-title">余额变动</h3>
         <?php if ($walletLogs): ?>
         <div class="table-wrap">
@@ -1065,6 +1189,24 @@ ob_start();
         </div>
         <?php else: ?>
             <div class="empty"><p>还没有余额变动记录。</p></div>
+        <?php endif; ?>
+
+        <?php if ($walletAgreement['freq'] !== 'never'): ?>
+        <div class="wp-agreement-overlay" id="wallet-agreement-modal" style="display:none;"
+             data-freq="<?php echo e($walletAgreement['freq']); ?>"
+             data-version="<?php echo e(substr(md5($walletAgreement['text']), 0, 12)); ?>">
+            <div class="wp-agreement-card">
+                <div class="wp-agreement-head">
+                    <span class="card-title">虚拟货币使用协议</span>
+                    <button type="button" class="modal-close" onclick="wp_wallet_agreement_close()">×</button>
+                </div>
+                <div class="wp-agreement-body"><?php echo $walletAgreement['html']; ?></div>
+                <div class="wp-agreement-foot">
+                    <button type="button" class="btn btn-secondary" onclick="wp_wallet_agreement_close()">取消</button>
+                    <button type="button" class="btn btn-primary" onclick="wp_wallet_agreement_accept()">我已知晓</button>
+                </div>
+            </div>
+        </div>
         <?php endif; ?>
     </div>
     <?php endif; ?>
