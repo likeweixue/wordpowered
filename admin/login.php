@@ -191,7 +191,7 @@ $csrfValue = (string)($_SESSION['_csrf'] ?? '');
         <?php if ($loginLogoUrl !== ''): ?>
             <img src="<?php echo e($loginLogoUrl); ?>" alt="<?php echo e(setting('site_name', 'Wordpowered')); ?>">
         <?php else: ?>
-            <img src="<?php echo url('admin/assets/img/logo.svg'); ?>" alt="Wordpowered">
+            <img src="<?php echo url('admin/assets/img/logo.svg') . '?v=' . WP_VERSION; ?>" alt="Wordpowered">
         <?php endif; ?>
         <div class="brand-site-name"><?php echo e(setting('site_name', 'Wordpowered')); ?></div>
     </div>

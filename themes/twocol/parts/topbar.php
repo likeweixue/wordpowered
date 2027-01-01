@@ -27,7 +27,7 @@ $currentSiteName = setting('site_name', 'Wordpowered');
                 ?>
                 <img src="<?php echo e($logoSrc); ?>" alt="<?php echo e($currentSiteName); ?>" class="brand-logo">
             <?php else: ?>
-                <img src="<?php echo url('themes/twocol/logo.svg'); ?>" alt="<?php echo e($currentSiteName); ?>" class="brand-mark">
+                <img src="<?php echo url('themes/twocol/logo.svg') . '?v=' . WP_VERSION; ?>" alt="<?php echo e($currentSiteName); ?>" class="brand-mark">
             <?php endif; ?>
             <?php if (setting('site_logo_show_name', '1') === '1'): ?>
             <span class="brand-text"><?php echo e($currentSiteName); ?></span>

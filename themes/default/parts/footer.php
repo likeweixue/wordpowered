@@ -32,7 +32,7 @@ $footerStyle = $customBg !== '' ? 'background:' . e($customBg) . ';' : '';
     <div class="container">
         <div class="footer-inner">
             <div class="footer-brand">
-                <img src="<?php echo url('themes/default/logo.svg'); ?>" alt="<?php echo e($currentSiteName ?? 'Wordpowered'); ?>" class="brand-mark">
+                <img src="<?php echo url('themes/default/logo.svg') . '?v=' . WP_VERSION; ?>" alt="<?php echo e($currentSiteName ?? 'Wordpowered'); ?>" class="brand-mark">
                 <span><?php echo e($currentSiteName); ?></span>
             </div>
             <p class="footer-desc"><?php echo e($desc ?: setting('site_description', '')); ?></p>

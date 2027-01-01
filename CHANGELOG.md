@@ -5,6 +5,11 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.37.2] - 2027-01-01
+
+### 修复（Fixed）
+- 后台侧栏、登录页与前台顶栏/底栏的 Logo 增加版本号参数，避免浏览器缓存导致仍在显示旧 Logo
+
 ## [1.37.1] - 2027-01-01
 
 ### 变更（Changed）

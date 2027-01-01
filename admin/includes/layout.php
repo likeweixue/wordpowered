@@ -133,7 +133,7 @@ window.WP_OTP_REQUIRED = <?php echo $wpOtpRequired ? 'true' : 'false'; ?>;
                     <?php $adminLogoSrc = preg_match('#^https?://#i', (string)setting('admin_logo')) ? (string)setting('admin_logo') : url((string)setting('admin_logo')); ?>
                     <img src="<?php echo e($adminLogoSrc); ?>" alt="Logo" class="brand-logo-admin">
                 <?php else: ?>
-                    <img src="<?php echo url('admin/assets/img/logo.svg'); ?>" alt="Wordpowered" class="brand-dot">
+                    <img src="<?php echo url('admin/assets/img/logo.svg') . '?v=' . WP_VERSION; ?>" alt="Wordpowered" class="brand-dot">
                 <?php endif; ?>
                 <span class="brand-name">Wordpowered</span>
             </a>
