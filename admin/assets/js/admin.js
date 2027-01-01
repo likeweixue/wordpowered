@@ -153,28 +153,65 @@ function wp_wallet_agreement_needed(modal) {
     return true;
 }
 
+// 虚拟货币：面板显隐（充值 / 退款都用铺满屏幕的浮层面板）
+function wp_wallet_overlay_open_count() {
+    var count = 0;
+    document.querySelectorAll('.wp-agreement-overlay').forEach(function (el) {
+        if (window.getComputedStyle(el).display !== 'none') { count++; }
+    });
+    return count;
+}
+
+function wp_wallet_sync_body_lock() {
+    if (wp_wallet_overlay_open_count() > 0) {
+        document.body.classList.add('wp-agreement-open');
+    } else {
+        document.body.classList.remove('wp-agreement-open');
+    }
+}
+
+function wp_wallet_open_panel(id) {
+    var box = document.getElementById(id);
+    if (!box) { return; }
+    box.style.display = 'flex';
+    document.body.classList.add('wp-agreement-open');
+    if (id === 'wallet-recharge-box') { wp_wallet_focus_recharge(); }
+}
+
+function wp_wallet_close_panel(id) {
+    var box = document.getElementById(id);
+    if (box) { box.style.display = 'none'; }
+    wp_wallet_sync_body_lock();
+}
+
+// 点击浮层背景（非面板内容）关闭
+function wp_wallet_overlay_click(e, id) {
+    if (e.target === e.currentTarget) { wp_wallet_close_panel(id); }
+}
+
 function wp_wallet_start_recharge() {
     var modal = document.getElementById('wallet-agreement-modal');
     if (modal && wp_wallet_agreement_needed(modal)) {
+        window._wp_wallet_pending_panel = 'wallet-recharge-box';
         modal.style.display = 'flex';
         document.body.classList.add('wp-agreement-open');
         return;
     }
-    wp_wallet_focus_recharge();
+    wp_wallet_open_panel('wallet-recharge-box');
 }
 
 function wp_wallet_focus_recharge() {
     var box = document.getElementById('wallet-recharge-box');
     if (!box) { return; }
-    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
     var input = box.querySelector('input[name="amount"]');
-    if (input) { setTimeout(function () { input.focus(); }, 300); }
+    if (input) { setTimeout(function () { input.focus(); }, 120); }
 }
 
 function wp_wallet_agreement_close() {
     var modal = document.getElementById('wallet-agreement-modal');
     if (modal) { modal.style.display = 'none'; }
-    document.body.classList.remove('wp-agreement-open');
+    window._wp_wallet_pending_panel = null;
+    wp_wallet_sync_body_lock();
 }
 
 function wp_wallet_agreement_accept() {
@@ -188,6 +225,7 @@ function wp_wallet_agreement_accept() {
             else if (freq === 'session') { sessionStorage.setItem(key, '1'); }
         } catch (e) { /* 忽略 */ }
     }
+    var panel = window._wp_wallet_pending_panel || 'wallet-recharge-box';
     wp_wallet_agreement_close();
     var pending = window._wp_wallet_pending_form;
     window._wp_wallet_pending_form = null;
@@ -195,7 +233,7 @@ function wp_wallet_agreement_accept() {
         pending.submit();
         return;
     }
-    wp_wallet_focus_recharge();
+    wp_wallet_open_panel(panel);
 }
 
 // 提交充值前：未确认协议时先弹出协议面板
@@ -203,12 +241,27 @@ function wp_wallet_recharge_submit(form) {
     var modal = document.getElementById('wallet-agreement-modal');
     if (modal && wp_wallet_agreement_needed(modal)) {
         window._wp_wallet_pending_form = form;
+        window._wp_wallet_pending_panel = 'wallet-recharge-box';
         modal.style.display = 'flex';
         document.body.classList.add('wp-agreement-open');
         return false;
     }
     return true;
 }
+
+document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') { return; }
+    var agreement = document.getElementById('wallet-agreement-modal');
+    if (agreement && agreement.style.display === 'flex') { wp_wallet_agreement_close(); return; }
+    var panels = document.querySelectorAll('.wp-agreement-overlay');
+    for (var i = panels.length - 1; i >= 0; i--) {
+        var el = panels[i];
+        if (el.id && el.id !== 'wallet-agreement-modal' && window.getComputedStyle(el).display !== 'none') {
+            wp_wallet_close_panel(el.id);
+            return;
+        }
+    }
+});
 
 // 虚拟货币退款：实时估算手续费
 function wp_wallet_refund_calc() {

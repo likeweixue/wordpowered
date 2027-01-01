@@ -1018,14 +1018,19 @@ ob_start();
             </div>
             <div class="wallet-summary-actions">
                 <?php if ($walletRefundEnabled): ?>
-                <button type="button" class="btn btn-secondary" onclick="wp_toggle_panel('wallet-refund-box')">退款</button>
+                <button type="button" class="btn btn-secondary" onclick="wp_wallet_open_panel('wallet-refund-box')">退款</button>
                 <?php endif; ?>
                 <button type="button" class="btn btn-primary" onclick="wp_wallet_start_recharge()">充值</button>
             </div>
         </div>
 
-        <div class="wallet-recharge" id="wallet-recharge-box">
-            <h3 class="wallet-section-title">充值虚拟货币</h3>
+        <div class="wp-agreement-overlay" id="wallet-recharge-box" style="display:none;" onclick="wp_wallet_overlay_click(event, 'wallet-recharge-box')">
+            <div class="wp-agreement-card">
+                <div class="wp-agreement-head">
+                    <span class="card-title">充值虚拟货币</span>
+                    <button type="button" class="modal-close" onclick="wp_wallet_close_panel('wallet-recharge-box')">×</button>
+                </div>
+                <div class="wp-agreement-body">
             <?php if ($walletNote !== ''): ?><p class="hint"><?php echo nl2br(e($walletNote)); ?></p><?php endif; ?>
             <?php if (!$walletMethods): ?>
                 <div class="empty"><p>站长还没有配置收款码，暂时无法自助充值，请直接联系站长。</p></div>
@@ -1070,11 +1075,18 @@ ob_start();
                 <p class="hint" style="margin-top:8px;">提交后需要站长核实到账，确认后金额自动加到余额。充值即表示同意《虚拟货币使用协议》，虚拟货币仅可用于消费本站内容。</p>
             </form>
             <?php endif; ?>
+                </div>
+            </div>
         </div>
 
         <?php if ($walletRefundEnabled): ?>
-        <div class="wallet-recharge" id="wallet-refund-box" style="display:none;">
-            <h3 class="wallet-section-title">申请退款</h3>
+        <div class="wp-agreement-overlay" id="wallet-refund-box" style="display:none;" onclick="wp_wallet_overlay_click(event, 'wallet-refund-box')">
+            <div class="wp-agreement-card">
+                <div class="wp-agreement-head">
+                    <span class="card-title">申请退款</span>
+                    <button type="button" class="modal-close" onclick="wp_wallet_close_panel('wallet-refund-box')">×</button>
+                </div>
+                <div class="wp-agreement-body">
             <p class="hint">
                 可退余额 <?php echo e(Wallet::format($walletRefundable)); ?>。
                 <?php if ($walletRefundFee['enabled']): ?>按 <?php echo e(rtrim(rtrim(number_format($walletRefundFee['rate'], 2, '.', ''), '0'), '.')); ?>% 收取手续费，<?php endif; ?>
@@ -1118,6 +1130,8 @@ ob_start();
                 <p class="hint" style="margin-top:8px;">提交后由站长审核并打款；审核通过时余额会被扣除，手续费由本站收取。</p>
             </form>
             <?php endif; ?>
+                </div>
+            </div>
         </div>
         <?php endif; ?>
 
