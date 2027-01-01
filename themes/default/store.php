@@ -8,14 +8,12 @@ $activeTag = $opts['tag']['slug'] ?? '';
 <main class="container">
     <div class="store-page">
 
-        <?php if (!empty($storeCategories)): ?>
         <nav class="store-cats">
             <a href="<?php echo url('store'); ?>" class="store-cat <?php echo $activeCat === '' ? 'active' : ''; ?>">全部</a>
-            <?php foreach ($storeCategories as $c): ?>
-                <a href="<?php echo url('store/c/' . rawurlencode($c['slug'])); ?>" class="store-cat <?php echo $activeCat === $c['slug'] ? 'active' : ''; ?>"><?php echo e($c['name']); ?></a>
+            <?php foreach (($storeCategories ?? []) as $c): ?>
+                <a href="<?php echo url('store/c/' . rawurlencode($c['slug'])); ?>" class="store-cat <?php echo $activeCat === (string)($c['slug'] ?? '') ? 'active' : ''; ?>"><?php echo e((string)$c['name']); ?></a>
             <?php endforeach; ?>
         </nav>
-        <?php endif; ?>
 
         <?php if ($products): ?>
         <div class="store-grid">

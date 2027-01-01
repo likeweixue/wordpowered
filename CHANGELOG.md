@@ -5,6 +5,11 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.37.6] - 2027-01-01
+
+### 优化（Changed）
+- 商店页分类行改为常驻显示：始终展示「全部」，有分类时自动追加分类链接（此前无分类时会整行隐藏）
+
 ## [1.37.5] - 2027-01-01
 
 ### 优化（Changed）
