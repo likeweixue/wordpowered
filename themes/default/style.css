@@ -575,9 +575,23 @@ body.dark-mode .archive-category-nav { background: var(--surface); border-bottom
 .store-sales { margin-left: auto; font-size: 12px; color: var(--text-muted); }
 
 .store-product { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px; padding: 32px 0; }
-.store-product-media { border: 1px solid var(--border); border-radius: 2px; overflow: hidden; background: #eceff3; aspect-ratio: 16 / 9; }
-.store-product-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.store-product-placeholder { font-size: 64px; }
+.store-product-media { display: flex; flex-direction: column; gap: 10px; }
+.store-media-stage {
+    position: relative; border: 1px solid var(--border); border-radius: 2px;
+    overflow: hidden; background: #eceff3; aspect-ratio: 16 / 9;
+}
+.store-media-stage img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.store-media-arrow {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 34px; height: 62px; display: flex; align-items: center; justify-content: center;
+    border: none; padding: 0; cursor: pointer; font-size: 26px; line-height: 1;
+    background: rgba(0, 0, 0, .32); color: #fff; opacity: 0; transition: opacity .18s ease, background .18s ease;
+}
+.store-media-stage:hover .store-media-arrow { opacity: 1; }
+.store-media-arrow:hover { background: rgba(0, 0, 0, .6); }
+.store-media-prev { left: 0; border-radius: 0 2px 2px 0; }
+.store-media-next { right: 0; border-radius: 2px 0 0 2px; }
+.store-product-placeholder { font-size: 64px; display: flex; align-items: center; justify-content: center; height: 100%; }
 .store-product-title { font-size: 30px; line-height: 1.3; margin-bottom: 10px; }
 .store-product-desc { color: var(--text-muted); margin-bottom: 14px; }
 .store-product-price { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
@@ -864,10 +878,21 @@ body.dark-mode .slide.slide-plain .slide-content .slide-subtitle { color: #f3f4f
 .store-card-cover img { transition: transform .45s ease; }
 .store-card:hover .store-card-cover img { transform: scale(1.07); }
 
-/* ===== 商品图集缩略图 ===== */
-.store-product-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.store-product-thumb { width: 64px; height: 64px; object-fit: cover; border: 1px solid #e5e7eb; cursor: pointer; opacity: .72; }
-.store-product-thumb:hover, .store-product-thumb.active { opacity: 1; border-color: #2563eb; }
+/* ===== 商品图集缩略图（横向滚动条，点击切换大图） ===== */
+.store-product-media .store-product-thumbs {
+    display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; flex-wrap: nowrap;
+    scrollbar-width: thin; scroll-behavior: smooth;
+}
+.store-product-media .store-product-thumbs .store-product-thumb {
+    flex: 0 0 auto; width: 92px; height: 56px; object-fit: cover;
+    border: 2px solid transparent; cursor: pointer; opacity: .62;
+    transition: opacity .18s ease, border-color .18s ease;
+}
+.store-product-media .store-product-thumbs .store-product-thumb:hover { opacity: .85; }
+.store-product-media .store-product-thumbs .store-product-thumb.active { opacity: 1; border-color: #2563eb; }
+@media (max-width: 760px) {
+    .store-product-media .store-product-thumbs .store-product-thumb { width: 72px; height: 44px; }
+}
 
 /* ===== 支付完成面板（下单后提示 + 倒计时跳转） ===== */
 .store-done-overlay {
@@ -1044,3 +1069,17 @@ body.dark-mode .slide.slide-plain .slide-content .slide-subtitle { color: #f3f4f
     .store-review { flex-direction: column; }
     .store-review-side { width: auto; flex-direction: row; align-items: center; }
 }
+
+/* ===== 商店首页模块（后台「商店 → 模块」驱动） ===== */
+.store-module { margin-bottom: 36px; }
+.store-module:last-child { margin-bottom: 0; }
+.store-module-title { font-size: 20px; line-height: 1.4; margin-bottom: 14px; }
+.store-cats-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.store-cat-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px;
+    border: 1px solid var(--border); border-radius: 2px; font-size: 13px;
+    color: inherit; background: var(--surface); transition: color .18s ease, border-color .18s ease, background .18s ease;
+}
+.store-cat-chip:hover { border-color: #2563eb; color: #2563eb; }
+.store-cat-chip.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+.store-cat-count { font-size: 11px; opacity: .7; }

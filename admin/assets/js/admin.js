@@ -4506,6 +4506,11 @@ function wp_close_all_upload_panels(except) {
     document.querySelectorAll('.upload-panel').forEach(function (panel) {
         if (panel !== except) panel.style.display = 'none';
     });
+    // 链接输入行跟随上传面板一起收起，避免输入框一直占着位置
+    document.querySelectorAll('.upload-link-row').forEach(function (row) {
+        var keep = !!(except && except.parentNode && except.parentNode.contains(row));
+        if (!keep) row.style.display = 'none';
+    });
 }
 function wp_toggle_upload_panel(name) {
     var panel = document.getElementById('upload-panel-' + name);
@@ -4645,6 +4650,10 @@ function wp_apply_media_url(name, hiddenId, previewId, url) {
     var nameEl = document.getElementById('media-name-' + name);
     if (nameEl) nameEl.textContent = '图床链接';
     wp_media_sync_state(name);
+    // 应用链接后收起输入行，避免一直占着位置
+    var linkRow = document.getElementById('upload-link-row-' + name);
+    if (linkRow) { linkRow.style.display = 'none'; }
+    wp_close_all_upload_panels();
 }
 
 // 通用媒体选择：本地文件预览
@@ -7873,18 +7882,376 @@ function wp_review_sync() {
     return true;
 }
 
-// 商店模块：新增一行轮播图
-function wp_carousel_add() {
-    var wrap = document.getElementById('carousel-rows');
-    if (!wrap) { return; }
-    var row = document.createElement('div');
-    row.className = 'carousel-row';
-    row.style.cssText = 'display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;';
-    row.innerHTML = '<input type="text" name="carousel_img[]" placeholder="图片地址 https://..." style="flex:2; min-width:220px;">'
-        + '<input type="text" name="carousel_title[]" placeholder="标题（可选）" style="flex:1; min-width:140px;">'
-        + '<input type="text" name="carousel_url[]" placeholder="点击跳转链接，如 store/p/xxx" style="flex:1; min-width:160px;">'
-        + '<button type="button" class="btn btn-sm btn-secondary" onclick="this.parentNode.remove()">删除</button>';
-    wrap.appendChild(row);
+/* ==================================================================
+ * 商店首页模块构建器（可添加多个模块 / 拖拽排序 / 显隐 / 设置 / 删除）
+ * ================================================================== */
+var wp_store_mods = [];
+var wp_store_edit_index = -1;
+var wp_store_drag_id = null;
+var wp_store_drop_target = null;
+
+function wp_store_modules_init() {
+    if (typeof window.WP_STORE_MODULES === 'undefined' || window.WP_STORE_MODULES === null) { return; }
+    wp_store_mods = JSON.parse(JSON.stringify(window.WP_STORE_MODULES || []));
+    wp_store_render_module_rows();
+}
+
+function wp_store_sync_modules_input() {
+    var el = document.getElementById('store-modules-input');
+    if (el) { el.value = JSON.stringify(wp_store_mods); }
+}
+
+function wp_store_module_type_label(type) {
+    var map = window.WP_STORE_MODULE_TYPES || {};
+    return map[type] || type;
+}
+
+function wp_store_category_name(id) {
+    id = String(id || 0);
+    if (id === '0') { return '全部商品'; }
+    var list = window.WP_STORE_CATEGORIES || [];
+    for (var i = 0; i < list.length; i++) {
+        if (String(list[i].id) === id) { return list[i].name; }
+    }
+    return '未选择分类';
+}
+
+function wp_store_module_defaults(type) {
+    if (type === 'carousel') { return { interval: 5, images: [] }; }
+    if (type === 'grid') { return { title: '精选商品', cols: 4, limit: 8, source: 'all', category_id: 0 }; }
+    if (type === 'list') { return { title: '全部商品', limit: 12, source: 'all', category_id: 0 }; }
+    if (type === 'categories') { return { title: '商品分类' }; }
+    return {};
+}
+
+function wp_store_module_summary(mod) {
+    var s = mod.settings || {};
+    if (mod.type === 'carousel') {
+        var count = (s.images || []).length;
+        return count ? count + ' 张图片 · ' + (parseInt(s.interval, 10) || 5) + ' 秒自动播放' : '还没有添加图片';
+    }
+    if (mod.type === 'grid' || mod.type === 'list') {
+        var isAll = String(s.source || 'all') !== 'category';
+        var parts = [isAll ? '全部商品（分页）' : wp_store_category_name(s.category_id)];
+        if (mod.type === 'grid') { parts.push('每行 ' + (parseInt(s.cols, 10) || 4) + ' 个'); }
+        if (!isAll) { parts.push('最多 ' + (parseInt(s.limit, 10) || 8) + ' 个'); }
+        return parts.join(' · ');
+    }
+    if (mod.type === 'categories') { return s.title || '商品分类'; }
+    return '';
+}
+
+function wp_store_eye_icon(hidden) {
+    if (hidden) {
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.7 5.1A10.8 10.8 0 0 1 12 5c7 0 10 7 10 7a17 17 0 0 1-2.1 3.1M6.6 6.6C3.2 8.8 2 12 2 12s3 7 10 7c1.8 0 3.4-.4 4.8-1.1M3 3l18 18M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+}
+
+function wp_store_render_module_rows() {
+    var list = document.getElementById('store-module-list');
+    if (!list) { return; }
+    wp_store_bind_module_drag(list);
+    list.innerHTML = '';
+    if (!wp_store_mods.length) {
+        list.innerHTML = '<p class="hint" style="margin:0;">还没有模块，点击「+ 添加模块」开始搭建商店首页。</p>';
+        wp_store_sync_modules_input();
+        return;
+    }
+    wp_store_mods.forEach(function (mod) {
+        var row = document.createElement('div');
+        row.className = 'module-row' + (mod.hidden ? ' is-hidden' : '');
+        row.draggable = true;
+        row.setAttribute('data-id', mod.id);
+        var label = wp_store_module_type_label(mod.type);
+        var summary = mod.hidden ? ('已隐藏' + (wp_store_module_summary(mod) ? ' · ' + wp_store_module_summary(mod) : '')) : wp_store_module_summary(mod);
+        var safeId = String(mod.id).replace(/'/g, "\\'");
+        row.innerHTML =
+            '<span class="module-drag" title="拖拽排序">⠿</span>' +
+            '<span class="module-name" onclick="wp_store_open_module_settings(\'' + safeId + '\')">' +
+              wp_esc_html(label) + (summary ? ' <small>' + wp_esc_html(summary) + '</small>' : '') +
+            '</span>' +
+            '<span class="module-actions">' +
+              '<button type="button" class="module-visibility-btn" onclick="wp_store_toggle_module(\'' + safeId + '\')" title="' + (mod.hidden ? '显示模块' : '隐藏模块') + '" aria-label="' + (mod.hidden ? '显示模块' : '隐藏模块') + '" aria-pressed="' + (mod.hidden ? 'true' : 'false') + '">' + wp_store_eye_icon(mod.hidden) + '</button>' +
+              '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_store_open_module_settings(\'' + safeId + '\')">设置</button>' +
+              '<button type="button" class="btn btn-sm btn-danger" onclick="wp_store_remove_module(\'' + safeId + '\')">删除</button>' +
+            '</span>';
+        row.addEventListener('dragstart', function (e) {
+            wp_store_drag_id = mod.id;
+            row.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(mod.id));
+        });
+        row.addEventListener('dragend', function () {
+            row.classList.remove('dragging');
+            wp_store_drag_id = null;
+            wp_store_clear_drop_indicator();
+        });
+        list.appendChild(row);
+    });
+    wp_store_sync_modules_input();
+}
+
+function wp_store_bind_module_drag(list) {
+    if (list.dataset.dragBound === '1') { return; }
+    list.dataset.dragBound = '1';
+    list.addEventListener('dragover', function (e) {
+        if (!wp_store_drag_id) { return; }
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        wp_store_update_drop_target(list, e.clientY);
+    });
+    list.addEventListener('drop', function (e) {
+        if (!wp_store_drag_id) { return; }
+        e.preventDefault();
+        var target = wp_store_drop_target;
+        if (!target) { wp_store_update_drop_target(list, e.clientY); target = wp_store_drop_target; }
+        if (target) { wp_store_reorder_modules(wp_store_drag_id, target.id, target.position); }
+        wp_store_drag_id = null;
+        wp_store_clear_drop_indicator();
+    });
+    list.addEventListener('dragleave', function (e) {
+        if (!e.relatedTarget || !list.contains(e.relatedTarget)) { wp_store_clear_drop_indicator(); }
+    });
+}
+
+function wp_store_update_drop_target(list, clientY) {
+    var rows = Array.prototype.slice.call(list.querySelectorAll('.module-row:not(.dragging)'));
+    if (!rows.length) { wp_store_clear_drop_indicator(); return; }
+    var target = null;
+    rows.some(function (row) {
+        var rect = row.getBoundingClientRect();
+        if (clientY < rect.top) { target = { row: row, position: 'before' }; return true; }
+        if (clientY <= rect.bottom) {
+            target = { row: row, position: clientY < rect.top + rect.height / 2 ? 'before' : 'after' };
+            return true;
+        }
+        return false;
+    });
+    if (!target) { target = { row: rows[rows.length - 1], position: 'after' }; }
+    wp_store_set_drop_target(target.row, target.position);
+}
+
+function wp_store_set_drop_target(row, position) {
+    var id = row.getAttribute('data-id');
+    if (wp_store_drop_target && wp_store_drop_target.id === id && wp_store_drop_target.position === position) { return; }
+    wp_store_clear_drop_indicator();
+    row.classList.add('drop-' + position);
+    wp_store_drop_target = { id: id, position: position };
+}
+
+function wp_store_clear_drop_indicator() {
+    document.querySelectorAll('#store-module-list .module-row.drop-before, #store-module-list .module-row.drop-after').forEach(function (row) {
+        row.classList.remove('drop-before', 'drop-after');
+    });
+    wp_store_drop_target = null;
+}
+
+function wp_store_reorder_modules(draggedId, targetId, position) {
+    if (draggedId === targetId) { return; }
+    var from = -1;
+    wp_store_mods.forEach(function (m, i) { if (m.id === draggedId) { from = i; } });
+    if (from < 0) { return; }
+    var item = wp_store_mods.splice(from, 1)[0];
+    var targetIndex = -1;
+    wp_store_mods.forEach(function (m, i) { if (m.id === targetId) { targetIndex = i; } });
+    if (targetIndex < 0) { wp_store_mods.splice(from, 0, item); return; }
+    wp_store_mods.splice(targetIndex + (position === 'after' ? 1 : 0), 0, item);
+    wp_store_render_module_rows();
+}
+
+function wp_store_toggle_module(id) {
+    wp_store_mods.forEach(function (m) {
+        if (m.id === id) { m.hidden = m.hidden ? 0 : 1; }
+    });
+    wp_store_render_module_rows();
+}
+
+function wp_store_remove_module(id) {
+    if (!wp_confirm('删除该模块？前台将不再显示此模块。')) { return; }
+    wp_store_mods = wp_store_mods.filter(function (m) { return m.id !== id; });
+    wp_store_render_module_rows();
+}
+
+function wp_store_open_module_picker() {
+    var body = document.getElementById('store-module-picker-body');
+    if (!body) { return; }
+    var types = Object.keys(window.WP_STORE_MODULE_TYPES || {});
+    body.innerHTML = types.map(function (t) {
+        var count = wp_store_mods.filter(function (m) { return m.type === t; }).length;
+        return '<button type="button" class="module-pick-item' + (count ? ' is-added' : '') + '"' +
+            ' onclick="wp_store_add_module(\'' + t + '\')"' +
+            ' title="' + (count ? '已添加 ' + count + ' 个，点击可再次添加' : '点击添加') + '">' +
+            wp_esc_html(wp_store_module_type_label(t)) + '</button>';
+    }).join('');
+    var modal = document.getElementById('store-module-picker-modal');
+    if (modal) { modal.style.display = 'flex'; }
+}
+
+function wp_store_close_module_picker() {
+    var modal = document.getElementById('store-module-picker-modal');
+    if (modal) { modal.style.display = 'none'; }
+}
+
+function wp_store_add_module(type) {
+    var id = type + '-' + Math.random().toString(36).slice(2, 8);
+    wp_store_mods.push({ id: id, type: type, hidden: 0, settings: wp_store_module_defaults(type) });
+    wp_store_close_module_picker();
+    wp_store_render_module_rows();
+    wp_store_open_module_settings(id);
+}
+
+function wp_store_settings_html(mod) {
+    var s = mod.settings || {};
+    if (mod.type === 'carousel') {
+        return '<div class="form-group"><label>自动播放间隔（秒）</label>' +
+            '<input type="number" min="2" max="30" data-store-key="interval" value="' + (parseInt(s.interval, 10) || 5) + '"></div>' +
+            '<div class="form-group"><label>轮播图片</label><div id="store-carousel-image-rows"></div>' +
+            '<div class="variant-actions" style="margin-top:8px;">' +
+            '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_store_carousel_add_image()">+ 添加一张</button>' +
+            '<span class="hint" style="margin:0;">建议 16:5 比例；链接可填 store/p/xxx 或完整地址，留空则只展示不跳转。</span>' +
+            '</div></div>';
+    }
+    if (mod.type === 'categories') {
+        return '<div class="form-group"><label>模块标题</label>' +
+            '<input type="text" data-store-key="title" value="' + wp_esc_html(s.title || '') + '" placeholder="商品分类"></div>' +
+            '<div class="hint">展示全部分类与各分类商品数量。</div>';
+    }
+    var catOptions = '<option value="0">未选择分类</option>';
+    (window.WP_STORE_CATEGORIES || []).forEach(function (cat) {
+        catOptions += '<option value="' + cat.id + '"' + (String(s.category_id || 0) === String(cat.id) ? ' selected' : '') + '>' + wp_esc_html(cat.name) + '</option>';
+    });
+    var colsOptions = '';
+    [2, 3, 4, 5].forEach(function (n) {
+        colsOptions += '<option value="' + n + '"' + ((parseInt(s.cols, 10) || 4) === n ? ' selected' : '') + '>' + n + ' 个</option>';
+    });
+    var isCategory = String(s.source || 'all') === 'category';
+    var html = '<div class="form-group"><label>模块标题</label>' +
+        '<input type="text" data-store-key="title" value="' + wp_esc_html(s.title || '') + '" placeholder="精选商品"></div>' +
+        '<div class="form-row">' +
+        '<div class="form-group"><label>数据来源</label><select data-store-key="source">' +
+        '<option value="all"' + (isCategory ? '' : ' selected') + '>全部商品（带分页）</option>' +
+        '<option value="category"' + (isCategory ? ' selected' : '') + '>指定分类</option>' +
+        '</select></div>' +
+        '<div class="form-group" data-store-category><label>选择分类</label><select data-store-key="category_id">' + catOptions + '</select></div>' +
+        '</div>' +
+        '<div class="form-row">';
+    if (mod.type === 'grid') {
+        html += '<div class="form-group"><label>一行显示</label><select data-store-key="cols">' + colsOptions + '</select></div>';
+    }
+    html += '<div class="form-group" data-store-limit><label>最多显示数量</label>' +
+        '<input type="number" min="1" max="60" data-store-key="limit" value="' + (parseInt(s.limit, 10) || 8) + '"></div>' +
+        '</div>' +
+        '<div class="hint">选择「全部商品（带分页）」时，该模块复用商店列表的分页数据；选择「指定分类」时按数量展示该分类商品。</div>';
+    return html;
+}
+
+function wp_store_bind_settings_fields() {
+    var body = document.getElementById('store-module-settings-body');
+    if (!body || body.dataset.bound === '1') { return; }
+    body.dataset.bound = '1';
+    function handler(e) {
+        if (wp_store_edit_index < 0) { return; }
+        var mod = wp_store_mods[wp_store_edit_index];
+        var target = e.target;
+        var imgKey = target.getAttribute('data-img-key');
+        if (imgKey) {
+            var row = target.closest('[data-img-index]');
+            if (!row) { return; }
+            var idx = parseInt(row.getAttribute('data-img-index'), 10);
+            if (mod.settings.images && mod.settings.images[idx]) {
+                mod.settings.images[idx][imgKey] = target.value;
+                wp_store_sync_modules_input();
+            }
+            return;
+        }
+        var key = target.getAttribute('data-store-key');
+        if (!key) { return; }
+        var val;
+        if (target.type === 'checkbox') { val = target.checked ? 1 : 0; }
+        else if (target.type === 'number') { val = parseInt(target.value, 10) || 0; }
+        else { val = target.value; }
+        if (!mod.settings) { mod.settings = {}; }
+        mod.settings[key] = val;
+        wp_store_sync_modules_input();
+        if (key === 'source') { wp_store_toggle_source_fields(); }
+    }
+    body.addEventListener('input', handler);
+    body.addEventListener('change', handler);
+}
+
+function wp_store_toggle_source_fields() {
+    var body = document.getElementById('store-module-settings-body');
+    if (!body || wp_store_edit_index < 0) { return; }
+    var mod = wp_store_mods[wp_store_edit_index];
+    var isAll = String((mod.settings || {}).source || 'all') !== 'category';
+    body.querySelectorAll('[data-store-category]').forEach(function (el) { el.style.display = isAll ? 'none' : ''; });
+    body.querySelectorAll('[data-store-limit]').forEach(function (el) { el.style.display = isAll ? 'none' : ''; });
+}
+
+function wp_store_render_carousel_images() {
+    var wrap = document.getElementById('store-carousel-image-rows');
+    if (!wrap || wp_store_edit_index < 0) { return; }
+    var images = wp_store_mods[wp_store_edit_index].settings.images || [];
+    if (!images.length) {
+        wrap.innerHTML = '<p class="hint" style="margin:0 0 8px;">还没有图片，点击下面按钮添加。</p>';
+        return;
+    }
+    wrap.innerHTML = images.map(function (img, i) {
+        return '<div class="carousel-row" data-img-index="' + i + '" style="display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap;">' +
+            '<input type="text" data-img-key="img" value="' + wp_esc_html(img.img || '') + '" placeholder="图片地址 https://..." style="flex:2; min-width:180px;">' +
+            '<input type="text" data-img-key="title" value="' + wp_esc_html(img.title || '') + '" placeholder="标题（可选）" style="flex:1; min-width:110px;">' +
+            '<input type="text" data-img-key="url" value="' + wp_esc_html(img.url || '') + '" placeholder="链接，如 store/p/xxx" style="flex:1; min-width:130px;">' +
+            '<button type="button" class="btn btn-sm btn-secondary" onclick="wp_store_carousel_remove_image(' + i + ')">删除</button>' +
+            '</div>';
+    }).join('');
+}
+
+function wp_store_carousel_add_image() {
+    if (wp_store_edit_index < 0) { return; }
+    var settings = wp_store_mods[wp_store_edit_index].settings;
+    settings.images = settings.images || [];
+    settings.images.push({ img: '', title: '', url: '' });
+    wp_store_sync_modules_input();
+    wp_store_render_carousel_images();
+}
+
+function wp_store_carousel_remove_image(index) {
+    if (wp_store_edit_index < 0) { return; }
+    var settings = wp_store_mods[wp_store_edit_index].settings;
+    if (!settings.images || !settings.images[index]) { return; }
+    settings.images.splice(index, 1);
+    wp_store_sync_modules_input();
+    wp_store_render_carousel_images();
+}
+
+function wp_store_open_module_settings(id) {
+    var idx = -1;
+    wp_store_mods.forEach(function (m, i) { if (m.id === id) { idx = i; } });
+    if (idx < 0) { return; }
+    wp_store_edit_index = idx;
+    var mod = wp_store_mods[idx];
+    var titleEl = document.getElementById('store-module-settings-title');
+    if (titleEl) { titleEl.textContent = wp_store_module_type_label(mod.type) + ' · 设置'; }
+    var body = document.getElementById('store-module-settings-body');
+    if (!body) { return; }
+    body.innerHTML = wp_store_settings_html(mod);
+    wp_store_bind_settings_fields();
+    var modal = document.getElementById('store-module-settings-modal');
+    if (modal) { modal.style.display = 'flex'; }
+    if (mod.type === 'carousel') { wp_store_render_carousel_images(); }
+    if (mod.type === 'grid' || mod.type === 'list') { wp_store_toggle_source_fields(); }
+}
+
+function wp_store_close_module_settings() {
+    wp_store_edit_index = -1;
+    var modal = document.getElementById('store-module-settings-modal');
+    if (modal) { modal.style.display = 'none'; }
+    wp_store_render_module_rows();
+}
+
+function wp_store_apply_module_settings() {
+    wp_store_close_module_settings();
 }
 
 // 商品：定时上下架面板

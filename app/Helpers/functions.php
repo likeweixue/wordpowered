@@ -671,6 +671,171 @@ if (!function_exists('wp_home_modules')) {
     }
 }
 
+// ===== 商店首页模块 =====
+
+if (!function_exists('store_module_types')) {
+    /** 商店首页可用模块：type => 名称 */
+    function store_module_types(): array
+    {
+        return [
+            'carousel'   => '轮播图',
+            'grid'       => '商品卡片',
+            'list'       => '商品列表',
+            'categories' => '商品分类',
+        ];
+    }
+}
+
+if (!function_exists('store_module_default_settings')) {
+    /** 模块默认配置 */
+    function store_module_default_settings(string $type): array
+    {
+        switch ($type) {
+            case 'carousel':
+                return ['interval' => 5, 'images' => []];
+            case 'grid':
+                return ['title' => '精选商品', 'cols' => 4, 'limit' => 8, 'source' => 'all', 'category_id' => 0];
+            case 'list':
+                return ['title' => '全部商品', 'limit' => 12, 'source' => 'all', 'category_id' => 0];
+            case 'categories':
+                return ['title' => '商品分类'];
+            default:
+                return [];
+        }
+    }
+}
+
+if (!function_exists('store_module_clean')) {
+    /** 清洗模块数组（保存与读取共用） */
+    function store_module_clean(array $modules): array
+    {
+        $types = store_module_types();
+        $clean = [];
+        foreach ($modules as $module) {
+            if (!is_array($module) || empty($module['type']) || !isset($types[(string)$module['type']])) {
+                continue;
+            }
+            $type = (string)$module['type'];
+            $settings = isset($module['settings']) && is_array($module['settings']) ? $module['settings'] : [];
+            $settings = array_merge(store_module_default_settings($type), $settings);
+            if ($type === 'carousel') {
+                $interval = (int)($settings['interval'] ?? 5);
+                $settings['interval'] = max(2, min(30, $interval));
+                $images = [];
+                foreach ((array)($settings['images'] ?? []) as $image) {
+                    if (!is_array($image)) {
+                        continue;
+                    }
+                    $img = trim((string)($image['img'] ?? ''));
+                    if ($img === '') {
+                        continue;
+                    }
+                    $images[] = [
+                        'img'   => $img,
+                        'title' => trim((string)($image['title'] ?? '')),
+                        'url'   => trim((string)($image['url'] ?? '')),
+                    ];
+                }
+                $settings['images'] = $images;
+            } elseif ($type === 'grid' || $type === 'list') {
+                $settings['title'] = trim((string)($settings['title'] ?? ''));
+                $settings['source'] = ($settings['source'] ?? 'all') === 'category' ? 'category' : 'all';
+                $settings['category_id'] = max(0, (int)($settings['category_id'] ?? 0));
+                $settings['limit'] = max(1, min(60, (int)($settings['limit'] ?? 8)));
+                $cols = (int)($settings['cols'] ?? 4);
+                $settings['cols'] = ($cols >= 2 && $cols <= 5) ? $cols : 4;
+            } elseif ($type === 'categories') {
+                $settings['title'] = trim((string)($settings['title'] ?? ''));
+            }
+            $id = trim((string)($module['id'] ?? ''));
+            if ($id === '') {
+                $id = $type . '-' . substr(md5(uniqid('', true)), 0, 6);
+            }
+            $clean[] = [
+                'id'       => $id,
+                'type'     => $type,
+                'hidden'   => !empty($module['hidden']) ? 1 : 0,
+                'settings' => $settings,
+            ];
+        }
+        return $clean;
+    }
+}
+
+if (!function_exists('store_module_defaults')) {
+    /** 未保存模块配置时，按旧的布局设置生成默认模块 */
+    function store_module_defaults(): array
+    {
+        $modules = [];
+        if (setting('store_carousel_enabled', '0') === '1') {
+            $slides = json_decode((string)setting('store_carousel_items', '[]'), true);
+            $images = [];
+            foreach ((array)$slides as $slide) {
+                if (!is_array($slide)) {
+                    continue;
+                }
+                $img = trim((string)($slide['img'] ?? ''));
+                if ($img === '') {
+                    continue;
+                }
+                $images[] = [
+                    'img'   => $img,
+                    'title' => (string)($slide['title'] ?? ''),
+                    'url'   => (string)($slide['url'] ?? ''),
+                ];
+            }
+            if ($images) {
+                $modules[] = [
+                    'id'       => 'carousel-default',
+                    'type'     => 'carousel',
+                    'hidden'   => 0,
+                    'settings' => [
+                        'interval' => max(2, min(30, (int)setting('store_carousel_interval', '5'))),
+                        'images'   => $images,
+                    ],
+                ];
+            }
+        }
+        $cols = (int)setting('store_grid_cols', '4');
+        $cols = ($cols >= 2 && $cols <= 5) ? $cols : 4;
+        if (setting('store_layout_mode', 'grid') === 'list') {
+            $modules[] = [
+                'id'       => 'list-default',
+                'type'     => 'list',
+                'hidden'   => 0,
+                'settings' => ['title' => '商品列表', 'limit' => 12, 'source' => 'all', 'category_id' => 0],
+            ];
+        } else {
+            $modules[] = [
+                'id'       => 'grid-default',
+                'type'     => 'grid',
+                'hidden'   => 0,
+                'settings' => ['title' => '精选商品', 'cols' => $cols, 'limit' => 12, 'source' => 'all', 'category_id' => 0],
+            ];
+        }
+        return $modules;
+    }
+}
+
+if (!function_exists('store_modules')) {
+    /** 读取商店首页模块配置；未保存则返回默认模块 */
+    function store_modules(bool $includeHidden = false): array
+    {
+        $raw = (string)setting('store_modules', '');
+        if ($raw !== '') {
+            $data = json_decode($raw, true);
+            if (is_array($data)) {
+                $data = store_module_clean($data);
+                if (!$includeHidden) {
+                    $data = array_values(array_filter($data, fn($m) => empty($m['hidden'])));
+                }
+                return $data;
+            }
+        }
+        return store_module_defaults();
+    }
+}
+
 // ===== 勋章 =====
 
 if (!function_exists('wp_builtin_medals')) {

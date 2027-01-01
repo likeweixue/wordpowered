@@ -5,20 +5,56 @@
 ?>
 <main class="container">
     <div class="store-product">
-        <div class="store-product-media">
-            <?php if (!empty($product['cover'])): ?>
-                <img class="store-product-cover" src="<?php echo e(url($product['cover'])); ?>" alt="<?php echo e($product['title']); ?>">
-            <?php else: ?>
-                <div class="store-card-placeholder store-product-placeholder"><?php echo e(mb_substr($product['title'], 0, 1)); ?></div>
-            <?php endif; ?>
-            <?php $galleryImages = \App\Models\Product::gallery($product); ?>
-            <?php if ($galleryImages): ?>
-            <div class="store-product-thumbs">
-                <?php foreach ($galleryImages as $gIdx => $gImg): ?>
-                    <img src="<?php echo e(url($gImg)); ?>" alt="" class="store-product-thumb<?php echo $gIdx === 0 ? ' active' : ''; ?>"
-                         onclick="var media=this.closest('.store-product-media');var cover=media.querySelector('.store-product-cover');if(cover){cover.src=this.src;}this.parentNode.querySelectorAll('.store-product-thumb').forEach(function(el){el.classList.remove('active');});this.classList.add('active');">
+        <?php
+        // 图集轮播：封面作为第一张，其后为图集图片（去重、去空）
+        $storeGallery = array_values(array_filter(\App\Models\Product::gallery($product), fn($v) => trim((string)$v) !== ''));
+        $storeMediaList = [];
+        if (!empty($product['cover'])) {
+            $storeMediaList[] = (string)$product['cover'];
+        }
+        foreach ($storeGallery as $gImg) {
+            if (!in_array($gImg, $storeMediaList, true)) {
+                $storeMediaList[] = $gImg;
+            }
+        }
+        ?>
+        <div class="store-product-media" id="store-media" data-count="<?php echo count($storeMediaList); ?>">
+            <div class="store-media-stage">
+                <?php if ($storeMediaList): ?>
+                    <img class="store-product-cover" id="store-media-cover" src="<?php echo e(url($storeMediaList[0])); ?>" alt="<?php echo e($product['title']); ?>">
+                    <?php if (count($storeMediaList) > 1): ?>
+                        <button type="button" class="store-media-arrow store-media-prev" onclick="wp_store_media_step(-1)" aria-label="上一张">‹</button>
+                        <button type="button" class="store-media-arrow store-media-next" onclick="wp_store_media_step(1)" aria-label="下一张">›</button>
+                    <?php endif; ?>
+                <?php else: ?>
+                    <div class="store-card-placeholder store-product-placeholder"><?php echo e(mb_substr($product['title'], 0, 1)); ?></div>
+                <?php endif; ?>
+            </div>
+            <?php if (count($storeMediaList) > 1): ?>
+            <div class="store-product-thumbs" id="store-media-thumbs">
+                <?php foreach ($storeMediaList as $gIdx => $gImg): ?>
+                    <img src="<?php echo e(url($gImg)); ?>" alt="" data-index="<?php echo (int)$gIdx; ?>" class="store-product-thumb<?php echo $gIdx === 0 ? ' active' : ''; ?>" onclick="wp_store_media_goto(<?php echo (int)$gIdx; ?>)">
                 <?php endforeach; ?>
             </div>
+            <script>
+            (function () {
+                var box = document.getElementById('store-media');
+                if (!box) { return; }
+                var cover = document.getElementById('store-media-cover');
+                var thumbs = Array.prototype.slice.call(box.querySelectorAll('.store-product-thumb'));
+                if (!cover || thumbs.length < 2) { return; }
+                var current = 0;
+                window.wp_store_media_goto = function (index) {
+                    current = (index + thumbs.length) % thumbs.length;
+                    cover.src = thumbs[current].getAttribute('src');
+                    thumbs.forEach(function (t, i) { t.classList.toggle('active', i === current); });
+                    if (thumbs[current].scrollIntoView) {
+                        thumbs[current].scrollIntoView({ block: 'nearest', inline: 'center' });
+                    }
+                };
+                window.wp_store_media_step = function (delta) { window.wp_store_media_goto(current + delta); };
+            })();
+            </script>
             <?php endif; ?>
         </div>
         <div class="store-product-info">

@@ -242,7 +242,7 @@ function render_store_list(array $opts = []): void{
         'SELECT t.* FROM product_tags t ORDER BY t.name ASC'
     );
     $title = $opts['title'] ?? '商店';
-    // 商店模块设置：卡片列数 / 列表模式 / 轮播图
+    // 卡片列数与默认布局（模块未指定时使用）
     $storeGridCols = (int)setting('store_grid_cols', '4');
     if ($storeGridCols < 2 || $storeGridCols > 5) {
         $storeGridCols = 4;
@@ -251,25 +251,27 @@ function render_store_list(array $opts = []): void{
     if (in_array($_GET['layout'] ?? '', ['grid', 'list'], true)) {
         $storeLayoutMode = (string)$_GET['layout'];
     }
-    $storeCarousel = [];
-    if ($pageNum === 1 && setting('store_carousel_enabled', '0') === '1') {
-        $rawSlides = json_decode((string)setting('store_carousel_items', '[]'), true);
-        foreach ((array)$rawSlides as $slide) {
-            $img = trim((string)($slide['img'] ?? ''));
-            if ($img === '') {
-                continue;
+    // 商店首页模块（后台「商店 → 模块」）
+    $storeModules = store_modules();
+    foreach ($storeModules as &$storeModule) {
+        $moduleSettings = $storeModule['settings'] ?? [];
+        if ($storeModule['type'] === 'grid' || $storeModule['type'] === 'list') {
+            // source=all 时使用列表页的分页数据；category 时单独取指定数量
+            if (($moduleSettings['source'] ?? 'all') === 'category') {
+                $moduleCategory = (int)($moduleSettings['category_id'] ?? 0);
+                $moduleLimit = max(1, (int)($moduleSettings['limit'] ?? 8));
+                $moduleResult = Product::paginate(1, $moduleLimit, 'published', $moduleCategory > 0 ? $moduleCategory : null, null, ['publish_window' => true]);
+                $storeModule['products'] = $moduleResult['items'];
+                $storeModule['paged'] = false;
+            } else {
+                $storeModule['products'] = $products;
+                $storeModule['paged'] = true;
             }
-            $storeCarousel[] = [
-                'img'    => $img,
-                'url'    => trim((string)($slide['url'] ?? '')),
-                'title'  => trim((string)($slide['title'] ?? '')),
-                'link'   => trim((string)($slide['link'] ?? '')),
-            ];
         }
     }
-    $storeCarouselInterval = max(2, (int)setting('store_carousel_interval', '5'));
+    unset($storeModule);
     render_template('header', ['pageTitle' => $title]);
-    render_template('store', compact('products', 'pageNum', 'totalPages', 'storeCategories', 'storeTags', 'title', 'search', 'opts', 'storeGridCols', 'storeLayoutMode', 'storeCarousel', 'storeCarouselInterval'));
+    render_template('store', compact('products', 'pageNum', 'totalPages', 'storeCategories', 'storeTags', 'title', 'search', 'opts', 'storeGridCols', 'storeLayoutMode', 'storeModules'));
     render_template('footer');
 }
 

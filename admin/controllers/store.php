@@ -53,34 +53,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'store_order_no_prefix'   => trim((string)($_POST['store_order_no_prefix'] ?? '')),
             ]);
         } elseif ($tab === 'modules') {
-            // 商店模块：布局模式 / 卡片列数 / 轮播图
-            $cols = (int)($_POST['store_grid_cols'] ?? 4);
-            if ($cols < 2 || $cols > 5) {
-                $cols = 4;
-            }
-            $carouselItems = [];
-            $imgs = (array)($_POST['carousel_img'] ?? []);
-            $urls = (array)($_POST['carousel_url'] ?? []);
-            $titles = (array)($_POST['carousel_title'] ?? []);
-            foreach ($imgs as $idx => $img) {
-                $img = trim((string)$img);
-                if ($img === '') {
-                    continue;
-                }
-                $carouselItems[] = [
-                    'img'   => $img,
-                    'url'   => trim((string)($urls[$idx] ?? '')),
-                    'title' => trim((string)($titles[$idx] ?? '')),
-                ];
-            }
+            // 商店首页模块列表（可添加多个、可排序、可显隐）
+            $rawModules = json_decode((string)($_POST['store_modules'] ?? '[]'), true);
+            $cleanModules = store_module_clean(is_array($rawModules) ? $rawModules : []);
             Setting::save([
-                'store_layout_mode'       => ($_POST['store_layout_mode'] ?? 'grid') === 'list' ? 'list' : 'grid',
-                'store_grid_cols'         => (string)$cols,
-                'store_carousel_enabled'  => !empty($_POST['store_carousel_enabled']) ? '1' : '0',
-                'store_carousel_interval' => (string)max(2, min(30, (int)($_POST['store_carousel_interval'] ?? 5))),
-                'store_carousel_items'    => json_encode($carouselItems, JSON_UNESCAPED_UNICODE),
+                'store_modules' => json_encode($cleanModules, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]);
-            flash('success', '商店模块设置已保存。');
+            flash('success', '商店模块已保存。');
         } elseif ($tab === 'menu') {
             // 商店菜单：前台商店页顶部导航使用 location=store 的菜单
             $menuAction = (string)($_POST['menu_action'] ?? '');
@@ -368,68 +347,66 @@ ob_start();
         </form>
 
     <?php elseif ($tab === 'modules'):
-        $modLayout = setting('store_layout_mode', 'grid');
-        $modCols = (int)setting('store_grid_cols', '4');
-        $modCarouselEnabled = setting('store_carousel_enabled', '0') === '1';
-        $modInterval = max(2, (int)setting('store_carousel_interval', '5'));
-        $modSlides = json_decode((string)setting('store_carousel_items', '[]'), true);
-        $modSlides = is_array($modSlides) ? $modSlides : [];
+        $modModules = store_modules(true);
+        $modTypes = store_module_types();
+        $modCats = \App\Core\Database::fetchAll('SELECT id, name FROM product_categories ORDER BY name ASC');
+        $modModulesJson = json_encode($modModules, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        $modTypesJson = json_encode($modTypes, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        $modCatsJson = json_encode(array_map(
+            fn($c) => ['id' => (int)$c['id'], 'name' => (string)$c['name']],
+            $modCats
+        ), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     ?>
-        <form method="post" action="">
+        <form method="post" action="" id="store-modules-form">
             <?php echo csrf_field(); ?>
             <input type="hidden" name="tab" value="modules">
-            <h4 style="margin-bottom:10px; font-size:14px;">卡片布局</h4>
-            <div class="form-row">
-                <div class="form-group">
-                    <label>默认展示方式</label>
-                    <select name="store_layout_mode">
-                        <option value="grid" <?php echo $modLayout === 'grid' ? 'selected' : ''; ?>>卡片布局（网格）</option>
-                        <option value="list" <?php echo $modLayout === 'list' ? 'selected' : ''; ?>>列表布局（左封面右介绍）</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>卡片布局一行显示</label>
-                    <select name="store_grid_cols">
-                        <?php foreach ([2, 3, 4, 5] as $colNum): ?>
-                            <option value="<?php echo $colNum; ?>" <?php echo $modCols === $colNum ? 'selected' : ''; ?>><?php echo $colNum; ?> 个</option>
-                        <?php endforeach; ?>
-                    </select>
-                    <div class="hint">前台还能用右上角的切换按钮临时切换展示方式。</div>
-                </div>
-            </div>
+            <input type="hidden" name="store_modules" id="store-modules-input" value="<?php echo e($modModulesJson); ?>">
 
-            <hr style="border:none; border-top:1px solid #eee; margin:18px 0;">
-            <label class="checkbox-wrap" style="margin-bottom:10px;">
-                <input type="checkbox" name="store_carousel_enabled" <?php echo $modCarouselEnabled ? 'checked' : ''; ?>> 开启首页轮播图模块
-            </label>
-            <div class="form-group" style="max-width:260px;">
-                <label>自动播放间隔（秒）</label>
-                <input type="number" name="store_carousel_interval" min="2" max="30" value="<?php echo (int)$modInterval; ?>">
-            </div>
-
-            <div class="form-group">
-                <label>轮播图内容</label>
-                <div class="carousel-rows" id="carousel-rows">
-                    <?php
-                    $carouselRows = $modSlides ?: [['img' => '', 'url' => '', 'title' => '']];
-                    foreach ($carouselRows as $slideRow):
-                    ?>
-                    <div class="carousel-row" style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
-                        <input type="text" name="carousel_img[]" value="<?php echo e((string)($slideRow['img'] ?? '')); ?>" placeholder="图片地址 https://..." style="flex:2; min-width:220px;">
-                        <input type="text" name="carousel_title[]" value="<?php echo e((string)($slideRow['title'] ?? '')); ?>" placeholder="标题（可选）" style="flex:1; min-width:140px;">
-                        <input type="text" name="carousel_url[]" value="<?php echo e((string)($slideRow['url'] ?? '')); ?>" placeholder="点击跳转链接，如 store/p/xxx" style="flex:1; min-width:160px;">
-                        <button type="button" class="btn btn-sm btn-secondary" onclick="this.parentNode.remove()">删除</button>
-                    </div>
-                    <?php endforeach; ?>
+            <div class="module-builder">
+                <div class="module-builder-head">
+                    <h3>商店首页模块</h3>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="wp_store_open_module_picker()">+ 添加模块</button>
                 </div>
-                <div class="variant-actions">
-                    <button type="button" class="btn btn-sm btn-secondary" onclick="wp_carousel_add()">+ 添加一张</button>
-                    <span class="hint" style="margin:0;">建议 16:5 比例；不填链接则只展示不跳转。</span>
-                </div>
+                <div class="module-list" id="store-module-list"></div>
+                <p class="hint" style="margin:10px 0;">拖拽 ⠿ 调整顺序；点击眼睛可隐藏模块（保留配置）；点击模块名称或「设置」编辑内容。前台商店首页按此顺序展示，可同时放多个模块。</p>
+                <button type="submit" class="btn btn-primary">保存模块设置</button>
             </div>
-
-            <button type="submit" class="btn btn-primary">保存模块设置</button>
         </form>
+
+        <!-- 模块设置面板 -->
+        <div class="modal-overlay" id="store-module-settings-modal" style="display:none;">
+            <div class="modal" style="width:620px;">
+                <div class="modal-header">
+                    <span class="card-title" id="store-module-settings-title">模块设置</span>
+                    <button type="button" class="modal-close" onclick="wp_store_close_module_settings()">×</button>
+                </div>
+                <div class="modal-body" id="store-module-settings-body"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="wp_store_close_module_settings()">取消</button>
+                    <button type="button" class="btn btn-primary" onclick="wp_store_apply_module_settings()">完成</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 添加模块 -->
+        <div class="modal-overlay" id="store-module-picker-modal" style="display:none;">
+            <div class="modal" style="width:420px;">
+                <div class="modal-header">
+                    <span class="card-title">添加模块</span>
+                    <button type="button" class="modal-close" onclick="wp_store_close_module_picker()">×</button>
+                </div>
+                <div class="modal-body" id="store-module-picker-body"></div>
+            </div>
+        </div>
+
+        <script>
+        window.WP_STORE_MODULES = <?php echo $modModulesJson; ?>;
+        window.WP_STORE_MODULE_TYPES = <?php echo $modTypesJson; ?>;
+        window.WP_STORE_CATEGORIES = <?php echo $modCatsJson; ?>;
+        document.addEventListener('DOMContentLoaded', function () {
+            if (window.wp_store_modules_init) { wp_store_modules_init(); }
+        });
+        </script>
     <?php elseif ($tab === 'menu'): ?>
         <?php
         // 商店菜单：不存在时自动创建并放入「商店 / 购物车」两项
