@@ -1137,10 +1137,6 @@ function wp_open_delivery_modal(btn) {
             + '<tr><td style="font-weight:600;">快递单号</td><td><code>' + wp_esc_html(d.tracking_no || '—') + '</code></td></tr>'
             + (d.shipped_at ? '<tr><td style="font-weight:600;">发货时间</td><td>' + wp_esc_html(d.shipped_at) + '</td></tr>' : '')
             + '</tbody></table>'
-            + (d.tracking_no
-                ? '<p style="margin-bottom:16px;"><a class="btn btn-sm btn-secondary" target="_blank" rel="noopener" href="https://www.kuaidi100.com/chaxun?com=&nu='
-                    + encodeURIComponent(d.tracking_no) + '">查看物流轨迹（快递100）</a></p>'
-                : '')
             + '<p class="hint" style="margin-bottom:16px;">如需查看物流轨迹，请复制快递单号到快递公司官网或第三方查询平台查询。</p>';
     }
     if (d.expires_at) {

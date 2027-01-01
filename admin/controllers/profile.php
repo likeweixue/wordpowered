@@ -472,6 +472,7 @@ $myRecharges = [];
 $myRefunds = [];
 $walletLogs = [];
 $asUnreadTotal = 0;
+$unseenOrderIds = [];
 $renewNotices = [];
 try {
     // 订阅自动续费：进入个人中心时结算到期的订阅
@@ -480,7 +481,8 @@ try {
         flash(strpos($renewNotice, '失败') !== false ? 'error' : 'success', $renewNotice);
     }
     $myOrders = StoreOrder::paginate(1, 50, 'all', ['user_id' => (int)$user['id']])['items'];
-    // 进入商店视图即视为已查看订单，清除「商店」红点
+    // 先记录未查看的发货订单，再清除提醒（列表里仍会给这些行加闪烁点）
+    $unseenOrderIds = StoreOrder::unseenOrderIds((int)$user['id']);
     StoreOrder::markSeenForUser((int)$user['id']);
     $myAddresses = StoreAddress::byUser((int)$user['id']);
     $myTickets = StoreAftersale::byUser((int)$user['id']);
@@ -914,7 +916,8 @@ ob_start();
                         <td class="actions">
                             <button type="button" class="btn btn-sm btn-secondary" data-order="<?php echo e(json_encode($orderPayload, JSON_UNESCAPED_UNICODE)); ?>" onclick="wp_open_order_modal(this)">详情</button>
                             <?php if (in_array($o['status'], ['shipped', 'completed'], true)): ?>
-                                <button type="button" class="btn btn-sm btn-primary" data-delivery="<?php echo e(json_encode($deliveryPayload, JSON_UNESCAPED_UNICODE)); ?>" onclick="wp_open_delivery_modal(this)">发货内容</button>
+                                <?php $isNewShip = in_array((int)$o['id'], $unseenOrderIds, true); ?>
+                                <button type="button" class="btn btn-sm btn-primary<?php echo $isNewShip ? ' has-dot' : ''; ?>" data-delivery="<?php echo e(json_encode($deliveryPayload, JSON_UNESCAPED_UNICODE)); ?>" onclick="wp_open_delivery_modal(this)">发货内容<?php if ($isNewShip): ?><span class="btn-dot" title="有新发货信息" aria-hidden="true"></span><?php endif; ?></button>
                             <?php endif; ?>
                             <?php if (!empty($o['auto_renew'])): ?>
                                 <form method="post" action="" style="display:inline;" onsubmit="return wp_confirm('关闭后到期将不再自动扣费，确定关闭自动续费？')">

@@ -111,9 +111,6 @@ $hasLogistics = trim((string)($order['carrier'] ?? '') . (string)($order['tracki
                 <h2>已发货</h2>
                 <?php if ($hasLogistics): ?>
                     <p class="store-hint">物流公司：<?php echo e((string)$order['carrier']); ?><br>快递单号：<code><?php echo e((string)$order['tracking_no']); ?></code><?php echo !empty($order['shipped_at']) ? '<br>发货时间：' . e((string)$order['shipped_at']) : ''; ?></p>
-                    <?php if ((string)$order['tracking_no'] !== ''): ?>
-                        <p><a class="btn-cart" target="_blank" rel="noopener" href="https://www.kuaidi100.com/chaxun?com=&amp;nu=<?php echo rawurlencode((string)$order['tracking_no']); ?>">查看物流轨迹</a></p>
-                    <?php endif; ?>
                 <?php endif; ?>
                 <p class="store-hint">站长已发货，请前往「个人中心 → 订单 → 发货内容」查看发货信息与附件。</p>
             </div>

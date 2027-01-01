@@ -311,6 +311,27 @@ class StoreOrder
         }
     }
 
+    /** 买家未查看发货的订单 id 列表（用于订单行上的闪烁提醒） */
+    public static function unseenOrderIds(int $userId): array
+    {
+        self::ensureSchema();
+        if ($userId <= 0) {
+            return [];
+        }
+        try {
+            $rows = Database::fetchAll(
+                "SELECT id FROM store_orders
+                 WHERE user_id = ? AND status IN ('shipped','completed')
+                   AND shipped_at IS NOT NULL
+                   AND (buyer_seen_at IS NULL OR buyer_seen_at < shipped_at)",
+                [$userId]
+            );
+            return array_map(static fn(array $r): int => (int)$r['id'], $rows);
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
     /** 买家查看订单列表后清除发货提醒 */
     public static function markSeenForUser(int $userId): void
     {
