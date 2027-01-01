@@ -3896,6 +3896,7 @@ function wp_open_insert(type) {
     if (type === 'gate') {
         body.innerHTML = wp_gate_panel_html();
         wp_init_custom_selects(body);
+        wp_gate_toggle_fields();
     } else if (type === 'timeline') {
         body.innerHTML = wp_timeline_panel_html();
         wp_init_timeline_panel();

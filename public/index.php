@@ -579,6 +579,9 @@ if ($path === '/' || $path === '/index.php') {
     $commentOpen = !$isArticleFramePreview && $post['comment_status'] === 'open' && setting('comment_enabled', '1') === '1';
     $comments = $commentOpen ? Comment::byPost($post['id']) : [];
 
+    // 阅读权限：暗号解锁 / 付费购买（需在评论处理之前，避免被评论表单逻辑拦截）
+    \App\Models\PostAccess::handleRequest($post);
+
     // 处理评论提交
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && $commentOpen) {
         if (!Csrf::verify($_POST['_token'] ?? '')) {
@@ -604,9 +607,6 @@ if ($path === '/' || $path === '/index.php') {
         }
         redirect('article/' . $post['slug'] . '#comments');
     }
-
-    // 阅读权限：暗号解锁 / 付费购买
-    \App\Models\PostAccess::handleRequest($post);
 
     render_template('header', [
         'pageTitle' => $post['title'],
