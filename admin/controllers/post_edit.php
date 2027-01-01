@@ -259,6 +259,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'cover' => $cover,
     ];
 
+    // 阅读权限：整篇
+    $accessType = (string)($_POST['access_type'] ?? 'public');
+    if (!isset(\App\Models\PostAccess::TYPES[$accessType])) {
+        $accessType = 'public';
+    }
+    $wpAccessTime = static function ($value): string {
+        $value = trim((string)$value);
+        return preg_match('/^\d{1,2}:\d{2}$/', $value) ? str_pad($value, 5, '0', STR_PAD_LEFT) : '';
+    };
+    $baseData['access_type'] = $accessType;
+    $baseData['access_password'] = mb_substr(trim((string)($_POST['access_password'] ?? '')), 0, 120);
+    $baseData['access_price'] = max(0, round((float)($_POST['access_price'] ?? 0), 2));
+    $baseData['access_time_start'] = $wpAccessTime($_POST['access_time_start'] ?? '');
+    $baseData['access_time_end'] = $wpAccessTime($_POST['access_time_end'] ?? '');
+    $baseData['access_roles'] = mb_substr(trim((string)($_POST['access_roles'] ?? '')), 0, 255);
+    $baseData['access_users'] = mb_substr(trim((string)($_POST['access_users'] ?? '')), 0, 255);
+
     $now = date('Y-m-d H:i:s');
     // 自定义发布时间（发布面板中的「发布时间」字段）
     $publishedAtInput = trim((string)($_POST['published_at'] ?? ''));
@@ -383,6 +400,14 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
         <input type="hidden" name="excerpt" id="post-excerpt" value="<?php echo e($post['excerpt'] ?? ''); ?>">
         <input type="hidden" name="category_id" id="post-category" value="<?php echo e($post['category_id'] ?? 0); ?>">
         <input type="hidden" name="comment_status" id="post-comment-status" value="<?php echo e($post['comment_status'] ?? 'open'); ?>">
+        <?php $wpAccessCfg = \App\Models\PostAccess::config($post ?: []); ?>
+        <input type="hidden" name="access_type" id="post-access-type" value="<?php echo e($wpAccessCfg['type']); ?>">
+        <input type="hidden" name="access_password" id="post-access-password" value="<?php echo e($wpAccessCfg['password']); ?>">
+        <input type="hidden" name="access_price" id="post-access-price" value="<?php echo e((string)$wpAccessCfg['price']); ?>">
+        <input type="hidden" name="access_time_start" id="post-access-time-start" value="<?php echo e($wpAccessCfg['time_start']); ?>">
+        <input type="hidden" name="access_time_end" id="post-access-time-end" value="<?php echo e($wpAccessCfg['time_end']); ?>">
+        <input type="hidden" name="access_roles" id="post-access-roles" value="<?php echo e(implode(',', $wpAccessCfg['roles'])); ?>">
+        <input type="hidden" name="access_users" id="post-access-users" value="<?php echo e(implode(',', $wpAccessCfg['users'])); ?>">
         <input type="hidden" name="cover" id="post-cover" value="<?php echo e($post['cover'] ?? ''); ?>">
         <input type="file" name="cover" id="cover-file-input" accept="image/*" style="display:none;">
         <div id="post-tags-container">
@@ -523,6 +548,9 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                 </button>
                 <button type="button" class="insert-item" onclick="wp_open_insert('timeline')">
                     <span class="insert-icon"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 2a2 2 0 0 1 2 2v3.2l5.5 3.2V17a2 2 0 0 1-2 2h-3v-2h3v-5.8L12 9 6.5 12.2V18h3v2h-3a2 2 0 0 1-2-2v-6.6l5.5-3.2V4a2 2 0 0 1 2-2z"/></svg></span><span>时间线</span>
+                </button>
+                <button type="button" class="insert-item" onclick="wp_open_insert('gate')">
+                    <span class="insert-icon"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm0 2a3 3 0 0 1 3 3v3H9V7a3 3 0 0 1 3-3zm0 10a2 2 0 0 1 1 3.72V19h-2v-1.28A2 2 0 0 1 12 14z"/></svg></span><span>区域权限</span>
                 </button>
             </div>
 
@@ -848,6 +876,44 @@ if (!isset($editorModeLabels[$initialEditorMode])) {
                     <option value="open">允许评论</option>
                     <option value="closed">关闭评论</option>
                 </select>
+            </div>
+            <div class="form-group">
+                <label>阅读权限</label>
+                <select id="publish-access-type" onchange="wp_publish_access_toggle()">
+                    <?php foreach (\App\Models\PostAccess::TYPES as $accessKey => $accessLabel): ?>
+                        <option value="<?php echo e($accessKey); ?>"><?php echo e($accessLabel); ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <span class="hint">管理员与作者本人不受限制；正文区域权限在编辑器「插入 → 区域权限」中设置。</span>
+            </div>
+            <div class="form-group" data-publish-access="password">
+                <label>暗号</label>
+                <input type="text" id="publish-access-password" placeholder="例如 123，或一句话，如「忽有故人心上过」">
+                <span class="hint">访客输入正确暗号后才能阅读。</span>
+            </div>
+            <div class="form-group" data-publish-access="paid">
+                <label>阅读价格（元）</label>
+                <input type="number" id="publish-access-price" min="0" step="0.01" placeholder="例如 5">
+                <span class="hint">需登录后用虚拟货币余额支付，支付成功即永久可读。</span>
+            </div>
+            <div class="form-group" data-publish-access="time">
+                <label>开放时间段</label>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <input type="time" id="publish-access-time-start" value="08:00">
+                    <span>~</span>
+                    <input type="time" id="publish-access-time-end" value="18:00">
+                </div>
+                <span class="hint">例如限制为 08:00 ~ 18:00；支持跨零点，如 22:00 ~ 06:00。留空表示不限。</span>
+            </div>
+            <div class="form-group" data-publish-access="role">
+                <label>允许的用户组（逗号分隔）</label>
+                <input type="text" id="publish-access-roles" placeholder="例如 editor,author">
+                <span class="hint">可用用户组：<?php echo e(implode('、', array_map(
+                    static fn ($row) => $row['name'] . '（' . $row['slug'] . '）',
+                    \App\Models\Role::all()
+                ))); ?></span>
+                <label style="margin-top:8px; display:block;">指定用户（用户名或 ID，逗号分隔）</label>
+                <input type="text" id="publish-access-users" placeholder="例如 admin, 3">
             </div>
             <div class="form-group">
                 <label>发布时间</label>

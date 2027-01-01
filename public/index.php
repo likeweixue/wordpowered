@@ -605,6 +605,9 @@ if ($path === '/' || $path === '/index.php') {
         redirect('article/' . $post['slug'] . '#comments');
     }
 
+    // 阅读权限：暗号解锁 / 付费购买
+    \App\Models\PostAccess::handleRequest($post);
+
     render_template('header', [
         'pageTitle' => $post['title'],
         'isContentPage' => true,

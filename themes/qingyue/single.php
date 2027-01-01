@@ -6,10 +6,19 @@ use App\Core\Markdown;
 
 // 渲染正文，用于生成目录
 $renderedContent = render_content($post['content'], $post['content_type'] ?? 'html');
+// 阅读权限：整篇受限时显示解锁面板，未受限时处理正文中的区域权限
+$postAccess = \App\Models\PostAccess::check($post);
+$postLocked = empty($postAccess['ok']);
+if ($postLocked) {
+    $renderedContent = \App\Models\PostAccess::lockedHtml($post, $postAccess);
+} else {
+    $renderedContent = \App\Models\PostAccess::renderGates($renderedContent, $post);
+}
 
-// 从正文提取标题生成目录
+
+// 从正文提取标题生成目录（受限内容不生成目录）
 $toc = [];
-if (preg_match_all('/<h([1-4])[^>]*>(.*?)<\/h\1>/is', $renderedContent, $matches, PREG_SET_ORDER)) {
+if (!$postLocked && preg_match_all('/<h([1-4])[^>]*>(.*?)<\/h\1>/is', $renderedContent, $matches, PREG_SET_ORDER)) {
     $index = 0;
     foreach ($matches as $m) {
         $text = trim(strip_tags($m[2]));

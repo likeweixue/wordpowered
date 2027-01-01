@@ -2190,6 +2190,9 @@ function wp_open_publish() {
     var csSel = document.getElementById('publish-comment-status');
     if (cs && csSel) csSel.value = cs.value;
 
+    wp_publish_access_fill();
+    wp_publish_access_toggle();
+
     // 回填封面图床链接
     var coverHidden = document.getElementById('post-cover');
     var coverUrl = document.getElementById('cover-url-input');
@@ -2208,6 +2211,46 @@ function wp_open_publish() {
 function wp_close_publish() {
     var modal = document.getElementById('publish-modal');
     if (modal) modal.style.display = 'none';
+}
+
+// 发布设置：阅读权限字段映射与显隐
+function wp_publish_access_fields() {
+    return [
+        ['post-access-password', 'publish-access-password'],
+        ['post-access-price', 'publish-access-price'],
+        ['post-access-time-start', 'publish-access-time-start'],
+        ['post-access-time-end', 'publish-access-time-end'],
+        ['post-access-roles', 'publish-access-roles'],
+        ['post-access-users', 'publish-access-users']
+    ];
+}
+
+function wp_publish_access_fill() {
+    wp_publish_access_fields().forEach(function (pair) {
+        var hidden = document.getElementById(pair[0]);
+        var input = document.getElementById(pair[1]);
+        if (hidden && input) { input.value = hidden.value || ''; }
+    });
+}
+
+function wp_publish_access_sync() {
+    var typeEl = document.getElementById('publish-access-type');
+    var hiddenType = document.getElementById('post-access-type');
+    if (typeEl && hiddenType) { hiddenType.value = typeEl.value; }
+    wp_publish_access_fields().forEach(function (pair) {
+        var hidden = document.getElementById(pair[0]);
+        var input = document.getElementById(pair[1]);
+        if (hidden && input) { hidden.value = input.value || ''; }
+    });
+}
+
+function wp_publish_access_toggle() {
+    var typeEl = document.getElementById('publish-access-type');
+    if (!typeEl) { return; }
+    var type = typeEl.value;
+    document.querySelectorAll('#publish-modal [data-publish-access]').forEach(function (el) {
+        el.style.display = (el.getAttribute('data-publish-access') === type) ? '' : 'none';
+    });
 }
 
 // 保存草稿
@@ -2240,6 +2283,8 @@ function wp_apply_publish_settings() {
     var csSel = document.getElementById('publish-comment-status');
     var cs = document.getElementById('post-comment-status');
     if (csSel && cs) cs.value = csSel.value;
+
+    wp_publish_access_sync();
 
     // 标签：重建 hidden
     var container = document.getElementById('post-tags-container');
@@ -3845,10 +3890,13 @@ function wp_open_insert(type) {
     var body = document.getElementById('insert-modal-body');
     if (!modal) return;
 
-    var titles = { attachment: '插入附件', video: '插入视频', image: '插入照片', audio: '插入音频', html: '插入 HTML', timeline: '插入时间线' };
+    var titles = { attachment: '插入附件', video: '插入视频', image: '插入照片', audio: '插入音频', html: '插入 HTML', timeline: '插入时间线', gate: '插入区域权限' };
     if (title) title.textContent = titles[type] || '插入';
 
-    if (type === 'timeline') {
+    if (type === 'gate') {
+        body.innerHTML = wp_gate_panel_html();
+        wp_init_custom_selects(body);
+    } else if (type === 'timeline') {
         body.innerHTML = wp_timeline_panel_html();
         wp_init_timeline_panel();
         wp_init_custom_selects(body);
@@ -4011,11 +4059,78 @@ function wp_close_insert() {
 }
 
 // 确认插入
+// 区域权限：插入面板 HTML 与切换字段显示
+function wp_gate_toggle_fields() {
+    var typeEl = document.getElementById('gate-type');
+    if (!typeEl) { return; }
+    var type = typeEl.value;
+    document.querySelectorAll('#insert-modal-body [data-gate-field]').forEach(function (el) {
+        el.style.display = (el.getAttribute('data-gate-field') === type) ? '' : 'none';
+    });
+}
+
+function wp_gate_panel_html() {
+    return '<div class="form-group"><label>权限类型</label><select id="gate-type" onchange="wp_gate_toggle_fields()">' +
+        '<option value="password">暗号</option>' +
+        '<option value="paid">付费（虚拟货币）</option>' +
+        '<option value="time">时间段</option>' +
+        '<option value="login">登录可见</option>' +
+        '<option value="role">专属（用户组 / 指定用户）</option>' +
+        '</select></div>' +
+        '<div class="form-group" data-gate-field="password"><label>暗号</label><input type="text" id="gate-password" placeholder="例如：123 或一句话，如「忽有故人心上过」"></div>' +
+        '<div class="form-group" data-gate-field="paid"><label>价格（元）</label><input type="number" id="gate-price" min="0" step="0.01" value="1"><span class="hint">用户登录后用虚拟货币余额支付后可见。</span></div>' +
+        '<div class="form-group" data-gate-field="time"><label>开放时间段</label><div style="display:flex;gap:8px;align-items:center;"><input type="time" id="gate-time-start" value="08:00"><span>~</span><input type="time" id="gate-time-end" value="18:00"></div><span class="hint">留空表示不限；支持跨零点，如 22:00 ~ 06:00。</span></div>' +
+        '<div class="form-group" data-gate-field="role"><label>用户组（逗号分隔）</label><input type="text" id="gate-roles" placeholder="如 editor,author"><label style="margin-top:8px;display:block;">指定用户（用户名或 ID）</label><input type="text" id="gate-users" placeholder="如 admin, 3"></div>' +
+        '<div class="form-group"><label>区域内容</label><textarea id="gate-content" rows="6" placeholder="这段内容只有满足权限的用户才能看到"></textarea></div>' +
+        '<p class="hint">插入后可在正文中继续编辑这块内容；权限在文章详情页生效，管理员与作者本人不受限制。</p>';
+}
+
+function wp_insert_gate_block() {
+    var val = function (id) {
+        var el = document.getElementById(id);
+        return el ? String(el.value || '') : '';
+    };
+    var type = val('gate-type') || 'password';
+    var password = val('gate-password');
+    var price = val('gate-price') || '0';
+    var timeStart = val('gate-time-start');
+    var timeEnd = val('gate-time-end');
+    var roles = val('gate-roles');
+    var users = val('gate-users');
+    var content = val('gate-content');
+    if (type === 'password' && password.trim() === '') { wp_alert('请填写暗号。'); return; }
+    if (type === 'paid' && !(parseFloat(price) > 0)) { wp_alert('请填写付费金额。'); return; }
+    if (type === 'time' && timeStart === '' && timeEnd === '') { wp_alert('请填写开放时间段。'); return; }
+    if (type === 'role' && roles.trim() === '' && users.trim() === '') { wp_alert('请填写用户组或指定用户。'); return; }
+    if (content.trim() === '') { wp_alert('请填写区域内容。'); return; }
+
+    var esc = function (v) {
+        return String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    };
+    var gateId = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var inner = content.split(/\n{2,}/).map(function (p) {
+        return '<p>' + p.replace(/\n/g, '<br>') + '</p>';
+    }).join('');
+    var html = '<div class="wp-gate" data-wp-gate="1" data-gate-id="' + gateId + '" data-type="' + type + '"'
+        + ' data-password="' + esc(password) + '"'
+        + ' data-price="' + (parseFloat(price) || 0) + '"'
+        + ' data-time-start="' + esc(timeStart) + '"'
+        + ' data-time-end="' + esc(timeEnd) + '"'
+        + ' data-roles="' + esc(roles) + '"'
+        + ' data-users="' + esc(users) + '">' + inner + '</div><p><br></p>';
+    wp_insert_text(html);
+    wp_close_insert();
+}
+
 function wp_confirm_insert() {
     var type = wp_insert_type;
     var mode = wp_current_mode;
     var audioOptions = type === 'audio' && mode === 'rich' ? wp_get_audio_insert_options() : null;
 
+    if (type === 'gate') {
+        wp_insert_gate_block();
+        return;
+    }
     if (type === 'html') {
         var code = document.getElementById('insert-html-code');
         if (code) {

@@ -1371,3 +1371,33 @@ body.dark-mode .twocol-cal-day:not(.is-today):not(.is-empty):hover { background:
 }
 .twocol-friendlinks-arrow { flex-shrink: 0; opacity: .4; }
 body.dark-mode .twocol-friendlinks-avatar { background: #2a333f; }
+
+/* ===== 阅读权限（整篇 / 正文区域） ===== */
+.wp-access-lock {
+    margin: 24px 0; padding: 28px 24px;
+    border: 1px dashed rgba(127, 127, 127, .45);
+    background: rgba(127, 127, 127, .07);
+    text-align: center; color: inherit;
+}
+.wp-access-lock-inline { padding: 20px; margin: 16px 0; text-align: left; }
+.wp-access-lock-badge {
+    display: inline-block; padding: 2px 10px;
+    font-size: 12px; letter-spacing: .08em;
+    border: 1px solid currentColor; opacity: .7;
+}
+.wp-access-lock-title { margin: 12px 0 6px; font-size: 20px; }
+.wp-access-lock-text { margin: 0 0 16px; font-size: 14px; opacity: .75; }
+.wp-access-form { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.wp-access-form input[type="password"] {
+    min-width: 220px; padding: 10px 12px;
+    border: 1px solid rgba(127, 127, 127, .4); background: transparent;
+    color: inherit; font-size: 14px;
+}
+.wp-access-btn {
+    display: inline-block; padding: 10px 22px;
+    border: 0; background: #2f2f2f; color: #fff;
+    font-size: 14px; cursor: pointer; text-decoration: none;
+}
+.wp-access-btn:hover { opacity: .85; color: #fff; }
+.wp-access-balance { margin: 10px 0 0; font-size: 13px; opacity: .6; }
+.wp-gate { margin: 16px 0; }

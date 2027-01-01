@@ -6,6 +6,15 @@ use App\Core\Markdown;
 
 // 渲染正文（朋友圈主题为单栏布局，不生成目录）
 $renderedContent = render_content($post['content'], $post['content_type'] ?? 'html');
+// 阅读权限：整篇受限时显示解锁面板，未受限时处理正文中的区域权限
+$postAccess = \App\Models\PostAccess::check($post);
+$postLocked = empty($postAccess['ok']);
+if ($postLocked) {
+    $renderedContent = \App\Models\PostAccess::lockedHtml($post, $postAccess);
+} else {
+    $renderedContent = \App\Models\PostAccess::renderGates($renderedContent, $post);
+}
+
 ?>
 <?php
 // 全宽封面 banner（页面最顶部，高度与首页轮播图一致）

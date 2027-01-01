@@ -135,8 +135,8 @@ class Post
     public static function create(array $data): int
     {
         return Database::insert(
-            'INSERT INTO posts (title, slug, content, content_type, excerpt, status, category_id, author_id, cover, comment_status, views, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NOW(), NOW())',
+            'INSERT INTO posts (title, slug, content, content_type, excerpt, status, category_id, author_id, cover, comment_status, access_type, access_password, access_price, access_time_start, access_time_end, access_roles, access_users, views, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NOW(), NOW())',
             [
                 $data['title'],
                 $data['slug'],
@@ -148,6 +148,13 @@ class Post
                 $data['author_id'],
                 $data['cover'] ?? '',
                 $data['comment_status'] ?? 'open',
+                $data['access_type'] ?? 'public',
+                $data['access_password'] ?? '',
+                $data['access_price'] ?? 0,
+                $data['access_time_start'] ?? '',
+                $data['access_time_end'] ?? '',
+                $data['access_roles'] ?? '',
+                $data['access_users'] ?? '',
             ]
         );
     }

@@ -120,6 +120,13 @@ CREATE TABLE IF NOT EXISTS `posts` (
   `draft_excerpt` TEXT NULL,
   `draft_content_type` VARCHAR(20) NULL,
   `published_at` DATETIME NULL,
+  `access_type` VARCHAR(20) NOT NULL DEFAULT 'public',
+  `access_password` VARCHAR(120) NOT NULL DEFAULT '',
+  `access_price` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `access_time_start` VARCHAR(5) NOT NULL DEFAULT '',
+  `access_time_end` VARCHAR(5) NOT NULL DEFAULT '',
+  `access_roles` VARCHAR(255) NOT NULL DEFAULT '',
+  `access_users` VARCHAR(255) NOT NULL DEFAULT '',
   `created_at` DATETIME NOT NULL,
   `updated_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
@@ -127,6 +134,19 @@ CREATE TABLE IF NOT EXISTS `posts` (
   KEY `idx_category` (`category_id`),
   KEY `idx_status` (`status`),
   KEY `idx_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 文章阅读权限付费记录（整篇 post / 区域 gate_key）
+CREATE TABLE IF NOT EXISTS `post_access_purchases` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id` INT UNSIGNED NOT NULL,
+  `post_id` INT UNSIGNED NOT NULL,
+  `gate_key` VARCHAR(40) NOT NULL DEFAULT 'post',
+  `amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_post_gate` (`user_id`, `post_id`, `gate_key`),
+  KEY `idx_post` (`post_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 文章历史版本表
