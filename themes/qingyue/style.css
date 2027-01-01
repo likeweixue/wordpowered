@@ -1471,3 +1471,14 @@ body.dark-mode .featured-panel .featured-item-meta { color: #8dafa4; }
     .store-buy-row .btn-cart { flex: 1; }
     .store-buy-row .cart-back { flex: 1 1 100%; text-align: center; }
 }
+
+/* ===== 纯色幻灯片暗色适配（首页 Hero） ===== */
+body.dark-mode .slide.slide-plain { background: #111827 !important; }
+body.dark-mode .slide.slide-plain .slide-overlay { background: transparent; }
+body.dark-mode .slide.slide-plain .slide-content h1,
+body.dark-mode .slide.slide-plain .slide-content h2,
+body.dark-mode .slide.slide-plain .slide-content h3,
+body.dark-mode .slide.slide-plain .slide-content p,
+body.dark-mode .slide.slide-plain .slide-content span,
+body.dark-mode .slide.slide-plain .slide-content a,
+body.dark-mode .slide.slide-plain .slide-content .slide-subtitle { color: #f3f4f6 !important; }

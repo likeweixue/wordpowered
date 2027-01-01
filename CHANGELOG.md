@@ -5,6 +5,12 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.37.5] - 2027-01-01
+
+### 优化（Changed）
+- 移除商店页内多余的「商店 / 购物车」导航条（顶部导航已包含，避免重复）
+- 首页纯色 Banner（Hero）适配暗色模式：暗色下背景改为深色，标题与副标题文字转为浅色
+
 ## [1.37.4] - 2027-01-01
 
 ### 修复（Fixed）
