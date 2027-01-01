@@ -15,7 +15,7 @@
                 <?php endif; ?>
                 <div>
                     <div class="store-checkout-name"><?php echo e($product['title']); ?></div>
-                    <div class="store-checkout-price">¥<?php echo number_format($priceInfo['price'], 2); ?>
+                    <div class="store-checkout-price">¥<?php echo number_format($priceInfo['price'], 2); ?><?php echo !empty($isSubscription) ? ' / 月' : ''; ?>
                         <?php if ($priceInfo['original'] > 0): ?><span class="store-price-original">¥<?php echo number_format($priceInfo['original'], 2); ?></span><?php endif; ?>
                     </div>
                 </div>
@@ -23,10 +23,31 @@
 
             <form method="post" action="">
                 <?php echo csrf_field(); ?>
+                <?php if (!empty($isSubscription)): ?>
+                <div class="form-group">
+                    <label>购买时长</label>
+                    <select name="months">
+                        <?php foreach ((array)$monthOptions as $mo): ?>
+                            <option value="<?php echo (int)$mo; ?>" <?php echo (int)$subMonths === (int)$mo ? 'selected' : ''; ?>><?php echo (int)$mo; ?> 个月（¥<?php echo number_format($priceInfo['price'] * (int)$mo, 2); ?>）</option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <?php if (!empty($allowAutoRenew)): ?>
+                <div class="form-group">
+                    <label>自动续费</label>
+                    <label style="display:flex; align-items:center; gap:8px; font-weight:400;">
+                        <input type="checkbox" name="auto_renew" value="1" <?php echo !empty($subAutoRenew) ? 'checked' : ''; ?>>
+                        到期自动续费（用虚拟货币余额自动扣费）
+                    </label>
+                    <p class="store-hint" style="margin-top:6px;">开启后到期会自动按所选月数扣费续期；余额不足将自动关闭续费。</p>
+                </div>
+                <?php endif; ?>
+                <?php else: ?>
                 <div class="form-group">
                     <label>购买数量</label>
                     <input type="number" name="quantity" value="1" min="1" max="<?php echo (int)$product['stock'] >= 0 ? (int)$product['stock'] : 999; ?>" style="max-width:160px;">
                 </div>
+                <?php endif; ?>
                 <div class="form-group">
                     <label>优惠券码（可选）</label>
                     <input type="text" name="coupon_code" placeholder="输入优惠券码">

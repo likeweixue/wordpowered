@@ -869,6 +869,20 @@ if ($path === '/' || $path === '/index.php') {
             $variants = Product::variants($product);
             $variantIndex = isset($_GET['v']) ? (int)$_GET['v'] : -1;
             $variant = ($variantIndex >= 0 && isset($variants[$variantIndex])) ? $variants[$variantIndex] : null;
+            // 订阅商品：购买月数 / 自动续费
+            $productType = Product::normalizeType($product['type'] ?? 'virtual');
+            $isSubscription = $productType === 'subscription';
+            $monthOptions = $isSubscription ? Product::monthOptions($product) : [];
+            $allowAutoRenew = $isSubscription && (int)($product['sub_auto_renew'] ?? 1) === 1;
+            $subMonths = 0;
+            if ($isSubscription) {
+                $subMonths = max(1, (int)($_POST['months'] ?? $_GET['m'] ?? 1));
+                if (!in_array($subMonths, $monthOptions, true)) {
+                    $subMonths = (int)($monthOptions[0] ?? 1);
+                }
+            }
+            $subAutoRenew = $isSubscription && $allowAutoRenew
+                && ((($_GET['ar'] ?? '') === '1') || !empty($_POST['auto_renew']));
             if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!\App\Core\Csrf::verify($_POST['_token'] ?? '')) {
                     $error = '会话已过期，请重试。';
@@ -878,8 +892,10 @@ if ($path === '/' || $path === '/index.php') {
                         $priceInfo['price'] = (float)$variant['price'];
                         $priceInfo['original'] = (float)$variant['original_price'];
                     }
-                    $qty = max(1, (int)($_POST['quantity'] ?? 1));
-                    $amount = round($priceInfo['price'] * $qty, 2);
+                    $qty = $isSubscription ? 1 : max(1, (int)($_POST['quantity'] ?? 1));
+                    $amount = $isSubscription
+                        ? round($priceInfo['price'] * $subMonths, 2)
+                        : round($priceInfo['price'] * $qty, 2);
                     $discount = 0.0;
                     $couponId = null;
                     $couponCode = trim((string)($_POST['coupon_code'] ?? ''));
@@ -929,7 +945,9 @@ if ($path === '/' || $path === '/index.php') {
                         $orderId = StoreOrder::create([
                             'user_id'          => $userId,
                             'product_id'       => (int)$product['id'],
-                            'product_title'    => $product['title'] . ($variant !== null ? ' · ' . $variant['name'] : ''),
+                            'product_title'    => $product['title']
+                                . ($variant !== null ? ' · ' . $variant['name'] : '')
+                                . ($isSubscription ? ' · ' . $subMonths . ' 个月' : ''),
                             'product_cover'    => $product['cover'],
                             'quantity'         => $qty,
                             'amount'           => $payTotal,
@@ -939,6 +957,8 @@ if ($path === '/' || $path === '/index.php') {
                             'pay_method'       => $payMethod,
                             'buyer_note'       => $buyerNote,
                             'address_snapshot' => $addressSnapshot,
+                            'months'           => $isSubscription ? $subMonths : 0,
+                            'auto_renew'       => $subAutoRenew ? 1 : 0,
                         ]);
                         $created = StoreOrder::find($orderId);
                         if ($payMethod === 'wallet' && $created !== null) {
@@ -960,7 +980,7 @@ if ($path === '/' || $path === '/index.php') {
             }
             $addresses = StoreAddress::byUser($userId);
             render_template('header', ['pageTitle' => '确认下单']);
-            render_template('store-checkout', compact('product', 'priceInfo', 'addresses', 'error'));
+            render_template('store-checkout', compact('product', 'priceInfo', 'addresses', 'error', 'productType', 'isSubscription', 'monthOptions', 'subMonths', 'allowAutoRenew', 'subAutoRenew'));
             render_template('footer');
         }
     }

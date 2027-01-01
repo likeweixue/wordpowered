@@ -29,6 +29,12 @@ $payNote = (string)setting('store_pay_note', '');
                     <?php if (!empty($order['address_snapshot'])): ?>
                         <tr><td>收货信息</td><td><?php echo e($order['address_snapshot']); ?></td></tr>
                     <?php endif; ?>
+                    <?php if (!empty($order['expires_at'])): ?>
+                        <tr><td>订阅有效期</td><td><?php echo e((string)$order['expires_at']); ?><?php echo !empty($order['auto_renew']) ? '（已开启自动续费）' : ''; ?></td></tr>
+                    <?php endif; ?>
+                    <?php if (trim((string)($order['carrier'] ?? '') . (string)($order['tracking_no'] ?? '')) !== ''): ?>
+                        <tr><td>物流</td><td><?php echo e((string)($order['carrier'] ?? '')); ?> · <code><?php echo e((string)($order['tracking_no'] ?? '')); ?></code></td></tr>
+                    <?php endif; ?>
                 </tbody>
             </table>
         </div>
@@ -99,6 +105,9 @@ $payNote = (string)setting('store_pay_note', '');
         <?php elseif (in_array($order['status'], ['shipped', 'completed'], true)): ?>
             <div class="store-pay-box">
                 <h2>已发货</h2>
+                <?php if (trim((string)($order['carrier'] ?? '') . (string)($order['tracking_no'] ?? '')) !== ''): ?>
+                    <p class="store-hint">物流公司：<?php echo e((string)$order['carrier']); ?><br>快递单号：<code><?php echo e((string)$order['tracking_no']); ?></code><?php echo !empty($order['shipped_at']) ? '<br>发货时间：' . e((string)$order['shipped_at']) : ''; ?></p>
+                <?php endif; ?>
                 <p class="store-hint">站长已发货，请前往「个人中心 → 订单 → 发货内容」查看发货信息与附件。</p>
             </div>
 

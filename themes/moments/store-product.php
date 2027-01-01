@@ -26,8 +26,13 @@
             <?php if (!empty($product['description'])): ?>
                 <p class="store-product-desc"><?php echo e($product['description']); ?></p>
             <?php endif; ?>
+            <?php
+            $storeVariantList = \App\Models\Product::variants($product);
+            $baseUnitPrice = $storeVariantList ? (float)$storeVariantList[0]['price'] : (float)$priceInfo['price'];
+            $productType = \App\Models\Product::normalizeType($product['type'] ?? 'virtual');
+            ?>
             <div class="store-product-price">
-                <span class="store-price store-price-lg">¥<?php echo number_format($priceInfo['price'], 2); ?></span>
+                <span class="store-price store-price-lg" data-base-price="<?php echo number_format($baseUnitPrice, 2, '.', ''); ?>">¥<?php echo number_format($priceInfo['price'], 2); ?></span>
                 <?php if ($priceInfo['original'] > 0): ?>
                     <span class="store-price-original">¥<?php echo number_format($priceInfo['original'], 2); ?></span>
                 <?php endif; ?>
@@ -47,7 +52,7 @@
                 <?php endforeach; ?>
             </div>
             <?php endif; ?>
-            <?php $storeVariants = \App\Models\Product::variants($product); ?>
+            <?php $storeVariants = $storeVariantList; ?>
             <?php if ($storeVariants): ?>
             <div class="store-variants">
                 <div class="store-variants-label">选择套餐</div>
@@ -82,38 +87,72 @@
                 </form>
                 <a href="<?php echo url('store/cart'); ?>" class="cart-back">查看购物车</a>
             </div>
-            <script>
-            (function () {
-                var sel = document.getElementById && document.getElementById('store-cart-variant');
-                if (!sel) { return; }
-                document.querySelectorAll('.store-variant-option input[type="radio"]').forEach(function (radio) {
-                    radio.addEventListener('change', function () { sel.value = radio.value; });
-                });
-                var checked = document.querySelector('.store-variant-option input:checked');
-                if (checked) { sel.value = checked.value; }
-            })();
-            </script>
-            <?php if ($storeVariants): ?>
-            <script>
-            window.wp_store_pick_variant = function (input) {
-                var priceEl = document.querySelector('.store-product-price .store-price');
-                if (priceEl) { priceEl.textContent = '¥' + input.getAttribute('data-price'); }
-                var btn = document.getElementById('store-buy-btn');
-                if (btn) { btn.href = btn.getAttribute('data-base') + '?v=' + input.value; }
-            };
-            (function () {
-                var first = document.querySelector('.store-variant-option input:checked');
-                if (first) { window.wp_store_pick_variant(first); }
-            })();
-            </script>
+            <?php
+            $monthOptions = $productType === 'subscription' ? \App\Models\Product::monthOptions($product) : [];
+            $allowAutoRenew = $productType === 'subscription' && (int)($product['sub_auto_renew'] ?? 1) === 1;
+            ?>
+            <?php if ($monthOptions): ?>
+            <div class="store-sub-row">
+                <label class="store-sub-label" for="store-sub-months">购买时长</label>
+                <select id="store-sub-months" class="store-sub-select" onchange="wp_store_buy_sync()">
+                    <?php foreach ($monthOptions as $m): ?>
+                        <option value="<?php echo (int)$m; ?>"><?php echo (int)$m; ?> 个月（¥<?php echo number_format($priceInfo['price'] * (int)$m, 2); ?>）</option>
+                    <?php endforeach; ?>
+                </select>
+                <?php if ($allowAutoRenew): ?>
+                    <label class="store-sub-auto"><input type="checkbox" id="store-sub-auto" onchange="wp_store_buy_sync()"> 到期自动续费（虚拟货币扣费）</label>
+                <?php endif; ?>
+            </div>
             <?php endif; ?>
-            <p class="store-hint">下单后请按提示填写交易单号，站长核实收款后发货。</p>
+            <script>
+            (function () {
+                var cartVariant = document.getElementById('store-cart-variant');
+                if (cartVariant) {
+                    document.querySelectorAll('.store-variant-option input[type="radio"]').forEach(function (radio) {
+                        radio.addEventListener('change', function () { cartVariant.value = radio.value; });
+                    });
+                    var checked = document.querySelector('.store-variant-option input:checked');
+                    if (checked) { cartVariant.value = checked.value; }
+                }
+                window.wp_store_buy_sync = function () {
+                    var btn = document.getElementById('store-buy-btn');
+                    var priceEl = document.querySelector('.store-product-price .store-price');
+                    if (!btn) { return; }
+                    var base = btn.getAttribute('data-base');
+                    var params = [];
+                    var unit = priceEl ? parseFloat(priceEl.getAttribute('data-base-price') || '0') : 0;
+                    var picked = document.querySelector('.store-variant-option input:checked');
+                    if (picked) {
+                        params.push('v=' + picked.value);
+                        var vp = parseFloat(picked.getAttribute('data-price') || '0');
+                        if (!isNaN(vp)) { unit = vp; }
+                    }
+                    var monthsEl = document.getElementById('store-sub-months');
+                    var months = monthsEl ? parseInt(monthsEl.value, 10) || 1 : 0;
+                    if (monthsEl) { params.push('m=' + months); }
+                    var autoEl = document.getElementById('store-sub-auto');
+                    if (autoEl && autoEl.checked) { params.push('ar=1'); }
+                    btn.href = base + (params.length ? '?' + params.join('&') : '');
+                    if (priceEl && unit > 0) {
+                        var total = months > 0 ? unit * months : unit;
+                        priceEl.textContent = '¥' + total.toFixed(2);
+                    }
+                };
+                window.wp_store_pick_variant = function (input) {
+                    if (input && cartVariant) { cartVariant.value = input.value; }
+                    window.wp_store_buy_sync();
+                };
+                window.wp_store_buy_sync();
+            })();
+            </script>
+            <p class="store-hint"><?php echo $productType === 'physical' ? '下单后请按提示填写交易单号，站长核实收款后通过物流发货。' : ($productType === 'subscription' ? '下单后请按提示填写交易单号，站长核实收款后开通订阅。' : '下单后请按提示填写交易单号，站长核实收款后自动发货。'); ?></p>
         </div>
     </div>
 
     <?php if (!empty($product['content'])): ?>
+    <?php $contentType = (string)($product['content_type'] ?? 'html'); ?>
     <div class="store-product-content single-content">
-        <?php echo render_content((string)$product['content'], 'html'); ?>
+        <?php echo render_content((string)$product['content'], in_array($contentType, ['html', 'markdown', 'bbcode', 'yitext'], true) ? $contentType : 'html'); ?>
     </div>
     <?php endif; ?>
 </main>

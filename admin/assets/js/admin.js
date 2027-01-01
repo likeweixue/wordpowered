@@ -1099,22 +1099,59 @@ function wp_open_order_modal(btn) {
     document.getElementById('order-detail-modal').style.display = 'flex';
 }
 
+// 订单发货：打开物流 / 发货内容面板
+function wp_open_ship_panel() {
+    var modal = document.getElementById('ship-modal');
+    if (modal) { modal.style.display = 'flex'; }
+}
+
+// 订单详情：发货内容 / 物流详情切换
+function wp_show_logistics() {
+    var delivery = document.getElementById('order-delivery-block');
+    var logistics = document.getElementById('order-logistics-block');
+    if (delivery) { delivery.style.display = 'none'; }
+    if (logistics) { logistics.style.display = ''; }
+}
+
+function wp_show_delivery_block() {
+    var delivery = document.getElementById('order-delivery-block');
+    var logistics = document.getElementById('order-logistics-block');
+    if (logistics) { logistics.style.display = 'none'; }
+    if (delivery) { delivery.style.display = ''; }
+}
+
 // 个人中心：发货内容面板
 function wp_open_delivery_modal(btn) {
     var d;
     try { d = JSON.parse(btn.getAttribute('data-delivery') || '{}'); } catch (e) { return; }
-    var html = '<div class="hint" style="margin-bottom:10px;">订单 ' + wp_esc_html(d.order_no) + ' · ' + wp_esc_html(d.title) + '</div>';
+    var html = '<div class="hint" style="margin-bottom:12px;">订单 ' + wp_esc_html(d.order_no) + ' · ' + wp_esc_html(d.title) + '</div>';
+    if (d.logistics) {
+        html += '<table class="data-table" style="margin-bottom:16px;"><tbody>'
+            + '<tr><td style="width:110px; font-weight:600;">物流公司</td><td>' + wp_esc_html(d.carrier || '—') + '</td></tr>'
+            + '<tr><td style="font-weight:600;">快递单号</td><td><code>' + wp_esc_html(d.tracking_no || '—') + '</code></td></tr>'
+            + (d.shipped_at ? '<tr><td style="font-weight:600;">发货时间</td><td>' + wp_esc_html(d.shipped_at) + '</td></tr>' : '')
+            + '</tbody></table>'
+            + '<p class="hint" style="margin-bottom:16px;">如需查看物流轨迹，请复制快递单号到快递公司官网或第三方查询平台查询。</p>';
+    }
+    if (d.expires_at) {
+        html += '<div class="hint" style="margin-bottom:12px;">订阅有效期至 ' + wp_esc_html(d.expires_at) + (d.auto_renew ? '（已开启自动续费）' : '') + '</div>';
+    }
     if (d.text) {
         html += '<div class="store-delivery-text">' + wp_esc_html(d.text).replace(/\n/g, '<br>') + '</div>';
     }
     if (d.file) {
         html += '<p style="margin-top:12px;"><a href="' + wp_esc_html(d.file) + '" target="_blank" class="btn btn-sm btn-primary">下载附件</a></p>';
     }
-    if (!d.text && !d.file) {
+    if (!d.text && !d.file && !d.logistics) {
         html += '<div class="hint">站长还未填写发货内容，请联系站长。</div>';
     }
     document.getElementById('delivery-modal-body').innerHTML = html;
     document.getElementById('delivery-modal').style.display = 'flex';
+}
+
+function wp_close_delivery_modal() {
+    var modal = document.getElementById('delivery-modal');
+    if (modal) { modal.style.display = 'none'; }
 }
 
 // 当前语法模式（rich / markdown / bbcode / yitext）
@@ -7769,30 +7806,113 @@ function wp_gallery_add() {
     }
 }
 
-// 商品详情：富文本 / 源码 切换
-function wp_product_mode_toggle() {
+// ===== 商品详情编辑器（编辑器 / Markdown / BBCode / 易文本）=====
+var wp_product_mode = 'rich';
+var wp_product_range = null;
+
+function wp_product_remember_selection() {
     var rich = document.getElementById('product-content-rich');
-    var src = document.getElementById('product-content-source');
-    var label = document.getElementById('product-mode-label');
-    if (!rich || !src) { return; }
-    var richVisible = rich.style.display !== 'none';
-    if (richVisible) {
-        src.value = rich.innerHTML;
-        rich.style.display = 'none';
-        src.style.display = '';
-        if (label) { label.textContent = '源码'; }
-    } else {
-        rich.innerHTML = src.value;
-        rich.style.display = '';
-        src.style.display = 'none';
-        if (label) { label.textContent = '富文本'; }
+    var sel = window.getSelection();
+    if (!rich || !sel || sel.rangeCount === 0) return;
+    var range = sel.getRangeAt(0);
+    if (rich.contains(range.commonAncestorContainer)) {
+        wp_product_range = range.cloneRange();
     }
 }
+
+function wp_product_restore_selection() {
+    var rich = document.getElementById('product-content-rich');
+    if (!rich) return null;
+    rich.focus({ preventScroll: true });
+    var sel = window.getSelection();
+    var range = wp_product_range;
+    if (!range || !rich.contains(range.commonAncestorContainer)) {
+        range = document.createRange();
+        range.selectNodeContents(rich);
+        range.collapse(false);
+    }
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return range;
+}
+
+function wp_pedit_remember() {
+    if (wp_product_mode === 'rich') wp_product_remember_selection();
+}
+
+// 商品详情富文本工具栏：执行排版命令
+function wp_pedit(cmd, value) {
+    if (wp_product_mode !== 'rich') return;
+    wp_product_restore_selection();
+    document.execCommand(cmd, false, value === undefined ? null : value);
+    wp_product_remember_selection();
+}
+
+function wp_pedit_link() {
+    if (wp_product_mode !== 'rich') return;
+    var link = window.prompt('请输入链接地址（含 https://）', 'https://');
+    if (!link) return;
+    var text = window.prompt('链接文字（留空则直接显示地址）', '');
+    var label = text ? wp_esc_html(text) : wp_esc_html(link);
+    wp_pedit('insertHTML', '<a href="' + wp_esc_html(link) + '">' + label + '</a>');
+}
+
+function wp_pedit_image() {
+    if (wp_product_mode !== 'rich') return;
+    var src = window.prompt('请输入图片地址（https://...）', 'https://');
+    if (!src) return;
+    wp_pedit('insertHTML', '<img src="' + wp_esc_html(src) + '" alt="">');
+}
+
+// 展开 / 收起模式下拉
+function wp_product_mode_toggle(event) {
+    if (event) event.stopPropagation();
+    var menu = document.getElementById('product-mode-menu');
+    if (menu) menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+}
+
+function wp_product_choose_mode(mode) {
+    var menu = document.getElementById('product-mode-menu');
+    if (menu) menu.style.display = 'none';
+    wp_product_switch_mode(mode);
+}
+
+function wp_product_switch_mode(mode) {
+    var labels = { rich: '编辑器', markdown: 'Markdown', bbcode: 'BBCode', yitext: '易文本' };
+    if (!labels[mode]) return;
+    var rich = document.getElementById('product-content-rich');
+    var src = document.getElementById('product-content-source');
+    var toolbar = document.getElementById('product-toolbar');
+    var label = document.getElementById('product-mode-label');
+    var ct = document.getElementById('product-content-type');
+    if (!rich || !src) return;
+    if (mode !== 'rich' && wp_product_mode === 'rich' && src.value !== rich.innerHTML) {
+        src.value = rich.innerHTML;
+    }
+    if (mode === 'rich' && wp_product_mode !== 'rich') {
+        rich.innerHTML = src.value;
+    }
+    wp_product_mode = mode;
+    var isRich = mode === 'rich';
+    rich.style.display = isRich ? '' : 'none';
+    src.style.display = isRich ? 'none' : '';
+    if (toolbar) toolbar.style.display = isRich ? '' : 'none';
+    if (label) label.textContent = labels[mode];
+    if (ct) ct.value = isRich ? 'html' : mode;
+    document.querySelectorAll('#product-mode-menu .editor-tab').forEach(function (t) {
+        t.classList.toggle('active', t.getAttribute('data-mode') === mode);
+    });
+}
+
+document.addEventListener('click', function (e) {
+    var menu = document.getElementById('product-mode-menu');
+    if (menu && !e.target.closest('.editor-mode-switch')) menu.style.display = 'none';
+});
 
 function wp_product_sync_content() {
     var rich = document.getElementById('product-content-rich');
     var src = document.getElementById('product-content-source');
-    if (rich && src && rich.style.display !== 'none') {
+    if (rich && src && wp_product_mode === 'rich') {
         src.value = rich.innerHTML;
     }
     return true;

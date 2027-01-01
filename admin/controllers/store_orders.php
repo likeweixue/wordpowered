@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 use App\Models\StoreOrder;
+use App\Models\Product;
 use App\Core\Csrf;
 
 $pageTitle = '订单';
@@ -25,7 +26,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 StoreOrder::ship(
                     $id,
                     trim((string)($_POST['delivery_text'] ?? '')),
-                    trim((string)($_POST['delivery_file'] ?? ''))
+                    trim((string)($_POST['delivery_file'] ?? '')),
+                    trim((string)($_POST['carrier'] ?? '')),
+                    trim((string)($_POST['tracking_no'] ?? ''))
                 );
                 flash('success', '已发货，买家现在可以查看发货内容。');
             } elseif ($action === 'complete' && $order['status'] === 'shipped') {
@@ -89,7 +92,15 @@ ob_start();
     </div>
 
     <?php if ($focusOrder): ?>
-        <?php $fo = $focusOrder; $backUrl = url('admin/index.php?page=store_orders&group=' . $group); ?>
+        <?php
+        $fo = $focusOrder;
+        $backUrl = url('admin/index.php?page=store_orders&group=' . $group);
+        $foProduct = Product::find((int)$fo['product_id']);
+        $foType = $foProduct !== null ? Product::normalizeType($foProduct['type'] ?? 'virtual') : 'virtual';
+        $foCarrier = (string)($fo['carrier'] ?? '');
+        $foTracking = (string)($fo['tracking_no'] ?? '');
+        $foExpires = (string)($fo['expires_at'] ?? '');
+        ?>
         <div class="wp-detail-overlay" onclick="if(event.target===this){location.href='<?php echo $backUrl; ?>'}">
             <div class="wp-detail-panel">
                 <div class="wp-detail-head">
@@ -108,12 +119,32 @@ ob_start();
                     <aside class="wp-detail-side">
                         <table class="data-table">
                             <tbody>
-                                <tr><td style="width:96px; font-weight:600;">商品</td><td><?php echo e($fo['product_title']); ?> × <?php echo (int)$fo['quantity']; ?></td></tr>
+                                <tr><td style="width:96px; font-weight:600;">商品</td><td><?php echo e($fo['product_title']); ?> × <?php echo (int)$fo['quantity']; ?> <span class="badge badge-blue"><?php echo e(Product::typeLabel($foType)); ?></span></td></tr>
                                 <tr><td style="font-weight:600;">金额</td><td>¥<?php echo number_format((float)$fo['amount'], 2); ?><?php if ((float)$fo['discount_amount'] > 0): ?> <span class="hint">（已优惠 ¥<?php echo number_format((float)$fo['discount_amount'], 2); ?>）</span><?php endif; ?></td></tr>
                                 <tr><td style="font-weight:600;">买家</td><td><?php echo e($fo['buyer_name'] ?? $fo['buyer_username'] ?? '游客'); ?></td></tr>
                                 <tr><td style="font-weight:600;">交易单号</td><td><code><?php echo e($fo['trade_no'] ?: '未填写'); ?></code></td></tr>
                                 <tr><td style="font-weight:600;">支付方式</td><td><?php echo e(StoreOrder::payMethodLabel((string)($fo['pay_method'] ?? 'qr'))); ?></td></tr>
                                 <tr><td style="font-weight:600;">买家备注</td><td><?php echo e($fo['buyer_note'] ?: '—'); ?></td></tr>
+                                <tr>
+                                    <td style="font-weight:600;">物流</td>
+                                    <td>
+                                        <?php if ($foCarrier !== '' || $foTracking !== ''): ?>
+                                            <?php echo e($foCarrier !== '' ? $foCarrier : '物流'); ?> ·
+                                            <a href="javascript:void(0)" onclick="wp_show_logistics()" title="点击查看物流详情"><code><?php echo e($foTracking !== '' ? $foTracking : '查看详情'); ?></code></a>
+                                        <?php elseif ($foType === 'physical'): ?>
+                                            <span class="hint">待发货（实体商品需填写物流）</span>
+                                        <?php else: ?>
+                                            <span class="hint">无需物流</span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                                <?php if ($foType === 'subscription'): ?>
+                                <tr><td style="font-weight:600;">订阅</td><td>
+                                    <?php echo (int)($fo['months'] ?? 0); ?> 个月 ·
+                                    <?php echo !empty($fo['auto_renew']) ? '<span class="badge badge-green">自动续费</span>' : '<span class="badge badge-gray">不自动续费</span>'; ?>
+                                    <?php if ($foExpires !== ''): ?>· 有效期至 <?php echo e($foExpires); ?><?php endif; ?>
+                                </td></tr>
+                                <?php endif; ?>
                                 <tr><td style="font-weight:600;">收货信息</td><td><?php echo e($fo['address_snapshot'] ?: '—'); ?></td></tr>
                                 <tr><td style="font-weight:600;">下单时间</td><td><?php echo e($fo['created_at']); ?></td></tr>
                                 <?php if (!empty($fo['archived_at'])): ?><tr><td style="font-weight:600;">归档时间</td><td><?php echo e($fo['archived_at']); ?></td></tr><?php endif; ?>
@@ -129,11 +160,7 @@ ob_start();
                                 </form>
                             <?php endif; ?>
                             <?php if (in_array($fo['status'], ['paid', 'pending'], true) && empty($fo['deleted_at'])): ?>
-                                <form method="post" action="">
-                                    <?php echo csrf_field(); ?>
-                                    <input type="hidden" name="action" value="ship"><input type="hidden" name="id" value="<?php echo $fo['id']; ?>"><input type="hidden" name="group" value="<?php echo e($group); ?>">
-                                    <button type="submit" class="btn btn-primary">发货</button>
-                                </form>
+                                <button type="button" class="btn btn-primary" onclick="wp_open_ship_panel()">发货</button>
                             <?php endif; ?>
                             <?php if ($fo['status'] === 'shipped' && empty($fo['deleted_at'])): ?>
                                 <form method="post" action="">
@@ -178,16 +205,77 @@ ob_start();
                     </aside>
 
                     <section class="wp-detail-main">
-                        <?php if ($fo['status'] === 'shipped' || $fo['status'] === 'completed'): ?>
-                            <div class="form-group">
-                                <label>已发货内容</label>
-                                <div class="hint" style="white-space:pre-wrap;"><?php echo e($fo['delivery_text'] ?: '—'); ?></div>
-                                <?php if ($fo['delivery_file']): ?><div class="hint">附件：<a href="<?php echo e(url($fo['delivery_file'])); ?>" target="_blank">下载</a></div><?php endif; ?>
+                        <div id="order-delivery-block">
+                            <?php if ($fo['status'] === 'shipped' || $fo['status'] === 'completed'): ?>
+                                <div class="form-group">
+                                    <label>已发货内容</label>
+                                    <div class="hint" style="white-space:pre-wrap;"><?php echo e($fo['delivery_text'] ?: '—'); ?></div>
+                                    <?php if ($fo['delivery_file']): ?><div class="hint">附件：<a href="<?php echo e(url($fo['delivery_file'])); ?>" target="_blank">下载</a></div><?php endif; ?>
+                                </div>
+                            <?php else: ?>
+                                <div class="hint">尚未发货。点左侧「发货」填写发货内容<?php echo $foType === 'physical' ? '与物流信息' : ''; ?>。</div>
+                            <?php endif; ?>
+                        </div>
+                        <div id="order-logistics-block" style="display:none;">
+                            <div class="wp-detail-head" style="padding:0 0 12px; border-bottom:1px solid #eef0f2; margin-bottom:14px;">
+                                <div class="wp-detail-title">物流详情</div>
+                                <button type="button" class="btn btn-sm btn-secondary" onclick="wp_show_delivery_block()">返回发货内容</button>
                             </div>
-                        <?php endif; ?>
-
+                            <table class="data-table">
+                                <tbody>
+                                    <tr><td style="width:110px; font-weight:600;">物流公司</td><td><?php echo e($foCarrier !== '' ? $foCarrier : '—'); ?></td></tr>
+                                    <tr><td style="font-weight:600;">快递单号</td><td><code><?php echo e($foTracking !== '' ? $foTracking : '—'); ?></code></td></tr>
+                                    <tr><td style="font-weight:600;">发货时间</td><td><?php echo e($fo['shipped_at'] ?: '—'); ?></td></tr>
+                                    <tr><td style="font-weight:600;">订单状态</td><td><?php echo e(StoreOrder::label($fo['status'])); ?></td></tr>
+                                    <tr><td style="font-weight:600;">买家</td><td><?php echo e($fo['buyer_name'] ?? $fo['buyer_username'] ?? '游客'); ?></td></tr>
+                                </tbody>
+                            </table>
+                            <p class="hint" style="margin-top:12px;">如需查看物流轨迹，请复制快递单号到快递公司官网或第三方查询平台查询。</p>
+                        </div>
                     </section>
                 </div>
+            </div>
+        </div>
+
+        <div class="modal-overlay" id="ship-modal" style="display:none;">
+            <div class="modal" style="width:540px;">
+                <div class="modal-header">
+                    <span class="card-title">发货<?php echo $foType === 'physical' ? '（实体商品）' : ''; ?></span>
+                    <button type="button" class="modal-close" onclick="wp_close_modal('ship-modal')">×</button>
+                </div>
+                <form method="post" action="">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="action" value="ship">
+                    <input type="hidden" name="id" value="<?php echo (int)$fo['id']; ?>">
+                    <input type="hidden" name="group" value="<?php echo e($group); ?>">
+                    <div class="modal-body">
+                        <div class="hint" style="margin-bottom:12px;">订单 <?php echo e($fo['order_no']); ?> · <?php echo e($fo['product_title']); ?></div>
+                        <?php if ($foType === 'physical'): ?>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>物流公司</label>
+                                <input type="text" name="carrier" value="<?php echo e($foCarrier); ?>" placeholder="例如：顺丰速运" required>
+                            </div>
+                            <div class="form-group">
+                                <label>快递单号</label>
+                                <input type="text" name="tracking_no" value="<?php echo e($foTracking); ?>" placeholder="例如：SF1234567890" required>
+                            </div>
+                        </div>
+                        <?php endif; ?>
+                        <div class="form-group">
+                            <label>发货内容<?php echo $foType === 'physical' ? '（可选，发货备注）' : ''; ?></label>
+                            <textarea name="delivery_text" rows="6" placeholder="<?php echo $foType === 'physical' ? '例如：已发出，预计 3 天到达' : '例如：激活码、下载提取码、说明文字'; ?>"><?php echo e($fo['delivery_text'] ?? ''); ?></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label>发货附件地址（可选）</label>
+                            <input type="text" name="delivery_file" value="<?php echo e((string)($fo['delivery_file'] ?? '')); ?>" placeholder="https://... 或附件库地址">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="wp_close_modal('ship-modal')">取消</button>
+                        <button type="submit" class="btn btn-primary">确认发货</button>
+                    </div>
+                </form>
             </div>
         </div>
     <?php else: ?>

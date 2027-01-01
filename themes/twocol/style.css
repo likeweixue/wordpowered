@@ -1413,6 +1413,11 @@ body.dark-mode .twocol-friendlinks-avatar { background: #2a333f; }
 .store-buy-row .store-cart-form { display: flex; align-items: center; gap: 8px; margin: 0; }
 .store-buy-row .store-cart-qty { height: 46px; width: 76px; }
 .store-buy-row .cart-back { align-self: center; margin: 0; }
+/* 订阅：购买时长与自动续费 */
+.store-sub-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 16px; font-size: 14px; }
+.store-sub-label { font-weight: 600; }
+.store-sub-select { height: 40px; padding: 0 10px; border: 1px solid var(--border); border-radius: 0; background: var(--surface); color: var(--text); }
+.store-sub-auto { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 13px; }
 @media (max-width: 640px) {
     .store-buy-row .btn-buy,
     .store-buy-row .store-cart-form { flex: 1 1 100%; }

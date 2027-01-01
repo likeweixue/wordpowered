@@ -346,6 +346,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'delete_address') {
             StoreAddress::delete((int)($_POST['id'] ?? 0), (int)$user['id']);
             flash('success', '收货地址已删除。');
+        } elseif ($action === 'cancel_auto_renew') {
+            $orderId = (int)($_POST['id'] ?? 0);
+            $target = $orderId > 0 ? StoreOrder::find($orderId) : null;
+            if ($target !== null && (int)$target['user_id'] === (int)$user['id']) {
+                StoreOrder::setAutoRenew($orderId, (int)$user['id'], false);
+                flash('success', '已关闭该订阅的自动续费。');
+            } else {
+                flash('error', '未找到可处理的订阅订单。');
+            }
+            redirect('admin/index.php?page=profile&view=store&panel=panel-orders');
         } elseif ($action === 'delete_order') {
             // 买家只能删除自己的订单（移入回收站，后台仍可追溯）
             $orderId = (int)($_POST['id'] ?? 0);
@@ -462,7 +472,13 @@ $myRecharges = [];
 $myRefunds = [];
 $walletLogs = [];
 $asUnreadTotal = 0;
+$renewNotices = [];
 try {
+    // 订阅自动续费：进入个人中心时结算到期的订阅
+    $renewNotices = StoreOrder::renewSubscriptions((int)$user['id']);
+    foreach ($renewNotices as $renewNotice) {
+        flash(strpos($renewNotice, '失败') !== false ? 'error' : 'success', $renewNotice);
+    }
     $myOrders = StoreOrder::paginate(1, 50, 'all', ['user_id' => (int)$user['id']])['items'];
     $myAddresses = StoreAddress::byUser((int)$user['id']);
     $myTickets = StoreAftersale::byUser((int)$user['id']);
@@ -873,15 +889,23 @@ ob_start();
                         'discount'   => number_format((float)$o['discount_amount'], 2, '.', ''),
                     ];
                     $deliveryPayload = [
-                        'order_no' => $o['order_no'],
-                        'title'    => $o['product_title'],
-                        'text'     => (string)($o['delivery_text'] ?? ''),
-                        'file'     => (string)($o['delivery_file'] ?? ''),
+                        'order_no'    => $o['order_no'],
+                        'title'       => $o['product_title'],
+                        'text'        => (string)($o['delivery_text'] ?? ''),
+                        'file'        => (string)($o['delivery_file'] ?? ''),
+                        'carrier'     => (string)($o['carrier'] ?? ''),
+                        'tracking_no' => (string)($o['tracking_no'] ?? ''),
+                        'logistics'   => trim((string)($o['carrier'] ?? '') . (string)($o['tracking_no'] ?? '')) !== '',
+                        'shipped_at'  => (string)($o['shipped_at'] ?? ''),
+                        'expires_at'  => (string)($o['expires_at'] ?? ''),
+                        'auto_renew'  => (int)($o['auto_renew'] ?? 0),
                     ];
                     ?>
                     <tr>
                         <td><code><?php echo e($o['order_no']); ?></code></td>
-                        <td><?php echo e($o['product_title']); ?> × <?php echo (int)$o['quantity']; ?></td>
+                        <td><?php echo e($o['product_title']); ?> × <?php echo (int)$o['quantity']; ?>
+                            <?php if (!empty($o['expires_at'])): ?><br><span class="hint">订阅至 <?php echo e(substr((string)$o['expires_at'], 0, 10)); ?><?php echo !empty($o['auto_renew']) ? ' · 自动续费' : ''; ?></span><?php endif; ?>
+                        </td>
                         <td>¥<?php echo number_format((float)$o['amount'], 2); ?></td>
                         <td><span class="badge <?php echo $o['status'] === 'completed' ? 'badge-green' : ($o['status'] === 'cancelled' ? 'badge-gray' : 'badge-orange'); ?>"><?php echo e(StoreOrder::label($o['status'])); ?></span></td>
                         <td><?php echo e($o['created_at']); ?></td>
@@ -889,6 +913,14 @@ ob_start();
                             <button type="button" class="btn btn-sm btn-secondary" data-order="<?php echo e(json_encode($orderPayload, JSON_UNESCAPED_UNICODE)); ?>" onclick="wp_open_order_modal(this)">详情</button>
                             <?php if (in_array($o['status'], ['shipped', 'completed'], true)): ?>
                                 <button type="button" class="btn btn-sm btn-primary" data-delivery="<?php echo e(json_encode($deliveryPayload, JSON_UNESCAPED_UNICODE)); ?>" onclick="wp_open_delivery_modal(this)">发货内容</button>
+                            <?php endif; ?>
+                            <?php if (!empty($o['auto_renew'])): ?>
+                                <form method="post" action="" style="display:inline;" onsubmit="return wp_confirm('关闭后到期将不再自动扣费，确定关闭自动续费？')">
+                                    <?php echo csrf_field(); ?>
+                                    <input type="hidden" name="action" value="cancel_auto_renew">
+                                    <input type="hidden" name="id" value="<?php echo (int)$o['id']; ?>">
+                                    <button type="submit" class="btn btn-sm btn-secondary">关闭续费</button>
+                                </form>
                             <?php endif; ?>
                             <form method="post" action="" style="display:inline;" onsubmit="return wp_confirm('删除后订单会移入回收站，确定删除？')">
                                 <?php echo csrf_field(); ?>
@@ -1296,16 +1328,17 @@ ob_start();
     </div>
 </div>
 
-<!-- 发货内容面板 -->
-<div class="modal-overlay" id="delivery-modal" style="display:none;">
-    <div class="modal wp-modal-2" style="width:520px;">
-        <div class="modal-header">
-            <span class="card-title">发货内容</span>
-            <button type="button" class="modal-close" onclick="wp_close_modal('delivery-modal')">×</button>
+<!-- 发货内容面板（大面板，支持长文本与物流详情） -->
+<div class="wp-detail-overlay" id="delivery-modal" style="display:none;" onclick="if(event.target===this){wp_close_delivery_modal()}">
+    <div class="wp-detail-panel">
+        <div class="wp-detail-head">
+            <div class="wp-detail-title">发货内容</div>
+            <div class="wp-detail-head-actions">
+                <button type="button" class="modal-close" onclick="wp_close_delivery_modal()" aria-label="关闭">×</button>
+            </div>
         </div>
-        <div class="modal-body" id="delivery-modal-body"></div>
-        <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" onclick="wp_close_modal('delivery-modal')">关闭</button>
+        <div class="wp-detail-body" style="grid-template-columns:1fr;">
+            <div class="wp-detail-main" id="delivery-modal-body" style="padding:22px 26px; overflow-y:auto;"></div>
         </div>
     </div>
 </div>

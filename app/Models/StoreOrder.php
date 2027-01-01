@@ -66,6 +66,11 @@ class StoreOrder
                 'archived_at' => "ALTER TABLE `store_orders` ADD COLUMN `archived_at` DATETIME NULL DEFAULT NULL",
                 'deleted_at'  => "ALTER TABLE `store_orders` ADD COLUMN `deleted_at` DATETIME NULL DEFAULT NULL",
                 'deleted_by'  => "ALTER TABLE `store_orders` ADD COLUMN `deleted_by` INT UNSIGNED NOT NULL DEFAULT 0",
+                'carrier'     => "ALTER TABLE `store_orders` ADD COLUMN `carrier` VARCHAR(60) NOT NULL DEFAULT ''",
+                'tracking_no' => "ALTER TABLE `store_orders` ADD COLUMN `tracking_no` VARCHAR(120) NOT NULL DEFAULT ''",
+                'months'      => "ALTER TABLE `store_orders` ADD COLUMN `months` INT UNSIGNED NOT NULL DEFAULT 0",
+                'auto_renew'  => "ALTER TABLE `store_orders` ADD COLUMN `auto_renew` TINYINT(1) NOT NULL DEFAULT 0",
+                'expires_at'  => "ALTER TABLE `store_orders` ADD COLUMN `expires_at` DATETIME NULL DEFAULT NULL",
             ] as $name => $ddl) {
                 $exists = Database::fetch(
                     "SELECT COLUMN_NAME FROM information_schema.COLUMNS
@@ -156,8 +161,8 @@ class StoreOrder
     {
         self::ensureSchema();
         $id = Database::insert(
-            'INSERT INTO store_orders (order_no, user_id, product_id, product_title, product_cover, quantity, amount, coupon_id, discount_amount, status, pay_method, trade_no, buyer_note, address_snapshot, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
+            'INSERT INTO store_orders (order_no, user_id, product_id, product_title, product_cover, quantity, amount, coupon_id, discount_amount, status, pay_method, trade_no, buyer_note, address_snapshot, months, auto_renew, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
             [
                 '',
                 $data['user_id'] ?: null,
@@ -173,6 +178,8 @@ class StoreOrder
                 $data['trade_no'] ?? '',
                 $data['buyer_note'] ?? '',
                 $data['address_snapshot'] ?? '',
+                (int)($data['months'] ?? 0),
+                !empty($data['auto_renew']) ? 1 : 0,
             ]
         );
         self::refreshNo($id);
@@ -180,11 +187,12 @@ class StoreOrder
     }
 
     /**
-     * 发货：写入发货内容、累计销量、核销优惠券
+     * 发货：写入发货内容 / 物流信息、累计销量、核销优惠券
      * 传空发货内容时使用商品自带的自动发货内容
      */
-    public static function ship(int $id, string $deliveryText = '', string $deliveryFile = ''): bool
+    public static function ship(int $id, string $deliveryText = '', string $deliveryFile = '', string $carrier = '', string $trackingNo = ''): bool
     {
+        self::ensureSchema();
         $order = self::find($id);
         if ($order === null) {
             return false;
@@ -195,18 +203,94 @@ class StoreOrder
             $deliveryFile = (string)($product['delivery_file'] ?? '');
         }
         $now = date('Y-m-d H:i:s');
-        self::update($id, [
+        $payload = [
             'status'        => 'shipped',
             'paid_at'       => $order['paid_at'] ?: $now,
             'shipped_at'    => $now,
             'delivery_text' => $deliveryText,
             'delivery_file' => $deliveryFile,
-        ]);
+        ];
+        if ($carrier !== '') {
+            $payload['carrier'] = $carrier;
+        }
+        if ($trackingNo !== '') {
+            $payload['tracking_no'] = $trackingNo;
+        }
+        // 订阅：首次发货即开始计算有效期
+        if ($product !== null && Product::normalizeType($product['type'] ?? 'virtual') === 'subscription' && empty($order['expires_at'])) {
+            $months = max(1, (int)($order['months'] ?? 0));
+            $payload['months'] = $months;
+            $payload['expires_at'] = date('Y-m-d H:i:s', strtotime('+' . $months . ' month'));
+        }
+        self::update($id, $payload);
         Product::addSales((int)$order['product_id'], (int)$order['quantity']);
         if (!empty($order['coupon_id'])) {
             StoreCoupon::markUsed((int)$order['coupon_id']);
         }
         return true;
+    }
+
+    /** 关闭 / 开启自动续费 */
+    public static function setAutoRenew(int $id, int $userId, bool $enabled): int
+    {
+        self::ensureSchema();
+        return Database::execute(
+            'UPDATE store_orders SET auto_renew = ? WHERE id = ? AND user_id = ?',
+            [$enabled ? 1 : 0, $id, $userId]
+        );
+    }
+
+    /**
+     * 订阅自动续费：到期后用虚拟货币余额扣费并顺延有效期
+     * 余额不足则自动关闭续费，返回提示消息数组
+     */
+    public static function renewSubscriptions(int $userId): array
+    {
+        self::ensureSchema();
+        if ($userId <= 0) {
+            return [];
+        }
+        $messages = [];
+        try {
+            $rows = Database::fetchAll(
+                "SELECT * FROM store_orders
+                 WHERE user_id = ? AND auto_renew = 1 AND months > 0 AND expires_at IS NOT NULL
+                   AND expires_at <= NOW() AND status IN ('shipped','completed') AND deleted_at IS NULL
+                 ORDER BY expires_at ASC LIMIT 10",
+                [$userId]
+            );
+        } catch (\Throwable $e) {
+            return [];
+        }
+        foreach ($rows as $order) {
+            $months = max(1, (int)$order['months']);
+            $amount = round((float)$order['amount'], 2);
+            $product = Product::find((int)$order['product_id']);
+            if ($product !== null && (float)$product['price'] > 0) {
+                $amount = round((float)$product['price'] * $months, 2);
+            }
+            if ($amount <= 0) {
+                Database::execute('UPDATE store_orders SET auto_renew = 0 WHERE id = ?', [(int)$order['id']]);
+                continue;
+            }
+            $result = Wallet::change(
+                $userId,
+                -$amount,
+                'consume',
+                'order_renew',
+                (int)$order['id'],
+                '订阅自动续费：' . (string)$order['product_title']
+            );
+            if (empty($result['ok'])) {
+                Database::execute('UPDATE store_orders SET auto_renew = 0 WHERE id = ?', [(int)$order['id']]);
+                $messages[] = '「' . (string)$order['product_title'] . '」自动续费失败（' . (string)($result['error'] ?? '余额不足') . '），已关闭自动续费。';
+                continue;
+            }
+            $newExpires = date('Y-m-d H:i:s', strtotime((string)$order['expires_at'] . ' +' . $months . ' month'));
+            Database::execute('UPDATE store_orders SET expires_at = ? WHERE id = ?', [$newExpires, (int)$order['id']]);
+            $messages[] = '「' . (string)$order['product_title'] . '」已自动续费 ' . $months . ' 个月，扣费 ¥' . number_format($amount, 2) . '，有效期至 ' . $newExpires . '。';
+        }
+        return $messages;
     }
 
     public static function refreshNo(int $id): void

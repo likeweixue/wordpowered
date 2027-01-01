@@ -12,6 +12,31 @@ use App\Core\Serial;
 
 class Product
 {
+    /** 商品类型（创建后不可修改） */
+    public const TYPES = [
+        'virtual'      => '虚拟物品',
+        'physical'     => '实体',
+        'subscription' => '订阅',
+    ];
+
+    public const TYPE_DESCS = [
+        'virtual'      => '付款后自动发货，买家在个人中心查看发货内容（激活码 / 下载地址等），无需物流。',
+        'physical'     => '需要物流配送，发货时填写物流公司与快递单号，买家可查看物流详情。',
+        'subscription' => '按月订阅，买家可选择一次购买几个月，支持自动续费（用虚拟货币自动扣费）。',
+    ];
+
+    public static function typeLabel(string $type): string
+    {
+        return self::TYPES[$type] ?? '虚拟物品';
+    }
+
+    /** 规范化商品类型 */
+    public static function normalizeType(mixed $type): string
+    {
+        $type = (string)$type;
+        return isset(self::TYPES[$type]) ? $type : 'virtual';
+    }
+
     public static function find(int $id): ?array
     {
         return Database::fetch(
@@ -97,7 +122,7 @@ class Product
         return ['total' => $total, 'items' => $rows];
     }
 
-    /** 懒建字段：商品图集（轮播图，JSON 数组） */
+    /** 懒建字段：商品图集、商品类型、正文格式、订阅配置 */
     public static function ensureSchema(): void
     {
         static $ready = null;
@@ -106,17 +131,59 @@ class Product
         }
         $ready = false;
         try {
-            $exists = Database::fetch(
-                "SELECT COLUMN_NAME FROM information_schema.COLUMNS
-                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'products' AND COLUMN_NAME = 'gallery' LIMIT 1"
-            );
-            if (!$exists) {
-                Database::execute("ALTER TABLE `products` ADD COLUMN `gallery` TEXT NULL");
+            $columns = [
+                'gallery'       => "ALTER TABLE `products` ADD COLUMN `gallery` TEXT NULL",
+                'type'          => "ALTER TABLE `products` ADD COLUMN `type` VARCHAR(20) NOT NULL DEFAULT 'virtual'",
+                'content_type'  => "ALTER TABLE `products` ADD COLUMN `content_type` VARCHAR(20) NOT NULL DEFAULT 'html'",
+                'sub_months'    => "ALTER TABLE `products` ADD COLUMN `sub_months` VARCHAR(120) NOT NULL DEFAULT '1,3,6,12'",
+                'sub_auto_renew' => "ALTER TABLE `products` ADD COLUMN `sub_auto_renew` TINYINT(1) NOT NULL DEFAULT 1",
+            ];
+            foreach ($columns as $name => $ddl) {
+                $exists = Database::fetch(
+                    "SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'products' AND COLUMN_NAME = ? LIMIT 1",
+                    [$name]
+                );
+                if (!$exists) {
+                    Database::execute($ddl);
+                }
             }
             $ready = true;
         } catch (\Throwable $e) {
             $ready = false;
         }
+    }
+
+    /** 订阅商品可选购买月数 */
+    public static function monthOptions(array $product): array
+    {
+        $raw = trim((string)($product['sub_months'] ?? ''));
+        if ($raw === '') {
+            $raw = '1,3,6,12';
+        }
+        $list = [];
+        foreach (preg_split('/[,，\s]+/', $raw) ?: [] as $item) {
+            $n = (int)$item;
+            if ($n > 0 && $n <= 120 && !in_array($n, $list, true)) {
+                $list[] = $n;
+            }
+        }
+        sort($list);
+        return $list ?: [1];
+    }
+
+    /** 规范化「可选月数」输入 */
+    public static function normalizeMonths(mixed $input): string
+    {
+        $list = [];
+        foreach (preg_split('/[,，\s]+/', (string)$input) ?: [] as $item) {
+            $n = (int)$item;
+            if ($n > 0 && $n <= 120 && !in_array($n, $list, true)) {
+                $list[] = $n;
+            }
+        }
+        sort($list);
+        return $list ? implode(',', $list) : '1';
     }
 
     /** 商品图集：返回图片地址数组 */
@@ -136,15 +203,17 @@ class Product
     public static function create(array $data): int
     {
         self::ensureVariantsColumn();
+        self::ensureSchema();
         $id = Database::insert(
-            'INSERT INTO products (product_no, title, slug, description, content, cover, price, original_price, category_id, author_id, status, stock, sales, delivery_text, delivery_file, sort_order, variants, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, NOW(), NOW())',
+            'INSERT INTO products (product_no, title, slug, description, content, content_type, cover, price, original_price, category_id, author_id, status, stock, sales, delivery_text, delivery_file, sort_order, variants, type, sub_months, sub_auto_renew, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())',
             [
                 '',
                 $data['title'],
                 $data['slug'],
                 $data['description'] ?? '',
                 $data['content'] ?? '',
+                $data['content_type'] ?? 'html',
                 $data['cover'] ?? '',
                 $data['price'] ?? 0,
                 $data['original_price'] ?? 0,
@@ -156,6 +225,9 @@ class Product
                 $data['delivery_file'] ?? '',
                 $data['sort_order'] ?? 0,
                 $data['variants'] ?? '',
+                self::normalizeType($data['type'] ?? 'virtual'),
+                $data['sub_months'] ?? '1,3,6,12',
+                !empty($data['sub_auto_renew']) ? 1 : 0,
             ]
         );
         self::refreshNo($id);
@@ -237,6 +309,7 @@ class Product
     public static function update(int $id, array $data): int
     {
         self::ensureVariantsColumn();
+        self::ensureSchema();
         $sets = [];
         $params = [];
         foreach ($data as $key => $value) {

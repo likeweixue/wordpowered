@@ -29,11 +29,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('error', '请填写商品名称。');
                 redirect('admin/index.php?page=products&tab=list');
             }
+            // 商品类型创建后不可修改，编辑时沿用原类型
+            $existing = $id > 0 ? Product::find($id) : null;
+            $productType = $existing !== null
+                ? Product::normalizeType($existing['type'] ?? 'virtual')
+                : Product::normalizeType($_POST['type'] ?? 'virtual');
+            $contentType = (string)($_POST['content_type'] ?? 'html');
+            if (!in_array($contentType, ['html', 'markdown', 'bbcode', 'yitext'], true)) {
+                $contentType = 'html';
+            }
             $data = [
                 'title'          => $title,
                 'slug'           => Product::uniqueSlug($title, (string)($_POST['slug'] ?? ''), $id),
                 'description'    => trim((string)($_POST['description'] ?? '')),
                 'content'        => (string)($_POST['content'] ?? ''),
+                'content_type'   => $contentType,
                 'cover'          => wp_media_value('cover', '', 'store'),
                 'price'          => (float)($_POST['price'] ?? 0),
                 'original_price' => (float)($_POST['original_price'] ?? 0),
@@ -44,6 +54,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'delivery_file'  => trim((string)($_POST['delivery_file'] ?? '')),
                 'sort_order'     => (int)($_POST['sort_order'] ?? 0),
                 'variants'       => Product::normalizeVariants($_POST['variants_json'] ?? ''),
+                'sub_months'     => Product::normalizeMonths($_POST['sub_months'] ?? '1'),
+                'sub_auto_renew' => isset($_POST['sub_auto_renew']) ? 1 : ($productType === 'subscription' ? 0 : 1),
             ];
             $tagIds = array_map('intval', (array)($_POST['tags'] ?? []));
             // 商品图集：g1 ~ g4
@@ -186,6 +198,8 @@ $productTags = Database::fetchAll('SELECT t.*, (SELECT COUNT(*) FROM product_tag
 $editing = $editingId > 0 ? Product::find($editingId) : null;
 $editingTagIds = $editingId > 0 ? array_map(fn($t) => (int)$t['id'], Product::tags($editingId)) : [];
 $editingGallery = $editing ? Product::gallery($editing) : [];
+// 老库首次使用：补齐商品类型 / 正文格式 / 订阅配置字段
+Product::ensureSchema();
 
 ob_start();
 ?>
@@ -201,20 +215,56 @@ ob_start();
 
     <?php if ($tab === 'list'): ?>
         <?php if ($editingId > 0 || isset($_GET['new'])): ?>
+        <?php
+        $isNewFlow = $editing === null;
+        $chosenType = Product::normalizeType($_GET['type'] ?? '');
+        $currentType = $editing !== null ? Product::normalizeType($editing['type'] ?? 'virtual') : $chosenType;
+        $editingContentType = (string)($editing['content_type'] ?? 'html');
+        if (!in_array($editingContentType, ['html', 'markdown', 'bbcode', 'yitext'], true)) {
+            $editingContentType = 'html';
+        }
+        $editingContentMode = $editingContentType === 'html' ? 'rich' : $editingContentType;
+        $modeLabels = ['rich' => '编辑器', 'markdown' => 'Markdown', 'bbcode' => 'BBCode', 'yitext' => '易文本'];
+        ?>
         <div class="wp-detail-overlay">
             <div class="wp-detail-panel">
                 <div class="wp-detail-head">
-                    <div class="wp-detail-title"><?php echo $editing ? '编辑商品' : '新建商品'; ?></div>
+                    <div class="wp-detail-title">
+                        <?php echo $editing ? '编辑商品' : '新建商品'; ?>
+                        <?php if (!$editing && isset($_GET['type'])): ?>
+                            <span class="badge badge-blue"><?php echo e(Product::typeLabel($chosenType)); ?></span>
+                        <?php elseif ($editing): ?>
+                            <span class="badge badge-blue"><?php echo e(Product::typeLabel(Product::normalizeType($editing['type'] ?? 'virtual'))); ?></span>
+                        <?php endif; ?>
+                    </div>
                     <div class="wp-detail-head-actions">
                         <a href="<?php echo url('admin/index.php?page=products&tab=list'); ?>" class="modal-close" aria-label="关闭">×</a>
                     </div>
                 </div>
+                <?php if ($isNewFlow && !isset($_GET['type'])): ?>
+                <div class="wp-detail-body" style="grid-template-columns:1fr;">
+                    <div class="wp-detail-main" style="padding:26px;">
+                        <h3 style="font-size:15px; margin:0 0 6px;">选择商品类型</h3>
+                        <p class="hint" style="margin:0 0 18px;">类型决定发货方式与下单流程，<strong>创建后不可修改</strong>，请按实际售卖方式选择。</p>
+                        <div class="product-type-grid">
+                            <?php foreach (Product::TYPES as $typeKey => $typeLabel): ?>
+                                <a class="product-type-card" href="<?php echo url('admin/index.php?page=products&tab=list&new=1&type=' . $typeKey); ?>">
+                                    <span class="product-type-name"><?php echo e($typeLabel); ?></span>
+                                    <span class="product-type-desc"><?php echo e(Product::TYPE_DESCS[$typeKey] ?? ''); ?></span>
+                                    <span class="product-type-go">选择该类型 →</span>
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                </div>
+                <?php else: ?>
                 <div class="wp-detail-body" style="grid-template-columns:1fr;">
                     <div class="wp-detail-main" style="padding:22px 26px;">
             <form method="post" action="" enctype="multipart/form-data" onsubmit="return wp_product_sync_content()">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="save_product">
                 <input type="hidden" name="id" value="<?php echo (int)($editing['id'] ?? 0); ?>">
+                <input type="hidden" name="type" value="<?php echo e($editing ? Product::normalizeType($editing['type'] ?? 'virtual') : $chosenType); ?>">
                 <div class="form-row">
                     <div class="form-group">
                         <label>商品名称</label>
@@ -232,12 +282,60 @@ ob_start();
                 <div class="form-group">
                     <div class="wp-field-head">
                         <label style="margin:0;">商品详情</label>
-                        <button type="button" class="btn btn-sm btn-secondary editor-mode-current" onclick="wp_product_mode_toggle()">
-                            <span id="product-mode-label">富文本</span><span aria-hidden="true">▾</span>
-                        </button>
+                        <div class="editor-mode-switch">
+                            <button type="button" class="btn btn-sm btn-secondary editor-mode-current" onclick="wp_product_mode_toggle(event)">
+                                <span id="product-mode-label"><?php echo e($modeLabels[$editingContentMode]); ?></span><span aria-hidden="true">▾</span>
+                            </button>
+                            <div class="editor-mode-menu" id="product-mode-menu" style="display:none;">
+                                <?php foreach ($modeLabels as $mk => $mLabel): ?>
+                                    <button type="button" class="editor-tab <?php echo $editingContentMode === $mk ? 'active' : ''; ?>" data-mode="<?php echo e($mk); ?>" onclick="wp_product_choose_mode('<?php echo e($mk); ?>')"><?php echo e($mLabel); ?></button>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
                     </div>
-                    <div id="product-content-rich" class="wp-inline-rich" contenteditable="true"><?php echo $editing['content'] ?? ''; ?></div>
-                    <textarea name="content" id="product-content-source" rows="6" placeholder="支持 HTML" style="display:none;"><?php echo e($editing['content'] ?? ''); ?></textarea>
+                    <div class="wp-product-editor">
+                        <div class="toolbar wp-product-toolbar" id="product-toolbar">
+                            <button type="button" onclick="wp_pedit('undo')" title="撤销" aria-label="撤销">↶</button>
+                            <button type="button" onclick="wp_pedit('redo')" title="重做" aria-label="重做">↷</button>
+                            <span class="toolbar-divider"></span>
+                            <button type="button" onclick="wp_pedit('bold')" title="加粗"><strong>B</strong></button>
+                            <button type="button" onclick="wp_pedit('italic')" title="斜体"><em>I</em></button>
+                            <button type="button" onclick="wp_pedit('underline')" title="下划线"><u>U</u></button>
+                            <button type="button" onclick="wp_pedit('strikeThrough')" title="删除线"><s>S</s></button>
+                            <span class="toolbar-divider"></span>
+                            <button type="button" onclick="wp_pedit('formatBlock', '&lt;h2&gt;')" title="大标题">H2</button>
+                            <button type="button" onclick="wp_pedit('formatBlock', '&lt;h3&gt;')" title="小标题">H3</button>
+                            <button type="button" onclick="wp_pedit('formatBlock', '&lt;p&gt;')" title="正文">正文</button>
+                            <span class="toolbar-divider"></span>
+                            <button type="button" onclick="wp_pedit('insertUnorderedList')" title="无序列表">• 列表</button>
+                            <button type="button" onclick="wp_pedit('insertOrderedList')" title="有序列表">1. 列表</button>
+                            <button type="button" onclick="wp_pedit('formatBlock', '&lt;blockquote&gt;')" title="引用">引用</button>
+                            <button type="button" onclick="wp_pedit('insertHorizontalRule')" title="分隔线">—</button>
+                            <span class="toolbar-divider"></span>
+                            <button type="button" onclick="wp_pedit('justifyLeft')" title="居左">居左</button>
+                            <button type="button" onclick="wp_pedit('justifyCenter')" title="居中">居中</button>
+                            <button type="button" onclick="wp_pedit('justifyRight')" title="居右">居右</button>
+                            <span class="toolbar-divider"></span>
+                            <select class="wp-pedit-select" onchange="wp_pedit('fontSize', this.value)" title="字号" aria-label="字号">
+                                <option value="2">小字</option>
+                                <option value="3" selected>正常</option>
+                                <option value="5">大字</option>
+                                <option value="6">特大</option>
+                            </select>
+                            <label class="wp-pedit-color" title="文字颜色">A<input type="color" value="#1f2937" onchange="wp_pedit('foreColor', this.value)"></label>
+                            <label class="wp-pedit-color" title="背景高亮">▨<input type="color" value="#fff3a3" onchange="wp_pedit('hiliteColor', this.value)"></label>
+                            <span class="toolbar-divider"></span>
+                            <button type="button" onclick="wp_pedit_link()" title="插入链接">链接</button>
+                            <button type="button" onclick="wp_pedit_image()" title="插入图片">图片</button>
+                            <button type="button" onclick="wp_pedit('formatBlock', '&lt;pre&gt;')" title="代码块">代码</button>
+                            <button type="button" onclick="wp_pedit('removeFormat')" title="清除格式">清除格式</button>
+                        </div>
+                        <div id="product-content-rich" class="wp-inline-rich" contenteditable="true"
+                             onkeyup="wp_pedit_remember()" onmouseup="wp_pedit_remember()" onblur="wp_pedit_remember()"><?php echo $editing['content'] ?? ''; ?></div>
+                    </div>
+                    <textarea name="content" id="product-content-source" rows="10" placeholder="在此粘贴源码 / Markdown / BBCode / 易文本" style="display:none;"><?php echo e($editing['content'] ?? ''); ?></textarea>
+                    <input type="hidden" name="content_type" id="product-content-type" value="<?php echo e($editingContentType); ?>">
+                    <div class="hint">前台按所选格式渲染：编辑器为所见即所得富文本，Markdown / BBCode / 易文本请在源码框内按对应语法书写。</div>
                 </div>
                 <div class="form-group">
                     <label>商品封面（16:9 推荐）</label>
@@ -260,7 +358,7 @@ ob_start();
                 </div>
                 <div class="form-row">
                     <div class="form-group">
-                        <label>售价（元）</label>
+                        <label>售价（<?php echo $currentType === 'subscription' ? '元 / 月' : '元'; ?>）</label>
                         <input type="number" step="0.01" min="0" name="price" value="<?php echo e((string)($editing['price'] ?? '0.00')); ?>">
                     </div>
                     <div class="form-group">
@@ -320,7 +418,8 @@ ob_start();
                     </div>
                 </div>
                 <hr style="border:none; border-top:1px solid #eee; margin:18px 0;">
-                <h4 style="margin-bottom:10px; font-size:14px;">虚拟商品发货内容（用户付款并点击发货后才可见）</h4>
+                <?php if ($currentType === 'virtual'): ?>
+                <h4 style="margin-bottom:10px; font-size:14px;">虚拟物品自动发货内容（用户付款后自动发货，买家在个人中心查看）</h4>
                 <div class="form-group">
                     <label>发货文本</label>
                     <textarea name="delivery_text" rows="4" placeholder="例如：激活码、下载提取码、说明文字"><?php echo e($editing['delivery_text'] ?? ''); ?></textarea>
@@ -329,6 +428,43 @@ ob_start();
                     <label>发货附件地址（可选）</label>
                     <input type="text" name="delivery_file" value="<?php echo e($editing['delivery_file'] ?? ''); ?>" placeholder="https://... 或附件库地址">
                 </div>
+                <?php elseif ($currentType === 'physical'): ?>
+                <h4 style="margin-bottom:10px; font-size:14px;">实体商品发货</h4>
+                <p class="hint" style="margin:-4px 0 12px;">实体商品需要物流发货：在订单详情点「发货」时填写物流公司与快递单号，买家可在订单详情查看物流进度。</p>
+                <div class="form-group">
+                    <label>发货备注（可选，买家可见）</label>
+                    <textarea name="delivery_text" rows="3" placeholder="例如：已发出，预计 3 天到达"><?php echo e($editing['delivery_text'] ?? ''); ?></textarea>
+                </div>
+                <div class="form-group">
+                    <label>发货附件地址（可选，如发票 / 说明书）</label>
+                    <input type="text" name="delivery_file" value="<?php echo e($editing['delivery_file'] ?? ''); ?>" placeholder="https://... 或附件库地址">
+                </div>
+                <?php else: ?>
+                <h4 style="margin-bottom:10px; font-size:14px;">订阅设置</h4>
+                <p class="hint" style="margin:-4px 0 12px;">订阅商品按「元 / 月」计价，买家下单时选择一次购买几个月；开启自动续费后到期会用买家虚拟货币余额自动扣费续期。</p>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>可选购买月数（逗号分隔）</label>
+                        <input type="text" name="sub_months" value="<?php echo e((string)($editing['sub_months'] ?? '1,3,6,12')); ?>" placeholder="1,3,6,12">
+                        <div class="hint">买家下单时从这些月数中单选，例如 1,3,6,12。</div>
+                    </div>
+                    <div class="form-group">
+                        <label>自动续费</label>
+                        <label class="checkbox">
+                            <input type="checkbox" name="sub_auto_renew" value="1" <?php echo (int)($editing['sub_auto_renew'] ?? 1) === 1 ? 'checked' : ''; ?>>
+                            允许买家开启自动续费（仅支持虚拟货币扣费）
+                        </label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>订阅权益 / 开通说明（发货内容）</label>
+                    <textarea name="delivery_text" rows="4" placeholder="例如：订阅期间可无限次下载全部资源"><?php echo e($editing['delivery_text'] ?? ''); ?></textarea>
+                </div>
+                <div class="form-group">
+                    <label>发货附件地址（可选）</label>
+                    <input type="text" name="delivery_file" value="<?php echo e($editing['delivery_file'] ?? ''); ?>" placeholder="https://... 或附件库地址">
+                </div>
+                <?php endif; ?>
                 <div style="display:flex; gap:8px; margin-top:8px;">
                     <button type="submit" class="btn btn-primary">保存商品</button>
                     <a href="<?php echo url('admin/index.php?page=products&tab=list'); ?>" class="btn btn-secondary">取消</a>
@@ -336,6 +472,7 @@ ob_start();
             </form>
                     </div>
                 </div>
+                <?php endif; ?>
             </div>
         </div>
         <?php else: ?>
