@@ -20,10 +20,11 @@ $footerShow = setting('theme_' . $themeSlug . '_footer_show', '1') === '1';
             <button type="button" class="search-modal-close" onclick="toggleSearchPanel()" aria-label="关闭">×</button>
         </div>
         <div class="search-modal-body">
-            <form action="<?php echo url('search'); ?>" method="get" class="search-modal-form">
+            <?php $wpStoreSearch = wp_is_store_path(); ?>
+            <form action="<?php echo url($wpStoreSearch ? 'store' : 'search'); ?>" method="get" class="search-modal-form">
                 <div class="search-modal-input-wrap">
                     <svg viewBox="0 0 24 24" width="16" height="16" class="search-modal-prefix"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
-                    <input type="text" name="q" placeholder="搜索..." value="<?php echo e($_GET['q'] ?? ''); ?>" autocomplete="off">
+                    <input type="text" name="q" placeholder="<?php echo $wpStoreSearch ? '搜索商品...' : '搜索...'; ?>" value="<?php echo e($_GET['q'] ?? ''); ?>" autocomplete="off">
                 </div>
             </form>
             <div class="search-modal-section">

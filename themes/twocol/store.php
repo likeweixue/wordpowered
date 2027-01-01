@@ -28,10 +28,6 @@ $activeTag = $opts['tag']['slug'] ?? '';
                 endif;
                 ?>
             </nav>
-            <form method="get" action="<?php echo url('store'); ?>" class="store-search">
-                <input type="text" name="q" value="<?php echo e($search ?? ''); ?>" placeholder="搜索商品...">
-                <button type="submit">搜索</button>
-            </form>
         </div>
 
         <?php if (!empty($storeCategories)): ?>

@@ -13,6 +13,7 @@ $navItems = $menuId > 0 ? wp_menu_tree($menuId, true) : Menu::byLocation('primar
 $submenuLayout = setting('menu_submenu_layout_' . $effectiveMenuId, 'vertical') === 'horizontal' ? 'horizontal' : 'vertical';
 $headerStyle = $customBg !== '' ? '--header-bg:' . e($customBg) . ';' : '';
 $currentSiteName = setting('site_name', 'Wordpowered');
+$wpStoreMode = wp_is_store_path();
 ?>
 <header class="site-header" style="<?php echo $headerStyle; ?>">
     <div class="container header-inner">
@@ -33,6 +34,15 @@ $currentSiteName = setting('site_name', 'Wordpowered');
             <span class="brand-text"><?php echo e($currentSiteName); ?></span>
             <?php endif; ?>
         </a>
+        <?php if (!empty($wpStoreMode)): ?>
+        <nav class="main-nav submenu-<?php echo $submenuLayout; ?> store-main-nav" id="main-nav">
+            <a href="<?php echo url('store'); ?>">商店</a>
+            <?php foreach (wp_store_nav_categories() as $navCat): ?>
+                <a href="<?php echo url('store/c/' . rawurlencode($navCat['slug'])); ?>"><?php echo e($navCat['name']); ?></a>
+            <?php endforeach; ?>
+            <a href="<?php echo url('store/cart'); ?>">购物车</a>
+        </nav>
+        <?php else: ?>
         <nav class="main-nav submenu-<?php echo $submenuLayout; ?>" id="main-nav">
             <?php foreach ($navItems as $item): ?>
                 <?php if (empty($item['children'])): ?>
@@ -51,6 +61,7 @@ $currentSiteName = setting('site_name', 'Wordpowered');
                 <?php endif; ?>
             <?php endforeach; ?>
         </nav>
+        <?php endif; ?>
         <div class="header-actions">
             <button type="button" class="search-icon-btn" onclick="toggleSearchPanel()" aria-label="搜索">
                 <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 5 1.5-1.5-5-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>

@@ -3226,3 +3226,24 @@ body.wp-agreement-open { overflow: hidden; }
     border-right: 1px solid #c9c9cf;
     border-bottom: 1px solid #c9c9cf;
 }
+
+/* 编辑器内受限区域：右上角「⋯」设置入口 */
+#rich-editor .wp-gate-menu {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: #1f1f22;
+    color: #fff;
+    cursor: pointer;
+    opacity: .82;
+    z-index: 2;
+}
+#rich-editor .wp-gate-menu:hover { opacity: 1; }

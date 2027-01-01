@@ -1401,3 +1401,21 @@ body.dark-mode .twocol-friendlinks-avatar { background: #2a333f; }
 .wp-access-btn:hover { opacity: .85; color: #fff; }
 .wp-access-balance { margin: 10px 0 0; font-size: 13px; opacity: .6; }
 .wp-gate { margin: 16px 0; }
+
+/* ===== 商店：沉浸式导航与购买操作行 ===== */
+.store-main-nav a { font-weight: 600; }
+.store-buy-row { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; margin: 18px 0; }
+.store-buy-row .btn-buy,
+.store-buy-row .btn-cart {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 46px; margin: 0; padding: 0 26px; line-height: 1;
+}
+.store-buy-row .store-cart-form { display: flex; align-items: center; gap: 8px; margin: 0; }
+.store-buy-row .store-cart-qty { height: 46px; width: 76px; }
+.store-buy-row .cart-back { align-self: center; margin: 0; }
+@media (max-width: 640px) {
+    .store-buy-row .btn-buy,
+    .store-buy-row .store-cart-form { flex: 1 1 100%; }
+    .store-buy-row .btn-cart { flex: 1; }
+    .store-buy-row .cart-back { flex: 1 1 100%; text-align: center; }
+}

@@ -1289,7 +1289,7 @@ ob_start();
 
 <?php if ($openAftersale): ?>
 <!-- 售后详情面板 -->
-<div class="modal-overlay" id="aftersale-modal">
+<div class="modal-overlay" id="aftersale-detail-modal">
     <div class="modal wp-modal-2" style="width:560px;">
         <div class="modal-header">
             <span class="card-title">售后详情 · <code><?php echo e($openAftersale['order_no']); ?></code></span>

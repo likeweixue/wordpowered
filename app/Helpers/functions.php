@@ -915,3 +915,36 @@ if (!function_exists('wp_link_avatar_url')) {
         return $scheme . '://' . $host . '/favicon.ico';
     }
 }
+
+if (!function_exists('wp_is_store_path')) {
+    /** 当前请求是否处于商店相关页面 */
+    function wp_is_store_path(): bool
+    {
+        $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+        $base = (string)parse_url(url('store'), PHP_URL_PATH);
+        $base = rtrim($base !== '' ? $base : '/store', '/');
+        if ($base === '') {
+            $base = '/store';
+        }
+        return $path === $base || strpos($path . '/', $base . '/') === 0;
+    }
+}
+
+if (!function_exists('wp_store_nav_categories')) {
+    /** 商店导航用的分类（失败时返回空数组） */
+    function wp_store_nav_categories(int $limit = 8): array
+    {
+        static $cache = null;
+        if ($cache !== null) {
+            return $cache;
+        }
+        try {
+            $cache = \App\Core\Database::fetchAll(
+                'SELECT name, slug FROM product_categories ORDER BY name ASC LIMIT ' . max(1, $limit)
+            );
+        } catch (\Throwable $e) {
+            $cache = [];
+        }
+        return $cache;
+    }
+}

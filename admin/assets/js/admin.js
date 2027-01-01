@@ -2016,6 +2016,10 @@ function wp_get_clean_rich_html() {
     clone.querySelectorAll('[contenteditable]').forEach(function (el) {
         el.removeAttribute('contenteditable');
     });
+    // 移除区域权限的编辑按钮（仅编辑器内使用，不写入正文）
+    clone.querySelectorAll('.wp-gate-menu').forEach(function (el) {
+        el.remove();
+    });
     // 移除图片选中态样式类（拖拽得到的 width/height 内联样式保留）
     clone.querySelectorAll('img.wp-img-selected').forEach(function (img) {
         img.classList.remove('wp-img-selected');
@@ -2928,16 +2932,19 @@ function wp_init_custom_selects(scope) {
     scope = scope || document;
     var selects = scope.querySelectorAll('select');
     selects.forEach(function (sel) {
-        if (sel.closest('.wp-select')) return; // 已增强
-        // 跳过时间线编辑面板里的 select（保持原生，避免层级冲突）—— 不跳，统一增强
-        wp_build_custom_select(sel);
+        var wrap = sel.closest('.wp-select');
+        // 已增强（有自定义下拉展示层）则跳过；仅有 .wp-select 外壳的继续增强
+        if (wrap && wrap.querySelector('.wp-select-display')) return;
+        wp_build_custom_select(sel, wrap || null);
     });
 }
 
-function wp_build_custom_select(sel) {
-    var wrap = document.createElement('div');
-    wrap.className = 'wp-select';
-    sel.parentNode.insertBefore(wrap, sel);
+function wp_build_custom_select(sel, existingWrap) {
+    var wrap = existingWrap || document.createElement('div');
+    if (!existingWrap) {
+        wrap.className = 'wp-select';
+        sel.parentNode.insertBefore(wrap, sel);
+    }
     wrap.appendChild(sel);
 
     var display = document.createElement('div');
@@ -4057,6 +4064,7 @@ function wp_get_audio_insert_options() {
 function wp_close_insert() {
     var modal = document.getElementById('insert-modal');
     if (modal) modal.style.display = 'none';
+    wp_gate_edit_target = null;
 }
 
 // 确认插入
@@ -4086,6 +4094,77 @@ function wp_gate_panel_html() {
         '<p class="hint">插入后可在正文中继续编辑这块内容；权限在文章详情页生效，管理员与作者本人不受限制。</p>';
 }
 
+// 区域权限：在编辑器内为每个受限区域加右上角「⋯」按钮，可再次编辑设置
+var wp_gate_edit_target = null;
+
+function wp_gate_inner_html(gate) {
+    var clone = gate.cloneNode(true);
+    clone.querySelectorAll('.wp-gate-menu').forEach(function (el) { el.remove(); });
+    return clone.innerHTML;
+}
+
+function wp_gate_decorate(root) {
+    root = root || document.getElementById('rich-editor');
+    if (!root) { return; }
+    root.querySelectorAll('.wp-gate').forEach(function (gate) {
+        if (gate.querySelector('.wp-gate-menu')) { return; }
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'wp-gate-menu';
+        btn.setAttribute('contenteditable', 'false');
+        btn.setAttribute('aria-label', '设置区域权限');
+        btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">'
+            + '<circle cx="5" cy="12" r="1.7" fill="currentColor"/>'
+            + '<circle cx="12" cy="12" r="1.7" fill="currentColor"/>'
+            + '<circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg>';
+        btn.addEventListener('mousedown', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        });
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            wp_gate_open_editor(gate);
+        });
+        gate.appendChild(btn);
+    });
+}
+
+function wp_gate_open_editor(gate) {
+    wp_gate_edit_target = gate;
+    wp_open_insert('gate');
+    var title = document.getElementById('insert-modal-title');
+    if (title) { title.textContent = '编辑区域权限'; }
+    var type = gate.getAttribute('data-type') || 'password';
+    var typeEl = document.getElementById('gate-type');
+    if (typeEl) {
+        typeEl.value = type;
+        var wrap = typeEl.closest('.wp-select');
+        if (wrap) {
+            var textEl = wrap.querySelector('.wp-select-text');
+            if (textEl && typeEl.options[typeEl.selectedIndex]) {
+                textEl.textContent = typeEl.options[typeEl.selectedIndex].text;
+            }
+            wrap.querySelectorAll('.wp-select-option').forEach(function (opt) {
+                opt.classList.toggle('selected', opt.getAttribute('data-value') === type);
+            });
+        }
+    }
+    var setVal = function (id, value) {
+        var el = document.getElementById(id);
+        if (el) { el.value = value; }
+    };
+    setVal('gate-password', gate.getAttribute('data-password') || '');
+    setVal('gate-price', gate.getAttribute('data-price') || '0');
+    setVal('gate-time-start', gate.getAttribute('data-time-start') || '');
+    setVal('gate-time-end', gate.getAttribute('data-time-end') || '');
+    setVal('gate-roles', gate.getAttribute('data-roles') || '');
+    setVal('gate-users', gate.getAttribute('data-users') || '');
+    var contentEl = document.getElementById('gate-content');
+    if (contentEl) { contentEl.value = wp_gate_inner_html(gate).trim(); }
+    wp_gate_toggle_fields();
+}
+
 function wp_insert_gate_block() {
     var val = function (id) {
         var el = document.getElementById(id);
@@ -4108,10 +4187,29 @@ function wp_insert_gate_block() {
     var esc = function (v) {
         return String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     };
-    var gateId = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     var inner = content.split(/\n{2,}/).map(function (p) {
         return '<p>' + p.replace(/\n/g, '<br>') + '</p>';
     }).join('');
+
+    // 编辑已有区域：更新属性与内容，不再新插入
+    if (wp_gate_edit_target && document.body.contains(wp_gate_edit_target)) {
+        var gate = wp_gate_edit_target;
+        wp_gate_edit_target = null;
+        gate.setAttribute('data-type', type);
+        gate.setAttribute('data-password', password);
+        gate.setAttribute('data-price', String(parseFloat(price) || 0));
+        gate.setAttribute('data-time-start', timeStart);
+        gate.setAttribute('data-time-end', timeEnd);
+        gate.setAttribute('data-roles', roles);
+        gate.setAttribute('data-users', users);
+        gate.innerHTML = inner;
+        wp_gate_decorate();
+        wp_close_insert();
+        wp_sync_content();
+        return;
+    }
+
+    var gateId = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     var html = '<div class="wp-gate" data-wp-gate="1" data-gate-id="' + gateId + '" data-type="' + type + '"'
         + ' data-password="' + esc(password) + '"'
         + ' data-price="' + (parseFloat(price) || 0) + '"'
@@ -4121,6 +4219,7 @@ function wp_insert_gate_block() {
         + ' data-users="' + esc(users) + '">' + inner + '</div><p><br></p>';
     wp_insert_text(html);
     wp_close_insert();
+    wp_gate_decorate();
 }
 
 function wp_confirm_insert() {
@@ -7609,3 +7708,16 @@ if (document.readyState === 'loading') {
 } else {
     wp_update_auto_prompt();
 }
+
+// 区域权限：编辑器加载后为受限区域加「⋯」入口，并监听新增区域
+document.addEventListener('DOMContentLoaded', function () {
+    var rich = document.getElementById('rich-editor');
+    if (!rich) { return; }
+    wp_gate_decorate(rich);
+    var gateTimer = null;
+    var gateObserver = new MutationObserver(function () {
+        clearTimeout(gateTimer);
+        gateTimer = setTimeout(function () { wp_gate_decorate(rich); }, 200);
+    });
+    gateObserver.observe(rich, { childList: true, subtree: true });
+});
