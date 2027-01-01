@@ -213,6 +213,15 @@ window.WP_OTP_REQUIRED = <?php echo $wpOtpRequired ? 'true' : 'false'; ?>;
             } catch (\Throwable $e) {
                 $wpNavDots['store_wallets'] = 0;
             }
+            // 个人中心：售后有新回复时在「商店」入口闪烁
+            try {
+                $wpNavUserId = (int)\App\Core\Auth::id();
+                $wpNavDots['profile_store'] = $wpNavUserId > 0
+                    ? \App\Models\StoreAftersale::unreadTotalForUser($wpNavUserId)
+                    : 0;
+            } catch (\Throwable $e) {
+                $wpNavDots['profile_store'] = 0;
+            }
             ?>
             <?php foreach ($renderNav as $group => $items): ?>
                 <div class="nav-section" data-nav-group="<?php echo e($group); ?>">

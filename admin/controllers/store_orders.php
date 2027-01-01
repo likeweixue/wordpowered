@@ -120,17 +120,6 @@ ob_start();
                                 <?php if (!empty($fo['deleted_at'])): ?><tr><td style="font-weight:600;">删除时间</td><td><?php echo e($fo['deleted_at']); ?></td></tr><?php endif; ?>
                             </tbody>
                         </table>
-                    </aside>
-
-                    <section class="wp-detail-main">
-                        <?php if ($fo['status'] === 'shipped' || $fo['status'] === 'completed'): ?>
-                            <div class="form-group">
-                                <label>已发货内容</label>
-                                <div class="hint" style="white-space:pre-wrap;"><?php echo e($fo['delivery_text'] ?: '—'); ?></div>
-                                <?php if ($fo['delivery_file']): ?><div class="hint">附件：<a href="<?php echo e(url($fo['delivery_file'])); ?>" target="_blank">下载</a></div><?php endif; ?>
-                            </div>
-                        <?php endif; ?>
-
                         <div class="as-side-actions" style="margin-top:4px;">
                             <?php if ($fo['status'] === 'pending' && empty($fo['deleted_at'])): ?>
                                 <form method="post" action="" onsubmit="return wp_confirm('确认已收到买家付款？')">
@@ -185,8 +174,18 @@ ob_start();
                                 </form>
                             <?php endif; ?>
 
-                            <a href="<?php echo $backUrl; ?>" class="btn btn-secondary">返回列表</a>
                         </div>
+                    </aside>
+
+                    <section class="wp-detail-main">
+                        <?php if ($fo['status'] === 'shipped' || $fo['status'] === 'completed'): ?>
+                            <div class="form-group">
+                                <label>已发货内容</label>
+                                <div class="hint" style="white-space:pre-wrap;"><?php echo e($fo['delivery_text'] ?: '—'); ?></div>
+                                <?php if ($fo['delivery_file']): ?><div class="hint">附件：<a href="<?php echo e(url($fo['delivery_file'])); ?>" target="_blank">下载</a></div><?php endif; ?>
+                            </div>
+                        <?php endif; ?>
+
                     </section>
                 </div>
             </div>

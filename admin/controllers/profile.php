@@ -336,6 +336,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 StoreAddress::create((int)$user['id'], [
                     'name'       => $name,
                     'phone'      => trim((string)($_POST['phone'] ?? '')),
+                    'email'      => trim((string)($_POST['email'] ?? '')),
                     'region'     => trim((string)($_POST['region'] ?? '')),
                     'detail'     => trim((string)($_POST['detail'] ?? '')),
                     'is_default' => !empty($_POST['is_default']),
@@ -937,12 +938,13 @@ ob_start();
         <?php if ($myAddresses): ?>
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th>收货人</th><th>电话</th><th>地区</th><th>详细地址</th><th>操作</th></tr></thead>
+                <thead><tr><th>收货人</th><th>电话</th><th>邮箱</th><th>地区</th><th>详细地址</th><th>操作</th></tr></thead>
                 <tbody>
                 <?php foreach ($myAddresses as $a): ?>
                     <tr>
                         <td><?php echo e($a['name']); ?><?php if ((int)$a['is_default'] === 1): ?> <span class="badge badge-green">默认</span><?php endif; ?></td>
                         <td><?php echo e($a['phone']); ?></td>
+                        <td><?php echo e($a['email'] ?? '') ?: '—'; ?></td>
                         <td><?php echo e($a['region']); ?></td>
                         <td><?php echo e($a['detail']); ?></td>
                         <td>
@@ -977,6 +979,9 @@ ob_start();
                     <div class="form-row">
                         <div class="form-group"><label>收货人</label><input type="text" name="name" required></div>
                         <div class="form-group"><label>电话</label><input type="text" name="phone"></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label>邮箱账号</label><input type="email" name="email" placeholder="用于接收自动发货内容"></div>
                     </div>
                     <div class="form-group"><label>地区</label><input type="text" name="region" placeholder="省 / 市 / 区"></div>
                     <div class="form-group"><label>详细地址</label><input type="text" name="detail"></div>
@@ -1308,54 +1313,62 @@ ob_start();
 <?php if ($openAftersale): ?>
 <!-- 售后详情面板 -->
 <div class="modal-overlay" id="aftersale-detail-modal">
-    <div class="modal wp-modal-2" style="width:560px;">
-        <div class="modal-header">
-            <span class="card-title">售后详情 · <code><?php echo e($openAftersale['order_no']); ?></code></span>
-            <a href="<?php echo url('admin/index.php?page=profile#panel-aftersales'); ?>" class="modal-close">×</a>
-        </div>
-        <div class="modal-body">
-            <table class="data-table" style="margin-bottom:16px;">
-                <tbody>
-                    <tr><td style="width:96px; font-weight:600;">订单号</td><td><code><?php echo e($openAftersale['order_no']); ?></code></td></tr>
-                    <tr><td style="font-weight:600;">商品</td><td><?php echo e($openAftersale['product_title']); ?></td></tr>
-                    <tr><td style="font-weight:600;">状态</td><td><span class="badge <?php echo StoreAftersale::STATUS_BADGES[$openAftersale['status']] ?? 'badge-gray'; ?>"><?php echo e(StoreAftersale::label($openAftersale['status'])); ?></span></td></tr>
-                    <tr><td style="font-weight:600;">问题描述</td><td style="white-space:pre-wrap;"><?php echo e($openAftersale['content']); ?></td></tr>
-                    <tr><td style="font-weight:600;">提交时间</td><td><?php echo e($openAftersale['created_at']); ?></td></tr>
-                </tbody>
-            </table>
-
-            <h4 class="as-section-title">进度与留言</h4>
-            <?php if ($openAftersaleLogs): ?>
-            <div class="as-timeline">
-                <?php foreach ($openAftersaleLogs as $log): ?>
-                    <div class="as-timeline-item <?php echo $log['type'] === 'progress' ? 'is-progress' : ''; ?>">
-                        <span class="as-dot"></span>
-                        <div class="as-log-head">
-                            <span class="as-log-author"><?php echo $log['role'] === 'admin' ? '管理员' : '我'; ?></span>
-                            <?php if ($log['type'] === 'progress'): ?><span class="badge badge-blue">进度</span><?php endif; ?>
-                            <span class="as-log-time"><?php echo e($log['created_at']); ?></span>
-                        </div>
-                        <div class="as-log-content"><?php echo nl2br(e($log['content'])); ?></div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-            <?php else: ?>
-                <div class="hint" style="margin-bottom:14px;">还没有进度记录，管理员处理后会显示在这里。</div>
-            <?php endif; ?>
-
-            <form method="post" action="" style="margin-top:14px;">
-                <?php echo csrf_field(); ?>
-                <input type="hidden" name="action" value="add_aftersale_message">
-                <input type="hidden" name="id" value="<?php echo (int)$openAftersale['id']; ?>">
-                <div class="form-group">
-                    <label>继续留言</label>
-                    <textarea name="content" rows="3" placeholder="补充说明或追问" required></textarea>
+    <div class="wp-detail-overlay" onclick="if(event.target===this){location.href='<?php echo url('admin/index.php?page=profile#panel-aftersales'); ?>'}">
+        <div class="wp-detail-panel">
+            <div class="wp-detail-head">
+                <div class="wp-detail-title">
+                    售后详情
+                    <code><?php echo e($openAftersale['order_no']); ?></code>
+                    <span class="badge <?php echo StoreAftersale::STATUS_BADGES[$openAftersale['status']] ?? 'badge-gray'; ?>"><?php echo e(StoreAftersale::label($openAftersale['status'])); ?></span>
                 </div>
-                <button type="submit" class="btn btn-primary btn-sm">发送留言</button>
-            </form>
-        </div>
-        <div class="modal-footer">
-            <a href="<?php echo url('admin/index.php?page=profile#panel-aftersales'); ?>" class="btn btn-secondary">关闭</a>
+                <div class="wp-detail-head-actions">
+                    <a href="<?php echo url('admin/index.php?page=profile#panel-aftersales'); ?>" class="modal-close" aria-label="关闭">×</a>
+                </div>
+            </div>
+            <div class="wp-detail-body">
+                <aside class="wp-detail-side">
+                    <table class="data-table">
+                        <tbody>
+                            <tr><td style="width:84px; font-weight:600;">订单号</td><td><code><?php echo e($openAftersale['order_no']); ?></code></td></tr>
+                            <tr><td style="font-weight:600;">商品</td><td><?php echo e($openAftersale['product_title']); ?></td></tr>
+                            <tr><td style="font-weight:600;">提交时间</td><td><?php echo e($openAftersale['created_at']); ?></td></tr>
+                            <tr><td style="font-weight:600;">问题描述</td><td style="white-space:pre-wrap;"><?php echo e($openAftersale['content']); ?></td></tr>
+                        </tbody>
+                    </table>
+                </aside>
+
+                <section class="wp-detail-main">
+                    <h4 class="as-section-title">进度与留言</h4>
+                    <?php if ($openAftersaleLogs): ?>
+                    <div class="as-timeline">
+                        <?php foreach ($openAftersaleLogs as $log): ?>
+                            <div class="as-timeline-item <?php echo $log['type'] === 'progress' ? 'is-progress' : ''; ?>">
+                                <span class="as-dot"></span>
+                                <div class="as-log-head">
+                                    <span class="as-log-author"><?php echo $log['role'] === 'admin' ? '店家' : '我'; ?></span>
+                                    <?php if ($log['type'] === 'progress'): ?><span class="badge badge-blue">进度</span><?php endif; ?>
+                                    <span class="as-log-time"><?php echo e($log['created_at']); ?></span>
+                                </div>
+                                <div class="as-log-content"><?php echo nl2br(e($log['content'])); ?></div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <?php else: ?>
+                        <div class="hint" style="margin-bottom:14px;">还没有进度记录，店家处理后会显示在这里。</div>
+                    <?php endif; ?>
+
+                    <form method="post" action="" class="as-form" style="margin-top:auto; padding-top:16px;">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="action" value="add_aftersale_message">
+                        <input type="hidden" name="id" value="<?php echo (int)$openAftersale['id']; ?>">
+                        <div class="form-group">
+                            <label>继续留言</label>
+                            <textarea name="content" rows="3" placeholder="补充说明或追问" required></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm">发送留言</button>
+                    </form>
+                </section>
+            </div>
         </div>
     </div>
 </div>
