@@ -148,4 +148,10 @@ class StoreCoupon
     {
         Database::execute('UPDATE store_coupons SET used = used + 1 WHERE id = ?', [$id]);
     }
+
+    /** 订单取消时回退已占用的使用次数 */
+    public static function restore(int $id): void
+    {
+        Database::execute('UPDATE store_coupons SET used = GREATEST(used - 1, 0) WHERE id = ?', [$id]);
+    }
 }

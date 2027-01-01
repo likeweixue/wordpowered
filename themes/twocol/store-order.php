@@ -8,6 +8,10 @@ $statusLabel = StoreOrder::label($order['status']);
 $alipayQr = (string)setting('store_alipay_qr', '');
 $wechatQr = (string)setting('store_wechat_qr', '');
 $payNote = (string)setting('store_pay_note', '');
+$orderType = $orderType ?? StoreOrder::typeOf($order);
+$justPaid = $justPaid ?? false;
+$justSubmitted = $justSubmitted ?? false;
+$hasLogistics = trim((string)($order['carrier'] ?? '') . (string)($order['tracking_no'] ?? '')) !== '';
 ?>
 <main class="container">
     <div class="store-order">
@@ -98,14 +102,14 @@ $payNote = (string)setting('store_pay_note', '');
         <?php elseif ($order['status'] === 'paid'): ?>
             <div class="store-pay-box">
                 <h2>等待发货</h2>
-                <p class="store-hint">站长已收到你的付款，正在准备发货，请稍候。</p>
+                <p class="store-hint"><?php echo $orderType === 'physical' ? '站长已收到你的付款，正在打包并通过物流发货，请稍候。' : '站长已收到你的付款，正在准备发货，请稍候。'; ?></p>
                 <p class="store-hint">交易单号：<code><?php echo e($order['trade_no'] ?: '—'); ?></code></p>
             </div>
 
         <?php elseif (in_array($order['status'], ['shipped', 'completed'], true)): ?>
             <div class="store-pay-box">
                 <h2>已发货</h2>
-                <?php if (trim((string)($order['carrier'] ?? '') . (string)($order['tracking_no'] ?? '')) !== ''): ?>
+                <?php if ($hasLogistics): ?>
                     <p class="store-hint">物流公司：<?php echo e((string)$order['carrier']); ?><br>快递单号：<code><?php echo e((string)$order['tracking_no']); ?></code><?php echo !empty($order['shipped_at']) ? '<br>发货时间：' . e((string)$order['shipped_at']) : ''; ?></p>
                 <?php endif; ?>
                 <p class="store-hint">站长已发货，请前往「个人中心 → 订单 → 发货内容」查看发货信息与附件。</p>
@@ -115,9 +119,51 @@ $payNote = (string)setting('store_pay_note', '');
             <div class="store-pay-box">
                 <h2>订单已取消</h2>
                 <p class="store-hint">该订单已取消，如需购买请重新下单。</p>
+                <?php if (!empty($order['cancel_reason'])): ?><p class="store-hint">取消原因：<?php echo e((string)$order['cancel_reason']); ?></p><?php endif; ?>
             </div>
         <?php endif; ?>
 
         <p style="margin-top:20px;"><a href="<?php echo url('store'); ?>">← 返回商店</a></p>
     </div>
 </main>
+
+<?php if ($justPaid || $justSubmitted): ?>
+<?php
+$ordersUrl = url('admin/index.php?page=profile&view=store&panel=panel-orders');
+$doneTitle = $justPaid ? '支付完成' : '交易单号已提交';
+if ($justPaid) {
+    $doneDesc = $orderType === 'physical'
+        ? '付款成功，站长填写物流单号后会通知你发货进度。'
+        : ($orderType === 'subscription' ? '付款成功，订阅已开通，可在「我的订单」查看有效期。' : '付款成功，发货内容已生成，可在「我的订单」查看。');
+} else {
+    $doneDesc = '交易单号已提交，站长核实收款后发货。';
+}
+?>
+<div class="store-done-overlay" id="store-done-overlay">
+    <div class="store-done-card">
+        <div class="store-done-icon"><?php echo $justPaid ? '✓' : '⏳'; ?></div>
+        <h2 class="store-done-title"><?php echo e($doneTitle); ?></h2>
+        <p class="store-done-desc"><?php echo e($doneDesc); ?></p>
+        <p class="store-done-count">将在 <strong id="store-done-count">10</strong> 秒后自动前往「我的订单」</p>
+        <div class="store-done-actions">
+            <a class="btn-cart" href="<?php echo url('store'); ?>">继续逛商店</a>
+            <a class="btn-buy" href="<?php echo $ordersUrl; ?>">查看我的订单</a>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    var target = <?php echo json_encode($ordersUrl, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    var left = 10;
+    var el = document.getElementById('store-done-count');
+    var timer = setInterval(function () {
+        left--;
+        if (el) { el.textContent = String(left > 0 ? left : 0); }
+        if (left <= 0) {
+            clearInterval(timer);
+            window.location.href = target;
+        }
+    }, 1000);
+})();
+</script>
+<?php endif; ?>

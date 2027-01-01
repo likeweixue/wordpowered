@@ -369,6 +369,8 @@ CREATE TABLE IF NOT EXISTS `store_orders` (
   `months` INT UNSIGNED NOT NULL DEFAULT 0,
   `auto_renew` TINYINT(1) NOT NULL DEFAULT 0,
   `expires_at` DATETIME NULL DEFAULT NULL,
+  `product_type` VARCHAR(20) NOT NULL DEFAULT '',
+  `cancel_reason` VARCHAR(255) NOT NULL DEFAULT '',
   `created_at` DATETIME NOT NULL,
   `paid_at` DATETIME NULL,
   `shipped_at` DATETIME NULL,

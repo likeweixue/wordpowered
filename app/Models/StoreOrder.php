@@ -71,6 +71,8 @@ class StoreOrder
                 'months'      => "ALTER TABLE `store_orders` ADD COLUMN `months` INT UNSIGNED NOT NULL DEFAULT 0",
                 'auto_renew'  => "ALTER TABLE `store_orders` ADD COLUMN `auto_renew` TINYINT(1) NOT NULL DEFAULT 0",
                 'expires_at'  => "ALTER TABLE `store_orders` ADD COLUMN `expires_at` DATETIME NULL DEFAULT NULL",
+                'product_type' => "ALTER TABLE `store_orders` ADD COLUMN `product_type` VARCHAR(20) NOT NULL DEFAULT ''",
+                'cancel_reason' => "ALTER TABLE `store_orders` ADD COLUMN `cancel_reason` VARCHAR(255) NOT NULL DEFAULT ''",
             ] as $name => $ddl) {
                 $exists = Database::fetch(
                     "SELECT COLUMN_NAME FROM information_schema.COLUMNS
@@ -161,8 +163,8 @@ class StoreOrder
     {
         self::ensureSchema();
         $id = Database::insert(
-            'INSERT INTO store_orders (order_no, user_id, product_id, product_title, product_cover, quantity, amount, coupon_id, discount_amount, status, pay_method, trade_no, buyer_note, address_snapshot, months, auto_renew, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
+            'INSERT INTO store_orders (order_no, user_id, product_id, product_title, product_cover, quantity, amount, coupon_id, discount_amount, status, pay_method, trade_no, buyer_note, address_snapshot, months, auto_renew, product_type, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
             [
                 '',
                 $data['user_id'] ?: null,
@@ -180,6 +182,7 @@ class StoreOrder
                 $data['address_snapshot'] ?? '',
                 (int)($data['months'] ?? 0),
                 !empty($data['auto_renew']) ? 1 : 0,
+                Product::normalizeType($data['product_type'] ?? 'virtual'),
             ]
         );
         self::refreshNo($id);
@@ -230,6 +233,63 @@ class StoreOrder
         return true;
     }
 
+    /** 订单商品类型：优先用下单快照，老订单回落到商品当前类型 */
+    public static function typeOf(array $order): string
+    {
+        $type = (string)($order['product_type'] ?? '');
+        if (isset(Product::TYPES[$type])) {
+            return $type;
+        }
+        $product = Product::find((int)($order['product_id'] ?? 0));
+        return $product !== null ? Product::normalizeType($product['type'] ?? 'virtual') : 'virtual';
+    }
+
+    /**
+     * 取消订单（可备注原因）；虚拟货币支付的金额自动退回余额
+     * @return array{ok:bool,refunded:float,message:string}
+     */
+    public static function cancel(int $id, string $reason = ''): array
+    {
+        self::ensureSchema();
+        $order = self::find($id);
+        if ($order === null) {
+            return ['ok' => false, 'refunded' => 0.0, 'message' => '订单不存在。'];
+        }
+        if (!in_array((string)$order['status'], ['pending', 'paid'], true)) {
+            return ['ok' => false, 'refunded' => 0.0, 'message' => '当前状态的订单不能取消。'];
+        }
+        $refunded = 0.0;
+        $userId = (int)($order['user_id'] ?? 0);
+        if ((string)($order['pay_method'] ?? '') === 'wallet' && !empty($order['paid_at']) && $userId > 0) {
+            $amount = round((float)$order['amount'], 2);
+            if ($amount > 0) {
+                $result = Wallet::change($userId, $amount, 'refund', 'order', $id, '订单取消退款：' . (string)$order['product_title']);
+                if (!empty($result['ok'])) {
+                    $refunded = $amount;
+                }
+            }
+        }
+        self::update($id, [
+            'status'        => 'cancelled',
+            'cancelled_at'  => date('Y-m-d H:i:s'),
+            'cancel_reason' => mb_substr(trim($reason), 0, 200),
+        ]);
+        if (!empty($order['coupon_id'])) {
+            try {
+                StoreCoupon::restore((int)$order['coupon_id']);
+            } catch (\Throwable $e) {
+                // 优惠券回退失败不影响取消结果
+            }
+        }
+        return [
+            'ok'       => true,
+            'refunded' => $refunded,
+            'message'  => $refunded > 0
+                ? '订单已取消，¥' . number_format($refunded, 2) . ' 已退回买家虚拟货币余额。'
+                : '订单已取消。',
+        ];
+    }
+
     /** 关闭 / 开启自动续费 */
     public static function setAutoRenew(int $id, int $userId, bool $enabled): int
     {
@@ -239,7 +299,6 @@ class StoreOrder
             [$enabled ? 1 : 0, $id, $userId]
         );
     }
-
     /**
      * 订阅自动续费：到期后用虚拟货币余额扣费并顺延有效期
      * 余额不足则自动关闭续费，返回提示消息数组

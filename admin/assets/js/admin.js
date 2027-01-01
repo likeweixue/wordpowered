@@ -1105,6 +1105,12 @@ function wp_open_ship_panel() {
     if (modal) { modal.style.display = 'flex'; }
 }
 
+// 取消订单面板
+function wp_open_cancel_order_panel() {
+    var modal = document.getElementById('cancel-order-modal');
+    if (modal) { modal.style.display = 'flex'; }
+}
+
 // 订单详情：发货内容 / 物流详情切换
 function wp_show_logistics() {
     var delivery = document.getElementById('order-delivery-block');

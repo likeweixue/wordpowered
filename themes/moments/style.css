@@ -331,3 +331,29 @@ body.dark-mode .slide.slide-plain .slide-content .slide-subtitle { color: #f3f4f
 .store-product-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .store-product-thumb { width: 64px; height: 64px; object-fit: cover; border: 1px solid #e5e7eb; cursor: pointer; opacity: .72; }
 .store-product-thumb:hover, .store-product-thumb.active { opacity: 1; border-color: #2563eb; }
+
+/* ===== 支付完成面板（下单后提示 + 倒计时跳转） ===== */
+.store-done-overlay {
+    position: fixed; inset: 0; z-index: 900;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px; background: rgba(15, 23, 42, .55);
+}
+.store-done-card {
+    width: 100%; max-width: 420px; padding: 30px 26px; text-align: center;
+    background: var(--surface); color: var(--text); border-radius: 0;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, .28);
+}
+.store-done-icon {
+    width: 56px; height: 56px; margin: 0 auto 14px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; background: rgba(37, 99, 235, .12);
+    color: var(--primary); font-size: 26px; line-height: 1;
+}
+.store-done-title { font-size: 20px; margin-bottom: 8px; }
+.store-done-desc { font-size: 13px; color: var(--text-muted); line-height: 1.7; }
+.store-done-count { margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+.store-done-actions { display: flex; gap: 10px; margin-top: 20px; }
+.store-done-actions a {
+    flex: 1; display: inline-flex; align-items: center; justify-content: center;
+    height: 44px; text-decoration: none; margin: 0;
+}

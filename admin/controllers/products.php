@@ -533,6 +533,7 @@ ob_start();
                         <th style="width:60px;">封面</th>
                         <th><?php echo $sortHeader('id', '商品号'); ?></th>
                         <th>名称</th>
+                        <th>属性</th>
                         <th>
                             <div class="th-filter">
                                 <button type="button" class="th-filter-btn" onclick="wp_th_toggle('cat')">分类<span class="th-arrow">▾</span></button>
@@ -578,6 +579,8 @@ ob_start();
                             <td class="col-cover"><?php if ($p['cover']): ?><img src="<?php echo e(url($p['cover'])); ?>" alt=""><?php endif; ?></td>
                             <td><code><?php echo e($p['product_no']); ?></code></td>
                             <td><a href="<?php echo url('admin/index.php?page=products&tab=list&id=' . $p['id']); ?>"><?php echo e($p['title']); ?></a></td>
+                            <?php $rowType = Product::normalizeType($p['type'] ?? 'virtual'); ?>
+                            <td><span class="badge <?php echo $rowType === 'physical' ? 'badge-orange' : ($rowType === 'subscription' ? 'badge-blue' : 'badge-green'); ?>"><?php echo e(Product::typeLabel($rowType)); ?></span></td>
                             <td><?php echo e($p['category_name'] ?? '—'); ?></td>
                             <td>
                                 <?php $rowTags = Product::tags((int)$p['id']); ?>

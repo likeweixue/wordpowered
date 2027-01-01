@@ -167,7 +167,14 @@ function store_pay_with_wallet(array $order, int $userId): array
         }
         return ['ok' => false, 'error' => $message];
     }
-    StoreOrder::ship((int)$order['id']);
+    if (StoreOrder::typeOf($order) === 'physical') {
+        // 实体商品：付款后进入「待发货」，等卖家填写物流单号再发货
+        if (!empty($order['coupon_id'])) {
+            \App\Models\StoreCoupon::markUsed((int)$order['coupon_id']);
+        }
+    } else {
+        StoreOrder::ship((int)$order['id']);
+    }
     return ['ok' => true];
 }
 
@@ -959,17 +966,22 @@ if ($path === '/' || $path === '/index.php') {
                             'address_snapshot' => $addressSnapshot,
                             'months'           => $isSubscription ? $subMonths : 0,
                             'auto_renew'       => $subAutoRenew ? 1 : 0,
+                            'product_type'     => $productType,
                         ]);
                         $created = StoreOrder::find($orderId);
+                        $paidFlag = '';
                         if ($payMethod === 'wallet' && $created !== null) {
                             $payResult = store_pay_with_wallet($created, $userId);
                             if (!empty($payResult['ok'])) {
-                                flash('success', '支付成功，已自动发货，请查看发货内容。');
+                                flash('success', $productType === 'physical'
+                                    ? '支付成功，等待站长通过物流发货。'
+                                    : '支付成功，已自动发货，请查看发货内容。');
+                                $paidFlag = '?paid=1';
                             } else {
                                 flash('error', (string)($payResult['error'] ?? '支付失败，请稍后重试。'));
                             }
                         }
-                        redirect('store/order/' . $created['order_no']);
+                        redirect('store/order/' . $created['order_no'] . $paidFlag);
                     }
                 }
             }
@@ -997,26 +1009,34 @@ if ($path === '/' || $path === '/index.php') {
     } else {
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && \App\Core\Csrf::verify($_POST['_token'] ?? '')) {
             $act = $_POST['action'] ?? '';
+            $redirectExtra = '';
             if ($act === 'trade_no' && in_array($order['status'], ['pending'], true)) {
                 $tradeNo = mb_substr(trim((string)($_POST['trade_no'] ?? '')), 0, 160);
                 StoreOrder::update((int)$order['id'], ['trade_no' => $tradeNo]);
                 flash('success', '交易单号已提交，等待站长核实。');
+                $redirectExtra = '?submitted=1';
             } elseif ($act === 'pay_wallet' && $isOwner) {
                 $payResult = store_pay_with_wallet($order, (int)Auth::id());
                 if (!empty($payResult['ok'])) {
-                    flash('success', '支付成功，已自动发货，请查看发货内容。');
+                    flash('success', StoreOrder::typeOf($order) === 'physical'
+                        ? '支付成功，等待站长通过物流发货。'
+                        : '支付成功，已自动发货，请查看发货内容。');
+                    $redirectExtra = '?paid=1';
                 } else {
                     flash('error', (string)($payResult['error'] ?? '支付失败。'));
                 }
             } elseif ($act === 'cancel' && $isOwner && in_array($order['status'], ['pending', 'paid'], true)) {
-                StoreOrder::update((int)$order['id'], ['status' => 'cancelled', 'cancelled_at' => date('Y-m-d H:i:s')]);
-                flash('success', '订单已取消。');
+                $cancelResult = StoreOrder::cancel((int)$order['id'], '买家主动取消');
+                flash(!empty($cancelResult['ok']) ? 'success' : 'error', (string)$cancelResult['message']);
             }
-            redirect('store/order/' . $order['order_no']);
+            redirect('store/order/' . $order['order_no'] . $redirectExtra);
         }
         $order = StoreOrder::findByNo(rawurldecode($m[1]));
+        $orderType = StoreOrder::typeOf($order);
+        $justPaid = isset($_GET['paid']);
+        $justSubmitted = isset($_GET['submitted']);
         render_template('header', ['pageTitle' => '订单 ' . $order['order_no']]);
-        render_template('store-order', compact('order'));
+        render_template('store-order', compact('order', 'orderType', 'justPaid', 'justSubmitted'));
         render_template('footer');
     }
 

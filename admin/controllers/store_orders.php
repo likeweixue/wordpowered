@@ -34,9 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($action === 'complete' && $order['status'] === 'shipped') {
                 StoreOrder::update($id, ['status' => 'completed', 'completed_at' => date('Y-m-d H:i:s')]);
                 flash('success', '订单已完成。');
-            } elseif ($action === 'cancel' && in_array($order['status'], ['pending', 'paid'], true)) {
-                StoreOrder::update($id, ['status' => 'cancelled', 'cancelled_at' => date('Y-m-d H:i:s')]);
-                flash('success', '订单已取消。');
+            } elseif (in_array($action, ['cancel', 'cancel_order'], true) && in_array($order['status'], ['pending', 'paid'], true)) {
+                $reason = trim((string)($_POST['cancel_reason'] ?? ''));
+                $cancelResult = StoreOrder::cancel($id, $reason);
+                flash(!empty($cancelResult['ok']) ? 'success' : 'error', (string)($cancelResult['message'] ?? '操作失败。'));
             } elseif ($action === 'archive') {
                 StoreOrder::archive($id);
                 flash('success', '订单已归档，可在「归档」中查看。');
@@ -96,7 +97,7 @@ ob_start();
         $fo = $focusOrder;
         $backUrl = url('admin/index.php?page=store_orders&group=' . $group);
         $foProduct = Product::find((int)$fo['product_id']);
-        $foType = $foProduct !== null ? Product::normalizeType($foProduct['type'] ?? 'virtual') : 'virtual';
+        $foType = StoreOrder::typeOf($fo);
         $foCarrier = (string)($fo['carrier'] ?? '');
         $foTracking = (string)($fo['tracking_no'] ?? '');
         $foExpires = (string)($fo['expires_at'] ?? '');
@@ -148,6 +149,7 @@ ob_start();
                                 <tr><td style="font-weight:600;">收货信息</td><td><?php echo e($fo['address_snapshot'] ?: '—'); ?></td></tr>
                                 <tr><td style="font-weight:600;">下单时间</td><td><?php echo e($fo['created_at']); ?></td></tr>
                                 <?php if (!empty($fo['archived_at'])): ?><tr><td style="font-weight:600;">归档时间</td><td><?php echo e($fo['archived_at']); ?></td></tr><?php endif; ?>
+                                <?php if (!empty($fo['cancel_reason'])): ?><tr><td style="font-weight:600;">取消原因</td><td><?php echo e($fo['cancel_reason']); ?></td></tr><?php endif; ?>
                                 <?php if (!empty($fo['deleted_at'])): ?><tr><td style="font-weight:600;">删除时间</td><td><?php echo e($fo['deleted_at']); ?></td></tr><?php endif; ?>
                             </tbody>
                         </table>
@@ -161,6 +163,9 @@ ob_start();
                             <?php endif; ?>
                             <?php if (in_array($fo['status'], ['paid', 'pending'], true) && empty($fo['deleted_at'])): ?>
                                 <button type="button" class="btn btn-primary" onclick="wp_open_ship_panel()">发货</button>
+                            <?php endif; ?>
+                            <?php if (in_array($fo['status'], ['pending', 'paid'], true) && empty($fo['deleted_at'])): ?>
+                                <button type="button" class="btn btn-secondary" onclick="wp_open_cancel_order_panel()">取消订单</button>
                             <?php endif; ?>
                             <?php if ($fo['status'] === 'shipped' && empty($fo['deleted_at'])): ?>
                                 <form method="post" action="">
@@ -249,19 +254,17 @@ ob_start();
                     <input type="hidden" name="id" value="<?php echo (int)$fo['id']; ?>">
                     <input type="hidden" name="group" value="<?php echo e($group); ?>">
                     <div class="modal-body">
-                        <div class="hint" style="margin-bottom:12px;">订单 <?php echo e($fo['order_no']); ?> · <?php echo e($fo['product_title']); ?></div>
-                        <?php if ($foType === 'physical'): ?>
+                        <div class="hint" style="margin-bottom:12px;">订单 <?php echo e($fo['order_no']); ?> · <?php echo e($fo['product_title']); ?> <span class="badge badge-blue"><?php echo e(Product::typeLabel($foType)); ?></span></div>
                         <div class="form-row">
                             <div class="form-group">
-                                <label>物流公司</label>
-                                <input type="text" name="carrier" value="<?php echo e($foCarrier); ?>" placeholder="例如：顺丰速运" required>
+                                <label>物流公司<?php echo $foType === 'physical' ? '' : '（可选）'; ?></label>
+                                <input type="text" name="carrier" value="<?php echo e($foCarrier); ?>" placeholder="例如：顺丰速运" <?php echo $foType === 'physical' ? 'required' : ''; ?>>
                             </div>
                             <div class="form-group">
-                                <label>快递单号</label>
-                                <input type="text" name="tracking_no" value="<?php echo e($foTracking); ?>" placeholder="例如：SF1234567890" required>
+                                <label>快递单号<?php echo $foType === 'physical' ? '' : '（可选）'; ?></label>
+                                <input type="text" name="tracking_no" value="<?php echo e($foTracking); ?>" placeholder="例如：SF1234567890" <?php echo $foType === 'physical' ? 'required' : ''; ?>>
                             </div>
                         </div>
-                        <?php endif; ?>
                         <div class="form-group">
                             <label>发货内容<?php echo $foType === 'physical' ? '（可选，发货备注）' : ''; ?></label>
                             <textarea name="delivery_text" rows="6" placeholder="<?php echo $foType === 'physical' ? '例如：已发出，预计 3 天到达' : '例如：激活码、下载提取码、说明文字'; ?>"><?php echo e($fo['delivery_text'] ?? ''); ?></textarea>
@@ -274,6 +277,35 @@ ob_start();
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" onclick="wp_close_modal('ship-modal')">取消</button>
                         <button type="submit" class="btn btn-primary">确认发货</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="modal-overlay" id="cancel-order-modal" style="display:none;">
+            <div class="modal" style="width:480px;">
+                <div class="modal-header">
+                    <span class="card-title">取消订单</span>
+                    <button type="button" class="modal-close" onclick="wp_close_modal('cancel-order-modal')">×</button>
+                </div>
+                <form method="post" action="">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="action" value="cancel_order">
+                    <input type="hidden" name="id" value="<?php echo (int)$fo['id']; ?>">
+                    <input type="hidden" name="group" value="<?php echo e($group); ?>">
+                    <div class="modal-body">
+                        <div class="hint" style="margin-bottom:12px;">订单 <?php echo e($fo['order_no']); ?> · <?php echo e($fo['product_title']); ?> · ¥<?php echo number_format((float)$fo['amount'], 2); ?></div>
+                        <div class="form-group">
+                            <label>取消原因（买家可见）</label>
+                            <textarea name="cancel_reason" rows="3" placeholder="例如：超时未付款 / 商品缺货 / 买家要求取消"></textarea>
+                        </div>
+                        <?php if ((string)($fo['pay_method'] ?? '') === 'wallet' && !empty($fo['paid_at'])): ?>
+                            <p class="hint">该订单使用虚拟货币支付，取消后 ¥<?php echo number_format((float)$fo['amount'], 2); ?> 将自动退回买家余额。</p>
+                        <?php endif; ?>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="wp_close_modal('cancel-order-modal')">再想想</button>
+                        <button type="submit" class="btn btn-danger">确认取消订单</button>
                     </div>
                 </form>
             </div>
