@@ -51,6 +51,7 @@ class Product
 
     public static function findBySlug(string $slug): ?array
     {
+        self::ensureSchema();
         return Database::fetch(
             'SELECT p.*, c.name AS category_name, c.slug AS category_slug, u.nickname AS author_name
              FROM products p
@@ -72,6 +73,7 @@ class Product
         ?string $search = null,
         array $filters = []
     ): array {
+        self::ensureSchema();
         $where = [];
         $params = [];
         if ($status !== 'all') {
