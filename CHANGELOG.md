@@ -5,6 +5,11 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.37.1] - 2027-01-01
+
+### 变更（Changed）
+- 更换站点 Logo：改为圆形「黑底白字 W」标志，替换前台三套主题与后台的 logo.svg，不再与 MediaWiki 标志相似
+
 ## [1.37.0] - 2027-01-01
 
 ### 新增（Added）
